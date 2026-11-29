@@ -26,7 +26,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   const limit=async(limiter,caller,amount,seconds)=>{const r=await rpc('consume_edge_rate_limit',{p_limiter:limiter,p_caller_hash:await hash(caller),p_limit:amount,p_window_seconds:seconds});return (Array.isArray(r)?r[0]:r)?.allowed===true;};
   if(!await limit('happy-discovery-user',user.id,60,60))return reply(429,{error:'Please wait a minute before checking more venues'});
   const center={latitude:Math.round(latitude*10000)/10000,longitude:Math.round(longitude*10000)/10000};
-  const areaKey=await hash('hh-discovery-v9:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
+  const areaKey=await hash('hh-discovery-v10:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
   if(!venues){
    if(pendingAreas.has(areaKey)){await pendingAreas.get(areaKey);cached=await rpc('get_edge_cache',{p_cache_key:areaKey});venues=cached?.venues;failedSections=cached?.failed_sections||0;if(!venues)return reply(503,{error:'Discovery is temporarily unavailable'});}
   }
@@ -34,7 +34,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
    let release;const pending=new Promise(resolve=>{release=resolve;});pendingAreas.set(areaKey,pending);
    try{
    const sections=bounds?searchSections(bounds):[null],groups=[];
-   const queries=bounds?['happy hour','drink specials','restaurants and bars with happy hour']:['happy hour','drink specials','bar happy hour'];
+   const queries=['happy hour','drink specials'];
    // Fetch independent map sections concurrently, but cap active provider requests.
    // Rate budget is consumed before each request, including retries.
    const tasks=queries.flatMap(query=>sections.map(section=>({section,query})));
@@ -46,11 +46,9 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
       if(!await limit('happy-discovery-provider','tablerec-global-provider-budget',100,3600)){budgetExhausted=true;break;}
       const location=section?{locationRestriction:{rectangle:{low:{latitude:section.south,longitude:section.west},high:{latitude:section.north,longitude:section.east}}}}:{locationBias:{circle:{center,radius}}};
       let token, collected=[];
-      for(let page=0;page<2;page++){
+      for(let page=0;page<1;page++){
        if(page&&!(await limit('happy-discovery-provider','tablerec-global-provider-budget',100,3600))){budgetExhausted=true;break;}
-       // Existing database limiter supports hourly windows only. Conservative staging cap: one request per UTC hour, at most 744 in a 31-day month.
-       if(!await limit('happy-discovery-staging-cost-guard','tablerec-staging-provider',1,3600)){budgetExhausted=true;break;}
-       const r=await fetcher('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':google,'X-Goog-FieldMask':'nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.websiteUri,places.businessStatus,places.attributions'},body:JSON.stringify({textQuery:query,pageSize:20,...location,...(token?{pageToken:token}:{})}),signal:AbortSignal.timeout(12000)});
+              const r=await fetcher('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':google,'X-Goog-FieldMask':'nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.websiteUri,places.businessStatus,places.attributions'},body:JSON.stringify({textQuery:query,pageSize:20,...location,...(token?{pageToken:token}:{})}),signal:AbortSignal.timeout(12000)});
        if(!r.ok){if(!page)throw Error('Provider unavailable');failedSections++;break;}
        const data=await r.json(),places=data.places||[];
        if(!Array.isArray(places))throw Error('Invalid venue response');
@@ -72,7 +70,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
    }finally{pendingAreas.delete(areaKey);release();}
   }
   const results=await Promise.all(venues.slice(cursor,cursor+4).map(async p=>{
-   const key=await hash('hh-website-v2:'+p.id+':'+p.websiteUri+':'+p.formattedAddress);let report=await rpc('get_edge_cache',{p_cache_key:key});
+   const key=await hash('hh-website-v3:'+p.id+':'+p.websiteUri+':'+p.formattedAddress);let report=await rpc('get_edge_cache',{p_cache_key:key});
    if(!report){const checked= p.websiteUri?await inspect(p):{status:'no_website',reason:'No official website supplied by the venue listing'};report={...checked,checked_at:new Date().toISOString(),valid_until:new Date(Date.now()+6*3600000).toISOString()};await rpc('set_edge_cache',{p_cache_key:key,p_payload:report,p_ttl_seconds:21600});}
    return {place_id:p.id,name:p.displayName?.text||'Venue',address:p.formattedAddress||'',latitude:p.location.latitude,longitude:p.location.longitude,attributions:p.attributions||[],...report};
   }));
