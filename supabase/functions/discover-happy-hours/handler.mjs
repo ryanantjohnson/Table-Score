@@ -48,7 +48,8 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
       let token, collected=[];
       for(let page=0;page<2;page++){
        if(page&&!(await limit('happy-discovery-provider','tablerec-global-provider-budget',100,3600))){budgetExhausted=true;break;}
-       if(!await limit('happy-discovery-monthly-provider',new Date().toISOString().slice(0,7),1000,2678400)){budgetExhausted=true;break;}
+       // Existing database limiter supports hourly windows only. Conservative staging cap: one request per UTC hour, at most 744 in a 31-day month.
+       if(!await limit('happy-discovery-staging-cost-guard','tablerec-staging-provider',1,3600)){budgetExhausted=true;break;}
        const r=await fetcher('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':google,'X-Goog-FieldMask':'nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.websiteUri,places.businessStatus,places.attributions'},body:JSON.stringify({textQuery:query,pageSize:20,...location,...(token?{pageToken:token}:{})}),signal:AbortSignal.timeout(12000)});
        if(!r.ok){if(!page)throw Error('Provider unavailable');failedSections++;break;}
        const data=await r.json(),places=data.places||[];
