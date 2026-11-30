@@ -20,8 +20,8 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   if(typeof latitude!=='number'||!Number.isFinite(latitude)||Math.abs(latitude)>90||typeof longitude!=='number'||!Number.isFinite(longitude)||Math.abs(longitude)>180||!Number.isFinite(radius)||radius<500||radius>15000||!Number.isInteger(cursor)||cursor<0||cursor>cap-4||cursor%4)return reply(400,{error:'Zoom in to search an area up to 15 km around the map center'});
   const base=env('SUPABASE_URL'),service=env('SUPABASE_SERVICE_ROLE_KEY'),google=env('GOOGLE_PLACES_API_KEY');if(!base||!service||!google)return reply(503,{error:'Discovery is unavailable'});
   const call=(path,options={})=>fetcher(base+path,{...options,signal:AbortSignal.timeout(10000)});
-  const userResponse=await call('/auth/v1/user',{headers:{apikey:service,Authorization:auth}});if(!userResponse.ok)return reply(401,{error:'Sign in required'});const user=await userResponse.json();if(!user.id||user.is_anonymous)return reply(403,{error:'Sign in required'});
-  const pro=await call('/rest/v1/rpc/has_tablerec_pro',{method:'POST',headers:{apikey:service,Authorization:auth,'Content-Type':'application/json'},body:'{}'});if(!pro.ok)return reply(503,{error:'Unable to check membership'});if(await pro.json()!==true)return reply(403,{error:'Pro access required'});
+  const [userResponse,pro]=await Promise.all([call('/auth/v1/user',{headers:{apikey:service,Authorization:auth}}),call('/rest/v1/rpc/has_tablerec_pro',{method:'POST',headers:{apikey:service,Authorization:auth,'Content-Type':'application/json'},body:'{}'})]);if(!userResponse.ok)return reply(401,{error:'Sign in required'});const user=await userResponse.json();if(!user.id||user.is_anonymous)return reply(403,{error:'Sign in required'});
+  if(!pro.ok)return reply(503,{error:'Unable to check membership'});if(await pro.json()!==true)return reply(403,{error:'Pro access required'});
   const rpc=async(name,payload)=>{const r=await call('/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!r.ok)throw Error('Storage unavailable');const text=await r.text();return text?JSON.parse(text):null;};
   const limit=async(limiter,caller,amount,seconds)=>{const r=await rpc('consume_edge_rate_limit',{p_limiter:limiter,p_caller_hash:await hash(caller),p_limit:amount,p_window_seconds:seconds});return (Array.isArray(r)?r[0]:r)?.allowed===true;};
   if(!await limit('happy-discovery-user',user.id,60,60))return reply(429,{error:'Please wait a minute before checking more venues'});
@@ -60,7 +60,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
      }catch{failedSections++;}
     }
    }
-   await Promise.all(Array.from({length:Math.min(5,tasks.length)},()=>worker()));
+   await Promise.all(Array.from({length:Math.min(9,tasks.length)},()=>worker()));
    if(!successful&&budgetExhausted)return reply(429,{error:'Discovery is busy. Existing sourced specials remain available; try later'});
    if(budgetExhausted)failedSections++;
    if(!groups.length)return reply(502,{error:'Happy Hour search is temporarily unavailable. Please try again; this does not mean the area has no specials.'});
