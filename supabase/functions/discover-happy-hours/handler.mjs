@@ -69,11 +69,11 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
    await rpc('set_edge_cache',{p_cache_key:areaKey,p_payload:{venues,failed_sections:failedSections},p_ttl_seconds:failedSections?30:600});
    }finally{pendingAreas.delete(areaKey);release();}
   }
-  const results=await Promise.all(venues.slice(cursor,cursor+4).map(async p=>{
+  const results=(await Promise.all(venues.slice(cursor,cursor+4).map(async p=>{try{
    const key=await hash('hh-website-v3:'+p.id+':'+p.websiteUri+':'+p.formattedAddress);let report=await rpc('get_edge_cache',{p_cache_key:key});
    if(!report){const checked= p.websiteUri?await inspect(p):{status:'no_website',reason:'No official website supplied by the venue listing'};report={...checked,checked_at:new Date().toISOString(),valid_until:new Date(Date.now()+6*3600000).toISOString()};await rpc('set_edge_cache',{p_cache_key:key,p_payload:report,p_ttl_seconds:21600});}
    return {place_id:p.id,name:p.displayName?.text||'Venue',address:p.formattedAddress||'',latitude:p.location.latitude,longitude:p.location.longitude,attributions:p.attributions||[],...report};
-  }));
+  }catch{return {place_id:p.id,name:p.displayName?.text||'Venue',status:'unconfirmed',reason:'Temporary website verification failure'};}}))).filter(Boolean);
   return reply(200,{results,partial:failedSections>0,failed_sections:failedSections,venues_found:venues.length,checked_from:cursor,checked_to:Math.min(cursor+4,venues.length),next_cursor:cursor+4<venues.length?cursor+4:null,limited:venues.length===cap,search_limit:cap,radius,attribution:'Venue information: Google Maps. Specials: linked venue websites.',coverage:'Checks up to ' + cap + ' venues in batches of four. Website text only; PDFs, images, social pages and blocked sites may remain unconfirmed. This is not an exhaustive search.'});
  }catch{return reply(503,{error:'Discovery could not finish. Your existing specials are still available'});}
 };}
