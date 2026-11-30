@@ -30,7 +30,7 @@ const initial=()=>({needs:[],dietNotes:'',group:[],groupOn:false,filter:'all',qu
 let clearing=false,signingOut=false,epoch=0,loadPromise=null,loaded=false,access=false,revision=0,saveBusy=false,savePending=false,saveConflict=false,loading=false,errorText='',feature='home';
 const client=()=>{try{return typeof db!=='undefined'?db:null;}catch{return null;}};
 let happyMap=null,happyMarkers=[],happyMarkerKey='',happyMapVersion=0,happyMapTimer=null,happyDiscoveryTimer=null,happyMapListener=null;
-let lastHappyAutoArea='',lastHappyAutoAt=0;
+let lastHappyAutoArea='',lastHappyAutoAt=0;const happyCompletedAreas=new Map();let happyRatePauseUntil=0;
 let recipeRunning=false;
 let diningContacts=new Map();
 let state=initial(),account=null,screen=null,view='home',detail=null,recipeTimer=null;
@@ -197,6 +197,7 @@ function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');i
 function happyDiscoveryView(){const r=state.happyDiscovery;return '<section class="card"><h2>Discover in this area</h2>'+note('One search checks up to 180 candidate venues across the visible city or metro area. Published website details are needed to show a Happy Hour pin.')+(r?.next_cursor!=null?button('Check more nearby venues','moreHappy','','secondary'):'')+'<p class="pr-note" role="status">'+esc(r?.error||r?.message||'This map area has not been checked in this session.')+'</p>'+(r?.counts?'<p class="pr-note">Website checks: '+r.counts.checked+' · Published specials: '+r.counts.published+' · Hours only: '+r.counts.hours_only+' · Unconfirmed: '+r.counts.unconfirmed+'</p>':'')+(r?.other?.length?'<details><summary>Other checked venues — unconfirmed ('+r.other.length+')</summary>'+r.other.map(p=>'<div class="pr-detail"><strong>'+esc(p.name)+'</strong><p>'+esc(p.address)+'</p>'+happyProviders(p.attributions)+note(p.reason||({location_unconfirmed:'Happy Hour text found, but the page could not be tied to this exact location.',mentioned:'Happy Hour mentioned; hours and deals could not both be extracted.'}[p.status])||'No complete published offer found in the pages checked.')+(p.source_url?'<a href="'+safeUrl(p.source_url)+'" target="_blank" rel="noopener noreferrer">Website evidence ↗</a>':'')+'</div>').join('')+'</details>':'')+note('Venue information: Google Maps. Website failures and missing evidence do not establish that a venue has no specials.')+'</section>';}
 async function discoverHappy(more){
  if(!access||state.happyDiscoveryBusy||view!=='happy')return;
+ if(Date.now()<happyRatePauseUntil){toast('Discovery is temporarily paused to protect request limits.');return;}
  const center=state.happyCenter||browseCoords();if(!locationPoint(center)){toast('Set your location or move the map first.');return;}
  const startCursor=more?state.happyDiscovery?.next_cursor:0;if(startCursor==null)return;
  const bounds=state.happyBounds?{...state.happyBounds}:null;
@@ -239,7 +240,7 @@ async function discoverHappy(more){
    while(nextIndex<cursors.length&&current()&&!paused){
     const cursor=cursors[nextIndex++];
     try{const data=await fetchPage(cursor);if(!data)return;ingest(data);}
-    catch(err){failed++;if(err.status===429)paused=true;if(current())state.happyDiscovery={...state.happyDiscovery,error:'Some venue websites could not be checked. Try refreshing this area.'};}
+    catch(err){failed++;if(err.status===429){paused=true;happyRatePauseUntil=Date.now()+60000;}if(current())state.happyDiscovery={...state.happyDiscovery,error:'Some venue websites could not be checked. Try refreshing this area.'};}
     if(paused)break;
     completed++;
     if(current()){state.happyDiscovery={...state.happyDiscovery,message:'Checked '+Math.min(max,completed*4)+' of '+max+' candidate venues. '+(failed?'Some checks failed. ':'')+'Only sourced website reports appear as pins.'};paint();}
@@ -248,7 +249,7 @@ async function discoverHappy(more){
   // Keep the map responsive while checking independent website batches concurrently.
   await Promise.all(Array.from({length:Math.min(3,cursors.length)},()=>worker()));
   if(current())state.happyDiscovery={...state.happyDiscovery,next_cursor:paused?Math.max(startCursor,nextIndex*4+startCursor-8):null,message:'Checked '+Math.min(max,completed*4)+' of '+max+' candidate venues. '+(paused?'Search paused to protect request limits. Try again later. ':failed?'Some checks failed; refresh to retry. ':'')+'Only source-linked reports appear as pins.'};
- }catch(err){if(current())state.happyDiscovery={...state.happyDiscovery,error:err.message};}
+ }catch(err){if(err.status===429)happyRatePauseUntil=Date.now()+60000;if(current())state.happyDiscovery={...state.happyDiscovery,error:err.message};}
  finally{if(current()){state.happyDiscoveryBusy=false;paint();}}
 }
 function happyView(){return '<p class="pr-note">Move the map to explore. The list and published happy hour pins refresh automatically when you stop. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Move the map to explore</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
@@ -312,9 +313,11 @@ function queueHappyAutoDiscovery(version){
   if(b.north-b.south>2||b.east-b.west>3||b.east<=b.west){const status=screen?.querySelector('#prMapStatus');if(status)status.textContent='Zoom into a city to automatically discover specials.';return;}
   // Coarse grid key prevents duplicate paid searches from tiny map movements.
   const key=[c.latitude,c.longitude,b.north-b.south,b.east-b.west].map(n=>Math.round(n*100)/100).join(':');
-  if(key===lastHappyAutoArea&&Date.now()-lastHappyAutoAt<600000)return;
+  if(Date.now()<happyRatePauseUntil){happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),happyRatePauseUntil-Date.now());return;}
+  for(const [k,a] of happyCompletedAreas){if(Date.now()-a.at>600000){happyCompletedAreas.delete(k);continue;}const x=Math.max(0,Math.min(b.east,a.bounds.east)-Math.max(b.west,a.bounds.west)),y=Math.max(0,Math.min(b.north,a.bounds.north)-Math.max(b.south,a.bounds.south));if(x*y/((b.east-b.west)*(b.north-b.south))>=.85)return;}
+  if(key===lastHappyAutoArea&&Date.now()-lastHappyAutoAt<15000)return;
   if(Date.now()-lastHappyAutoAt<5000){happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),5000-(Date.now()-lastHappyAutoAt));return;}
-  lastHappyAutoArea=key;lastHappyAutoAt=Date.now();discoverHappy(false);
+  lastHappyAutoArea=key;lastHappyAutoAt=Date.now();const request=state.happyDiscoveryRequest+1;discoverHappy(false).then(()=>{if(version===happyMapVersion&&request===state.happyDiscoveryRequest&&state.happyDiscovery?.counts?.checked>0&&!state.happyDiscovery.error&&state.happyDiscovery.next_cursor==null){happyCompletedAreas.set(key,{bounds:{...b},at:Date.now()});if(happyCompletedAreas.size>30)happyCompletedAreas.delete(happyCompletedAreas.keys().next().value);}else if(version===happyMapVersion&&Date.now()<happyRatePauseUntil)queueHappyAutoDiscovery(version);});
  },450);
 }
 async function mountHappyMap(){
