@@ -44,6 +44,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
      const {section,query}=tasks[taskIndex++];
      try{
       if(!await limit('happy-discovery-provider','tablerec-global-provider-budget',100,3600)){budgetExhausted=true;break;}
+      if(await rpc('reserve_happy_staging_monthly_request',{})!==true){budgetExhausted=true;break;}
       const location=section?{locationRestriction:{rectangle:{low:{latitude:section.south,longitude:section.west},high:{latitude:section.north,longitude:section.east}}}}:{locationBias:{circle:{center,radius}}};
       let token, collected=[];
       for(let page=0;page<1;page++){
@@ -60,7 +61,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
      }catch{failedSections++;}
     }
    }
-   await Promise.all(Array.from({length:Math.min(9,tasks.length)},()=>worker()));
+   await Promise.all(Array.from({length:Math.min(5,tasks.length)},()=>worker()));
    if(!successful&&budgetExhausted)return reply(429,{error:'Discovery is busy. Existing sourced specials remain available; try later'});
    if(budgetExhausted)failedSections++;
    if(!groups.length)return reply(502,{error:'Happy Hour search is temporarily unavailable. Please try again; this does not mean the area has no specials.'});
