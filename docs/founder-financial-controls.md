@@ -1,0 +1,5 @@
+# Founder financial controls
+
+Approved 2026-11-30: Pro $2.99/month, no trial; First Round lifetime Pro. Total monthly operating ceiling target USD 150; normal target USD 100, reserve USD 50. No automatic budget increases. Proposed allocations: Google 60, Supabase 25, other 15, reserve 50.
+
+Launch gates (not yet implemented): founder-only server-authorized dashboard; daily/monthly usage by provider and feature; distinguish estimates from invoices; alerts at USD 50 and 75; restrict expensive discovery at 100; suspend nonessential paid calls at 125; emergency ceiling target 150. Manual paid-discovery kill switch. Preserve ratings/social/cached browsing where possible. Fail closed for paid requests when budget reservation fails. Inventory all billable paths including client Maps, ordinary Places, staging and production, hosting and storage. Provider quotas and billing alerts must complement atomic server-side reservations; alerts are not hard dollar caps. Verify denied requests, concurrent reservations, month rollover, unauthorized access and shutdown before launch. Do not increase existing staging quotas or modify approved public build 29.1.
