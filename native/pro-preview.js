@@ -223,7 +223,7 @@ async function discoverHappy(more){
  const fetchPage=async cursor=>{
   const r=await client().functions.invoke('discover-happy-hours-staging',{body:{latitude:center.latitude,longitude:center.longitude,radius:5000,cursor,...(bounds?{bounds}:{})}});
   if(!current())return null;
-  if(r.error||r.data?.error||!Array.isArray(r.data?.results))throw Error(r.data?.error||'Discovery could not finish. Existing specials are still available.');
+  if(r.error||r.data?.error||!Array.isArray(r.data?.results)){const response=r.error?.context;let detail=r.data?.error;try{if(response?.clone)detail=(await response.clone().json()).error||detail;}catch{}const err=Error(detail||'Discovery could not finish. Existing specials are still available.');err.status=response?.status;throw err;}
   return r.data;
  };
  paint();
@@ -234,19 +234,20 @@ async function discoverHappy(more){
   ingest(first);
   const max=Math.min(180,first.venues_found||0);
   const cursors=[];for(let cursor=startCursor+4;cursor<max;cursor+=4)cursors.push(cursor);
-  let nextIndex=0,completed=1,failed=0;
+  let nextIndex=0,completed=1,failed=0,paused=false;
   const worker=async()=>{
-   while(nextIndex<cursors.length&&current()){
+   while(nextIndex<cursors.length&&current()&&!paused){
     const cursor=cursors[nextIndex++];
     try{const data=await fetchPage(cursor);if(!data)return;ingest(data);}
-    catch(err){failed++;if(current())state.happyDiscovery={...state.happyDiscovery,error:'Some venue websites could not be checked. Try refreshing this area.'};}
+    catch(err){failed++;if(err.status===429)paused=true;if(current())state.happyDiscovery={...state.happyDiscovery,error:'Some venue websites could not be checked. Try refreshing this area.'};}
+    if(paused)break;
     completed++;
     if(current()){state.happyDiscovery={...state.happyDiscovery,message:'Checked '+Math.min(max,completed*4)+' of '+max+' candidate venues. '+(failed?'Some checks failed. ':'')+'Only sourced website reports appear as pins.'};paint();}
    }
   };
   // Keep the map responsive while checking independent website batches concurrently.
-  await Promise.all(Array.from({length:Math.min(6,cursors.length)},()=>worker()));
-  if(current())state.happyDiscovery={...state.happyDiscovery,next_cursor:null,message:'Checked '+Math.min(max,completed*4)+' of '+max+' candidate venues. '+(failed?'Some checks failed; refresh to retry. ':'')+'Only source-linked reports appear as pins.'};
+  await Promise.all(Array.from({length:Math.min(3,cursors.length)},()=>worker()));
+  if(current())state.happyDiscovery={...state.happyDiscovery,next_cursor:paused?Math.max(startCursor,nextIndex*4+startCursor-8):null,message:'Checked '+Math.min(max,completed*4)+' of '+max+' candidate venues. '+(paused?'Search paused to protect request limits. Try again later. ':failed?'Some checks failed; refresh to retry. ':'')+'Only source-linked reports appear as pins.'};
  }catch(err){if(current())state.happyDiscovery={...state.happyDiscovery,error:err.message};}
  finally{if(current()){state.happyDiscoveryBusy=false;paint();}}
 }
