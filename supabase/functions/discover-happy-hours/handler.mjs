@@ -26,15 +26,15 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   const limit=async(limiter,caller,amount,seconds)=>{const r=await rpc('consume_edge_rate_limit',{p_limiter:limiter,p_caller_hash:await hash(caller),p_limit:amount,p_window_seconds:seconds});return (Array.isArray(r)?r[0]:r)?.allowed===true;};
   if(!await limit('happy-discovery-user',user.id,60,60))return reply(429,{error:'Please wait a minute before checking more venues'});
   const center={latitude:Math.round(latitude*10000)/10000,longitude:Math.round(longitude*10000)/10000};
-  const areaKey=await hash('hh-discovery-v10:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
+  const areaKey=await hash('hh-discovery-v11:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
   if(!venues){
    if(pendingAreas.has(areaKey)){await pendingAreas.get(areaKey);cached=await rpc('get_edge_cache',{p_cache_key:areaKey});venues=cached?.venues;failedSections=cached?.failed_sections||0;if(!venues)return reply(503,{error:'Discovery is temporarily unavailable'});}
   }
   if(!venues){
    let release;const pending=new Promise(resolve=>{release=resolve;});pendingAreas.set(areaKey,pending);
    try{
-   const sections=bounds?searchSections(bounds):[null],groups=[];
-   const queries=['happy hour','drink specials'];
+   const sections=bounds?(()=>{const midLat=(bounds.north+bounds.south)/2,midLng=(bounds.east+bounds.west)/2;return [{south:bounds.south,north:midLat,west:bounds.west,east:midLng},{south:bounds.south,north:midLat,west:midLng,east:bounds.east},{south:midLat,north:bounds.north,west:bounds.west,east:midLng},{south:midLat,north:bounds.north,west:midLng,east:bounds.east}];})():[null],groups=[];
+   const queries=['happy hour'];
    // Fetch independent map sections concurrently, but cap active provider requests.
    // Rate budget is consumed before each request, including retries.
    const tasks=queries.flatMap(query=>sections.map(section=>({section,query})));
