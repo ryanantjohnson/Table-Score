@@ -486,9 +486,40 @@ function mountEntries(){
  const run=document.querySelector('#whereToEatModal .tr-modal-scroll');add(run,'Cook at home','What’s in your kitchen? Find recipes and see what’s missing.','recipes','recipes',run?.firstElementChild);
  updateEntries();
 }
+// Founder controls: authorization is enforced by database RLS, not the UI.
+let founderChecked=null;
+async function mountFounder(){
+ const uid=user()?.id, c=client(); if(!uid||!c)return;
+ const key=uid+':'+epoch;
+ if(founderChecked===key)return; founderChecked=key;
+ try{
+ const a=await c.from('founder_control_access').select('user_id').eq('user_id',uid).maybeSingle();
+ if(a.error||!a.data||user()?.id!==uid||founderChecked!==key)return;
+ const n=document.createElement('button');n.type='button';n.className='secondary';n.dataset.trProEntry='founder';n.textContent='Founder Control Center';
+ n.onclick=async()=>{
+ if(user()?.id!==uid)return;
+ const dialog=document.createElement('dialog');dialog.style.cssText='max-width:90vw;width:420px;padding:20px;border-radius:16px;background:var(--paper,#fff);color:var(--ink,#111)';
+ document.body.append(dialog);
+ const close=document.createElement('button');close.textContent='Close';close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ const body=document.createElement('div');dialog.append(body,close);dialog.showModal();
+ async function refresh(){
+ body.textContent='Loading live usage…';
+ const month=new Date().toISOString().slice(0,7)+'-01';
+ const [b,t]=await Promise.all([c.from('happy_staging_monthly_budget').select('request_count').eq('month_start',month).maybeSingle(),c.from('happy_staging_control').select('enabled').eq('id',true).single()]);
+ if(user()?.id!==uid||!dialog.open){dialog.close();return;}
+ if(b.error||t.error){body.textContent='Unable to load authorized controls.';return;}
+ const used=b.data?.request_count||0;
+ body.innerHTML='<h2>Founder Control Center</h2><p>Approved operating budget: $150/month</p><p>Happy Hour staging: '+esc(used)+' / 1,000 reserved requests (UTC month)</p><p>Remaining: '+esc(1000-used)+'</p><p>Paid discovery: '+(t.data.enabled?'Enabled':'Paused')+'</p><p>Actual billing and revenue are not connected. This switch only affects staging request reservations.</p>';
+ const toggle=document.createElement('button');toggle.textContent=t.data.enabled?'Pause paid discovery':'Resume paid discovery';toggle.onclick=async()=>{if(user()?.id!==uid||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;const result=await c.from('happy_staging_control').update({enabled:!t.data.enabled}).eq('id',true).select('enabled').single();if(result.error){toggle.disabled=false;root.alert('Change failed');return;}await refresh();};body.append(toggle);
+ }
+ await refresh();
+ };
+ const parent=document.getElementById('settingsModal');if(parent)parent.append(n);else founderChecked=null;
+ }catch(_){founderChecked=null;}
+}
 function sync(){
  if(clearing||signingOut)return;syncProViewport();const u=user(),next=u?.id||null;if(next!==account){account=next;clear();}
- mountEntries();if(!u)return;
+ mountEntries();if(!u)return;void mountFounder();
  if(!screen){screen=document.createElement('section');screen.id='pro';screen.className='screen pr-screen';(document.querySelector('.app')||document.body).append(screen);bind();}
 }
 const explorerStyle=document.createElement('style');explorerStyle.textContent='\n.pr-happy-explorer{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:20px}.pr-happy-map-pane{min-width:0}.pr-happy-explorer .pr-happy-map{height:300px!important;min-height:300px}.pr-happy-results{max-height:540px;overflow:auto;padding:2px;overscroll-behavior:contain}.pr-deal-card{display:flex!important;flex-direction:column;gap:10px;width:100%;text-align:left;color:var(--ink);cursor:pointer;margin:0 0 12px!important;border:1px solid var(--line)}.pr-deal-card:hover,.pr-deal-card:focus-visible{border-color:var(--gold);background:var(--heroSoft)}.pr-deal-card .pr-eyebrow{margin:0}.pr-deal-name{font-size:21px;line-height:1.2}.pr-deal-card>span:not(.pr-eyebrow){font-size:13px;line-height:1.6;color:var(--muted)}.pr-deal-card small{font-size:12px;color:var(--muted)}.pr-deal-cta{font-size:12px;color:var(--gold)}.pr-pantry-options{display:grid;gap:12px;margin:16px 0 20px}.pr-pantry-options label{display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.5}.pr-pantry-options input{width:20px!important;height:20px;flex:none}.pr-screen #prPantry{width:100%;resize:vertical;min-height:105px}.pr-match-heading{margin:25px 0 15px}.pr-match-heading p{font-size:13px;color:var(--muted)}.pr-recipe-match{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left;color:var(--ink);border:1px solid var(--line);margin-bottom:12px}.pr-recipe-match>strong{font-size:22px;line-height:1.2}.pr-recipe-match>span,.pr-recipe-match>small{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.pr-recipe-match .pr-eyebrow{font-size:10px;margin:0}.pr-have{color:var(--green)}.pr-missing{color:var(--muted)}.pr-recipe-match>b{font-size:12px;color:var(--gold)}\n@media(min-width:900px){.app:has(#pro.active .pr-happy-explorer){max-width:1200px}.pr-happy-explorer{grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr);align-items:start}.pr-happy-explorer .pr-happy-map{height:clamp(440px,65vh,700px)!important}.pr-happy-results{max-height:clamp(440px,65vh,700px)}}\n';document.head.append(explorerStyle);
