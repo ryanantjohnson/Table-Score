@@ -6,7 +6,7 @@
   const proBuild = window.tableRecProPreviewEnabled === true;
   const releaseNotesId = proBuild ? 'pro-happy-discovery-9' : 'guest-contributors-1';
   const build = window.tableRecBuild;
-  const release = build ? `${releaseNotesId}:${build.platform}:${build.version}:${build.number}` : releaseNotesId;
+  const release = releaseNotesId; // Show curated notes once per content revision, not every test build.
   function versionLabel() {
     if (build) return `Version ${build.version} · Build ${build.number}`;
     return 'Version ' + (typeof TABLESCORE_VERSION !== 'undefined' ? TABLESCORE_VERSION : '1.0') + ' · Web preview';
@@ -110,7 +110,7 @@
     return [...document.querySelectorAll('.modal, .account-mark-overlay')].some(el => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none');
   }
   function maybeOpen() {
-    if (shownThisSession || read(seenKey) === release || overlay) return;
+    if (shownThisSession || read(seenKey) === release || read(seenKey)?.startsWith(release + ':') || overlay) return;
     if (busy() || document.hidden) { timer = setTimeout(maybeOpen, 1500); return; }
     shownThisSession = true;
     open(returning ? 'news' : 'tour');
