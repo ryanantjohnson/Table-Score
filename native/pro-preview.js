@@ -94,7 +94,7 @@ root.addEventListener('resize',syncProViewport);
 document.addEventListener('focusin',syncProViewport);
 document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
 function clear(){
- clearing=true;document.body.classList.remove('pr-keyboard-open');epoch++;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
  const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
  document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>n.remove());clearing=false;
 }
@@ -486,37 +486,42 @@ function mountEntries(){
  const run=document.querySelector('#whereToEatModal .tr-modal-scroll');add(run,'Cook at home','What’s in your kitchen? Find recipes and see what’s missing.','recipes','recipes',run?.firstElementChild);
  updateEntries();
 }
-// Founder controls: authorization is enforced by database RLS, not the UI.
-let founderChecked=null;
+// Founder controls: database RLS is the authorization boundary.
+let founderChecked=null, founderDialog=null;
 async function mountFounder(){
- const uid=user()?.id, c=client(); if(!uid||!c)return;
+ const uid=user()?.id,c=client();if(!uid||!c)return;
  const key=uid+':'+epoch;
- if(founderChecked===key)return; founderChecked=key;
+ if(founderChecked===key)return;founderChecked=key;
  try{
  const a=await c.from('founder_control_access').select('user_id').eq('user_id',uid).maybeSingle();
- if(a.error||!a.data||user()?.id!==uid||founderChecked!==key)return;
- const n=document.createElement('button');n.type='button';n.className='secondary';n.dataset.trProEntry='founder';n.textContent='Founder Control Center';
- n.onclick=async()=>{
- if(user()?.id!==uid)return;
- const dialog=document.createElement('dialog');dialog.style.cssText='max-width:90vw;width:420px;padding:20px;border-radius:16px;background:var(--paper,#fff);color:var(--ink,#111)';
- document.body.append(dialog);
- const close=document.createElement('button');close.textContent='Close';close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
- const body=document.createElement('div');dialog.append(body,close);dialog.showModal();
+ if(a.error){founderChecked=null;return;}if(!a.data||user()?.id!==uid||founderChecked!==key)return;
+ const n=document.createElement('div');n.className='card';n.dataset.trProEntry='founder';n.innerHTML='<div class="section-title">Owner workspace</div><p class="muted">Private business insights and operating controls.</p><button class="primary" type="button">Founder Control Center →</button>';
+ n.querySelector('button').onclick=async()=>{
+ if(user()?.id!==uid||founderDialog)return;
+ const dialog=document.createElement('dialog');founderDialog=dialog;dialog.className='tr-founder-dashboard';document.body.append(dialog);
+ dialog.innerHTML='<header class="fc-header"><div><small>TABLEREC / OWNER WORKSPACE</small><h1>Founder Control Center</h1></div><button class="fc-close" aria-label="Close dashboard">×</button></header><main class="fc-body" aria-live="polite"></main>';
+ dialog.querySelector('.fc-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();if(founderDialog===dialog)founderDialog=null;},{once:true});dialog.showModal();
+ const body=dialog.querySelector('main');
  async function refresh(){
- body.textContent='Loading live usage…';
+ body.textContent='Loading live operating data…';
  const month=new Date().toISOString().slice(0,7)+'-01';
  const [b,t]=await Promise.all([c.from('happy_staging_monthly_budget').select('request_count').eq('month_start',month).maybeSingle(),c.from('happy_staging_control').select('enabled').eq('id',true).single()]);
  if(user()?.id!==uid||!dialog.open){dialog.close();return;}
  if(b.error||t.error){body.textContent='Unable to load authorized controls.';return;}
- const used=b.data?.request_count||0;
- body.innerHTML='<h2>Founder Control Center</h2><p>Approved operating budget: $150/month</p><p>Happy Hour staging: '+esc(used)+' / 1,000 reserved requests (UTC month)</p><p>Remaining: '+esc(1000-used)+'</p><p>Paid discovery: '+(t.data.enabled?'Enabled':'Paused')+'</p><p>Actual billing and revenue are not connected. This switch only affects staging request reservations.</p>';
- const toggle=document.createElement('button');toggle.textContent=t.data.enabled?'Pause paid discovery':'Resume paid discovery';toggle.onclick=async()=>{if(user()?.id!==uid||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;const result=await c.from('happy_staging_control').update({enabled:!t.data.enabled}).eq('id',true).select('enabled').single();if(result.error){toggle.disabled=false;root.alert('Change failed');return;}await refresh();};body.append(toggle);
+ const used=b.data?.request_count||0,enabled=t.data.enabled;
+ body.innerHTML='<section class="fc-hero"><small>OPERATING STATUS · STAGING</small><h2>'+ (enabled?'Discovery online':'Discovery paused')+'</h2><p>Private owner access · Live database controls</p></section><h2 class="fc-label">Financial overview</h2><div class="fc-grid"><article><small>Monthly budget target</small><strong>$150</strong><span>Not a hard account-wide cap</span></article><article><small>Pro monthly price</small><strong>$2.99</strong><span>Planned subscription</span></article><article><small>Actual expenses</small><strong>—</strong><span>Billing not connected</span></article><article><small>Revenue</small><strong>—</strong><span>Payments not connected</span></article></div><h2 class="fc-label">API usage</h2><section class="fc-panel"><small>HAPPY HOUR · '+esc(month.slice(0,7))+' UTC</small><div class="fc-usage"><strong>'+esc(used)+'</strong><span>/ 1,000 reservations</span></div><progress max="1000" value="'+esc(used)+'"></progress><p>'+esc(1000-used)+' remaining · '+esc((used/10).toFixed(1))+'% used</p><small>Reservations are not actual billed charges.</small></section><h2 class="fc-label">Growth</h2><section class="fc-panel"><strong>Audience analytics</strong><p>Not connected yet. No estimated or fabricated user counts.</p></section><h2 class="fc-label">Operating controls</h2><section class="fc-panel"><strong>Live Happy Hour discovery</strong><p>Pause new staging request reservations. Existing cached results and core app features remain available.</p><button class="fc-toggle '+(enabled?'fc-stop':'')+'">'+(enabled?'Pause paid discovery':'Resume paid discovery')+'</button><p class="fc-message" role="status"></p></section><button class="fc-refresh">Refresh live data</button><p class="fc-foot">TableRec LLC · Private founder workspace</p>';
+ body.querySelector('.fc-refresh').onclick=refresh;
+ const toggle=body.querySelector('.fc-toggle');toggle.onclick=async()=>{if(user()?.id!==uid||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;const result=await c.from('happy_staging_control').update({enabled:!enabled}).eq('id',true).select('enabled').single();if(result.error){toggle.disabled=false;body.querySelector('.fc-message').textContent='Change failed. Please retry.';return;}await refresh();};
  }
  await refresh();
  };
- const parent=document.getElementById('settingsModal');if(parent)parent.append(n);else founderChecked=null;
+ const parent=document.querySelector('#settingsModal .tr-modal-scroll');if(parent)parent.prepend(n);else founderChecked=null;
  }catch(_){founderChecked=null;}
 }
+const founderStyle=document.createElement('style');founderStyle.textContent=`
+.tr-founder-dashboard{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;border:0;padding:0;background:#faf4eb;color:#242321;overflow:auto;font-family:inherit;box-sizing:border-box}
+.tr-founder-dashboard *{box-sizing:border-box}.tr-founder-dashboard::backdrop{background:#211b18}.fc-header{position:sticky;top:0;z-index:2;background:#242321;color:#fff5e9;padding:calc(env(safe-area-inset-top) + 18px) 20px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}.fc-header small{font-size:10px;letter-spacing:1.5px;color:#ffb77e;font-weight:800}.fc-header h1{font-size:23px;margin:6px 0 0;line-height:1.1}.fc-close{width:44px!important;min-width:44px;border:1px solid #a69b91!important;background:transparent!important;color:white!important;font-size:26px!important;padding:0!important}.fc-body{max-width:760px;margin:auto;padding:18px 18px calc(24px + env(safe-area-inset-bottom))}.fc-hero{background:#282421;color:#fff5e9;border-radius:22px;padding:24px;border-left:6px solid #f36f21}.fc-hero small,.fc-panel small,.fc-grid small{font-size:11px;font-weight:800;letter-spacing:.5px}.fc-hero h2{font-size:30px;margin:10px 0}.fc-hero p{color:#e8cbb7;font-size:13px;margin:0}.fc-label{font-size:17px;margin:26px 0 12px}.fc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fc-grid article,.fc-panel{background:#fffaf3;border:1px solid #e1cdb9;border-radius:16px;padding:16px;box-shadow:0 3px 0 #e9d9c9}.fc-grid article{display:flex;flex-direction:column;gap:8px}.fc-grid strong,.fc-usage strong{font-size:30px;letter-spacing:-1px}.fc-grid span,.fc-panel p,.fc-panel small,.fc-foot{font-size:12px;color:#746458;line-height:1.5}.fc-usage{display:flex;align-items:baseline;gap:8px;margin:10px 0}.fc-usage span{font-size:13px}.fc-panel progress{width:100%;height:12px;accent-color:#e66017}.fc-panel button,.fc-refresh{width:100%;min-height:48px;border-radius:12px!important;background:#d85013!important;color:white!important;font-weight:800;border:0!important}.fc-panel .fc-stop{background:#fff1e8!important;color:#a23a12!important;border:1px solid #d85013!important}.fc-refresh{margin-top:20px}.fc-foot{text-align:center;margin-top:18px}
+`;document.head.append(founderStyle);
 function sync(){
  if(clearing||signingOut)return;syncProViewport();const u=user(),next=u?.id||null;if(next!==account){account=next;clear();}
  mountEntries();if(!u)return;void mountFounder();
