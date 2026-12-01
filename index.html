@@ -2404,14 +2404,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <button type="submit" aria-label="Search people">Search</button>
     </form>
     <div id="homePeopleResults" class="card hidden" aria-live="polite" style="margin-bottom:16px"></div>
-    <div class="home-people-head-end" style="display:none">
-    </div>
+    <div style="display:flex;gap:8px;margin:10px 0"><button class="secondary" onclick="openHomeFriendHub()">Find friends</button><button class="secondary" onclick="trShareInvite()">Invite friends</button></div>
 
     <div class="card tr-home-following" style="margin-top:10px">
       <div class="section-head">
         <div>
-          <div class="section-title">Following</div>
-          <div class="muted" style="font-size:11px;margin-top:2px">Newest activity from your TableRec circle</div>
+          <div class="chips" style="display:flex;gap:8px"><button id="homeForYou" class="chip active" aria-pressed="true" onclick="setHomeFeedMode('forYou')">For You</button><button id="homeFollowing" class="chip" aria-pressed="false" onclick="setHomeFeedMode('following')">Following</button></div>
         </div>
       </div>
       <div id="followingFeed" style="margin-top:8px"></div>
@@ -7225,7 +7223,22 @@ function renderHomeEngagement(){
 }
 
 
+let homeFeedMode="forYou";
+function setHomeFeedMode(mode){
+ homeFeedMode=mode==="following"?"following":"forYou";
+ for(const [id,value] of [["homeForYou","forYou"],["homeFollowing","following"]]){
+ const b=document.getElementById(id);b?.classList.toggle("active",homeFeedMode===value);b?.setAttribute("aria-pressed",String(homeFeedMode===value));}
+ void loadFollowingFeed();
+}
+function renderForYouFeed(){
+ const el=document.getElementById("followingFeed");if(!el)return;
+ const local=restaurantStats.filter(r=>isLocalRestaurant(r)&&Number(r.rating_count)>0&&r.tablescore!=null);
+ const pool=(local.length?local:restaurantStats).filter(r=>Number(r.rating_count)>0&&r.tablescore!=null).sort((a,b)=>Number(b.rating_count)-Number(a.rating_count)).slice(0,12);
+ el.innerHTML='<div class="home-play-card"><div class="home-play-kicker">YOUR NEXT GOOD MEAL</div><div class="home-play-question">Explore the TableRec community</div><p class="muted">Real restaurant scores, food questions and ideas for your next meal. No followers needed.</p><button class="primary" onclick="showScreen(&quot;discover&quot;)">Discover restaurants</button></div>'+nextHomePollCard()+pool.map((r,i)=>'<div class="card"><div class="kicker">'+(local.length?'COMMUNITY PICKS NEAR YOU':'COMMUNITY PICKS')+'</div><div class="section-title">'+esc(r.name)+'</div><div class="muted">'+esc([r.city,r.state_region].filter(Boolean).join(", "))+'</div><div class="tr-feed-score">'+Number(r.tablescore).toFixed(2)+'</div><p class="muted">'+Number(r.rating_count)+' community ratings</p><button class="secondary" onclick="openRestaurantById(&quot;'+esc(r.id)+'&quot;)">View restaurant</button></div>'+(i===1?homeRunInsert():"")).join("")+(pool.length<2?homeRunInsert():"")+'<div class="card"><div class="section-title">Food tastes better with friends</div><button class="primary" onclick="openHomeFriendHub()">Find your people</button><button class="secondary" onclick="trShareInvite()">Invite friends</button></div>';
+}
+function openHomeFriendHub(){if(!currentUser)return openAccount(()=>openPeopleFinder());openPeopleFinder();}
 async function loadFollowingFeed(){
+  if(homeFeedMode==='forYou'){renderForYouFeed();return;}
   // People suggestions live in Discover.
   const el=document.getElementById("followingFeed");
   if(!el)return;
@@ -7270,6 +7283,7 @@ async function loadFollowingFeed(){
   const photoMap=await getPhotosForRatings((ratings||[]).map(r=>r.id));
   (ratings||[]).forEach(r=>r._photos=photoMap.get(r.id)||[]);
   const ratingCards=ratings.map(r=>feedRatingCard(r,peopleMap.get(r.user_id)));
+  if(homeFeedMode!=="following")return;
   el.innerHTML=buildMixedHomeFeed(ratingCards);
   await applyAccountMarks(el);
 
