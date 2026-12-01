@@ -2449,12 +2449,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div>
         <div id="rName" class="hot-title">Restaurant</div>
         <div id="rMeta" class="muted" style="font-size:12px;margin-top:4px">TableRec community ratings</div>
+        <button class="primary" style="margin-top:12px" onclick="rateRestaurantPage()">Rate on TableRec</button>
         <button id="rMapBtn" class="secondary hidden"
                 style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
-                onclick="openRestaurantPageLocation()">View Restaurant Map</button>
+                onclick="directionsRestaurantPage()">Directions</button>
         <button id="saveRestaurantHeroBtn" class="secondary save-restaurant-btn"
                 style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
-                onclick="toggleSaveRestaurant()">&#9825; Save</button>
+                onclick="saveRestaurantPage()">&#9825; Save</button>
       </div>
     </div>
     <div class="stats2" style="margin-top:10px">
@@ -2484,9 +2485,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </div>
 
-    <button id="saveRestaurantBtn" class="secondary save-restaurant-btn" onclick="toggleSaveRestaurant()">&#9825; Save Restaurant</button>
-    <div style="height:8px"></div>
-    <button class="primary" onclick="startRating(selectedRestaurantName)">Rate This Restaurant</button>
+    
   </section>
 
   <section id="rate" class="screen">
@@ -4196,6 +4195,7 @@ function returnFromRestaurant(){
 }
 
 async function openRestaurantById(id,{fromRating=false}={}){
+  restaurantPreviewPlace=null;
   if(!fromRating&&ratingRestaurantReturn){ratingRestaurantReturn=null;closeRatingDetail();}
   const activeScreen=document.querySelector("section.screen.active");
   const sourceId=activeScreen?.id;
@@ -4988,16 +4988,48 @@ function chooseRestaurantPrediction(index){
   // Keep the search query/results available so Close can return to them.
   openRestaurantAction(r);
 }
-function openRestaurantAction(r){
-  tableRecPushOrigin();
-  restaurantActionPlace=r||null;
-  if(!r)return;
-  document.getElementById("restaurantActionName").textContent=r.name||"Restaurant";
-  document.getElementById("restaurantActionMeta").textContent=[restaurantTypeLabel(r),r.address].filter(Boolean).join(" - ");
-  // The finder stays mounted underneath so its query and result list are preserved.
-  lockBackgroundScroll();
-  document.getElementById("restaurantActionModal").classList.remove("hidden");
-  void refreshRestaurantActionSaveButton();
+let restaurantOpening=false, restaurantPreviewPlace=null;
+async function openRestaurantAction(r){
+ if(!r||restaurantOpening)return;
+ const finder=document.getElementById("nearbyRestaurantModal");
+ const fromFinder=finder&&!finder.classList.contains("hidden");
+ restaurantActionPlace=r;
+ if(fromFinder&&tableRecActiveScreenId()==="rate"){rateRestaurantAction();return;}
+ restaurantOpening=true;
+ try{
+  const existing=await tableRecRestaurantForPlace(r,false);
+  if(fromFinder)captureRestaurantFinderReturn();
+  document.getElementById("restaurantActionModal")?.classList.add("hidden");
+  if(fromFinder)finder.classList.add("hidden");
+  unlockBackgroundScroll();
+  if(existing?.id){await openRestaurantById(existing.id);return;}
+  restaurantPreviewPlace={...r,google_place_id:r.google_place_id||r.place_id};
+  selectedRestaurantId=null;selectedRestaurantName=r.name||"Restaurant";selectedGoogleRestaurant=restaurantPreviewPlace;
+  restaurantReturnScreen=tableRecActiveScreenId();
+  const name=document.getElementById("rName");name.textContent=selectedRestaurantName;name.onclick=null;name.title="";
+  document.getElementById("rMeta").textContent=[restaurantTypeLabel(r),r.address].filter(Boolean).join(" - ");
+  for(const id of ["rScore","rConsistency","trend30","trend90","trendAll"])document.getElementById(id).textContent="--";
+  document.getElementById("rRatingCount").textContent="No ratings yet";
+  document.getElementById("breakdown").innerHTML=cats.map(c=>'<div class="breakrow"><span>'+esc(c)+'</span><div class="bar"></div><b>--</b></div>').join("");
+  document.getElementById("restaurantCommunitySummary").textContent="TableRec community";
+  document.getElementById("restaurantCommunityRatings").textContent="Be the first to rate this location.";
+  document.getElementById("rMapBtn").classList.remove("hidden");
+  showScreen("restaurant");void hydrateSavePlaceButton(restaurantPreviewPlace,"saveRestaurantHeroBtn");
+ }catch(err){console.error(err);alert("Could not open this restaurant. Please try again.");}
+ finally{restaurantOpening=false;}
+}
+function rateRestaurantPage(){
+ if(!restaurantPreviewPlace)return startRating(selectedRestaurantName);
+ const place={...restaurantPreviewPlace};
+ if(!currentUser)return openAccount(()=>rateRestaurantPage());
+ selectedRestaurantId=null;selectedGoogleRestaurant=place;selectedRestaurantName=place.name;
+ resetScores();clearPendingRatingPhotos();syncRateRestaurantPicker();showScreen("rate");
+}
+function saveRestaurantPage(){return restaurantPreviewPlace?toggleSavePlace(restaurantPreviewPlace,"saveRestaurantHeroBtn"):toggleSaveRestaurant();}
+async function directionsRestaurantPage(){
+ const place=restaurantPreviewPlace;
+ if(place){const q=encodeURIComponent([place.name,place.address].filter(Boolean).join(" "));window.open("https://www.google.com/maps/search/?api=1&query="+q,"_blank","noopener");return;}
+ return openRestaurantPageLocation();
 }
 function closeRestaurantAction(){
   document.getElementById("restaurantActionModal")?.classList.add("hidden");
@@ -5020,13 +5052,6 @@ function restoreRestaurantFinderAfterDrill(){
   restaurantFinderMode=mode;
   finder.classList.remove("hidden");
   lockBackgroundScroll();
-  if(restaurantActionPlace){
-    const action=document.getElementById("restaurantActionModal");
-    if(action){
-      action.classList.remove("hidden");
-      void refreshRestaurantActionSaveButton();
-    }
-  }
   requestAnimationFrame(()=>{
     if(state){const scroller=finder.querySelector(".tr-modal-scroll");if(scroller)scroller.scrollTop=state.scroll;}
     if(mode==="map"&&restaurantMap){google.maps.event.trigger(restaurantMap,"resize");if(state?.center)restaurantMap.setCenter(state.center);if(state?.zoom!=null)restaurantMap.setZoom(state.zoom);}
@@ -11157,11 +11182,11 @@ function startTableRecSocialSync(){
 }
 
 const WHERE_EAT_CUISINES=[
-  ["Mexican","mexican"],["Burgers","burger"],["BBQ","barbecue"],["Italian","italian"],
+  ["Mexican","mexican"],["Burgers","burger"],["BBQ","barbecue"],["Italian","italian"],["Pizza","pizza"],["Tacos","tacos"],
   ["Chinese","chinese"],["Thai","thai"],["Sushi","sushi"],["Breakfast","breakfast"],
   ["Sandwiches","sandwich"],["Indian","indian"],["Mediterranean","mediterranean"],["American","american"]
 ];
-let whereEatMode="surprise";
+let whereEatMode="cuisine";
 let whereEatRadius=10;
 let whereEatCuisine="mexican";
 let whereEatPrices=new Set([1,2,3,4]);
@@ -11250,6 +11275,7 @@ function whereEatMatchesCuisine(r,key){
     burger:["hamburger_restaurant"],
     barbecue:["barbecue_restaurant"],
     italian:["italian_restaurant"],
+    pizza:["pizza_restaurant"],tacos:["taco_restaurant"],
     chinese:["chinese_restaurant"],
     thai:["thai_restaurant"],
     sushi:["sushi_restaurant","japanese_restaurant"],
@@ -11324,7 +11350,7 @@ function renderWhereEatPick(r,cuisineLabel){
     <div class="where-result-meta">${esc(cuisine)}${price?` &nbsp;·&nbsp; ${price}`:""}${distance?` &nbsp;·&nbsp; ${distance}`:""}${address?`<br>${esc(address)}`:""}</div>
     <div id="whereTableRecHistory" class="muted" style="font-size:11px;margin-top:10px">Checking this exact location on TableRec...</div>
     <div class="where-result-actions">
-      <button id="whereViewRatingsBtn" class="secondary hidden" onclick="openWhereEatRatings()">View Ratings</button>
+      <button id="whereViewRatingsBtn" class="primary" onclick="openWhereEatRatings()">View Restaurant</button>
       <button id="whereSaveBtn" class="secondary save-restaurant-btn" onclick="toggleSavePlace(whereEatPick,'whereSaveBtn')">&#9825; Save</button>
       <button class="secondary" onclick="chooseWhereEatRestaurant()">Rate It</button>
       <button class="secondary" onclick="openWhereEatDirections()">Directions</button>
@@ -11375,10 +11401,10 @@ async function hydrateWhereEatTableRecHistory(r){
   }
 }
 async function openWhereEatRatings(){
-  if(!whereEatTableRecRestaurantId)return;
-  const id=whereEatTableRecRestaurantId;
+  if(!whereEatPick)return;
+  const pick=whereEatPick;
   closeWhereToEat();
-  await openRestaurantById(id);
+  await openRestaurantAction(pick);
 }
 function focusWhereEatResult(){
   const sheet=document.querySelector(".where-eat-sheet");
@@ -11390,7 +11416,7 @@ function focusWhereEatResult(){
       // Leave enough room below the short reel to scroll it above the fixed footer,
       // even after the Cook at Home entry adds height above the restaurant controls.
       scroller.style.paddingBottom=Math.max(0,scroller.clientHeight-result.offsetHeight-20)+"px";
-      scroller.scrollTo({top:scroller.scrollTop+result.getBoundingClientRect().top-scroller.getBoundingClientRect().top-10,behavior:"instant"});
+      scroller.scrollTop=scroller.scrollTop+result.getBoundingClientRect().top-scroller.getBoundingClientRect().top-10;
     }
     resolve();
   }));
@@ -12128,10 +12154,7 @@ if(document.readyState==="loading"){
     <div class="muted" style="font-size:12px;margin-top:4px">Choose how much control you want, then let TableRec handle the decision.</div>
 
     <div class="where-mode-grid">
-      <button id="whereModeSurprise" class="where-mode active" onclick="setWhereEatMode('surprise')">
-        <b>Surprise Me</b><span>Anything nearby</span>
-      </button>
-      <button id="whereModeCuisine" class="where-mode" onclick="setWhereEatMode('cuisine')">
+      <button id="whereModeCuisine" class="where-mode active" onclick="setWhereEatMode('cuisine')">
         <b>Pick a Cuisine</b><span>You choose the genre</span>
       </button>
       <button id="whereModeDealer" class="where-mode" onclick="setWhereEatMode('dealer')">
@@ -12160,7 +12183,7 @@ if(document.readyState==="loading"){
       <div class="muted" style="font-size:10px;margin-top:6px">$ lowest &nbsp;·&nbsp; $$ moderate &nbsp;·&nbsp; $$$ expensive &nbsp;·&nbsp; $$$$ very expensive</div>
     </div>
 
-    <div id="whereCuisineWrap" class="field hidden">
+    <div id="whereCuisineWrap" class="field">
       <label>Cuisine</label>
       <div id="whereCuisineGrid" class="where-cuisines"></div>
     </div>
