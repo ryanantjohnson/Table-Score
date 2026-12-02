@@ -63,8 +63,8 @@ const w=dom.window,$=id=>w.document.getElementById(id);
  w.eval('db').from=originalFrom;w.getPhotosForRatings=async()=>new Map();w.eval("currentUser=null;trSyncAccountState();");
  // Inspect layout timing: scroll must happen before any pool lookup or option cycle.
  let order=[];w.eval("loadWhereEatPool=async()=>{window.__order.push('load');return [{id:'r',name:'One'}]};sleepWhere=async()=>{window.__order.push('cycle')};renderWhereEatPick=()=>{};");w.__order=order;
- const scroller=w.document.querySelector('.where-eat-sheet .tr-modal-scroll');scroller.scrollTo=()=>order.push('scroll');w.openWhereToEat();await w.spinWhereToEat();
- assert(order.indexOf('scroll')<order.indexOf('load'));assert(order.filter(x=>x==='scroll').length>=2);assert(order.indexOf('scroll')<order.indexOf('cycle'));assert(!$('whereEatSpinBtn').disabled);
+ const scroller=w.document.querySelector('.where-eat-sheet .tr-modal-scroll');let scrollTop=0;Object.defineProperty(scroller,'scrollTop',{configurable:true,get:()=>scrollTop,set:v=>{scrollTop=v;order.push('scroll')}});scroller.scrollTo=()=>order.push('scroll');w.openWhereToEat();await w.spinWhereToEat();
+ assert(order.includes('scroll')&&order.indexOf('scroll')<order.indexOf('load'));assert(order.filter(x=>x==='scroll').length>=2);assert(order.indexOf('scroll')<order.indexOf('cycle'));assert(!$('whereEatSpinBtn').disabled);
  // Dealer's Choice also scrolls before its cuisine cycle.
  order.length=0;await w.animateWhereCuisine('Mexican');assert.equal(order[0],'scroll');
  assert.deepEqual(errors,[]);dom.window.close();console.log('PASS: guest browsing/settings and guarded rating, account transitions, feed badge rendering/eligibility/fallback, and animation-before-selection scrolling');
