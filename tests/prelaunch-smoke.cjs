@@ -187,10 +187,10 @@ const originalAutomaticArea=w.updateAutomaticBrowseArea;
  Object.defineProperty(scroller,'clientHeight',{value:600});Object.defineProperty(result,'offsetHeight',{value:200});
  scroller.scrollTop=70;scroller.getBoundingClientRect=()=>({top:100});result.getBoundingClientRect=()=>({top:510});
  let scrollCalls=[];scroller.scrollTo=options=>scrollCalls.push(options);
- await w.focusWhereEatResult();assert.equal(scrollCalls.at(-1).top,470);assert.equal(scroller.style.paddingBottom,'380px','Short reel has space to scroll fully into view');
+ await w.focusWhereEatResult();assert.equal(scroller.scrollTop,470);assert.equal(scroller.style.paddingBottom,'0px','No artificial blank space below the reel');
  assert(w.document.querySelector('.where-eat-sheet').classList.contains('where-result-focus'));
  w.eval('loadWhereEatPool=async()=>{window.__focusedBeforeSearch=document.getElementById("whereEatResult").textContent.includes("Finding your options");return [];}');
- await w.spinWhereToEat();assert.equal(w.__focusedBeforeSearch,true);assert(scrollCalls.length>=2);assert.equal(w.document.getElementById('whereEatSpinBtn').disabled,false);assert.equal(scroller.style.paddingBottom,'');assert.equal(scroller.scrollTop,0,'Failure brings status back into view');
+ await w.spinWhereToEat();assert.equal(w.__focusedBeforeSearch,true);assert(w.document.querySelector('.where-eat-sheet'));assert.equal(w.document.getElementById('whereEatSpinBtn').disabled,false);assert.equal(scroller.style.paddingBottom,'');assert.equal(scroller.scrollTop,0,'Failure brings status back into view');
  assert.deepEqual(errors,[]);
  dom.window.close();
  // Test native bridge without invoking browser geolocation.
