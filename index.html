@@ -7236,16 +7236,18 @@ async function renderForYouFeed(){
  const valid=()=>homeFeedMode==="forYou"&&epoch===trAccountStateEpoch&&(currentUser?.id||null)===userId;
  el.innerHTML='<div class="muted">Loading community activity...</div>';
  try{
- const {data,error}=await db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region)").order("created_at",{ascending:false}).limit(50);
+ let query=db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region)").order("created_at",{ascending:false});
+ if(userId)query=query.neq("user_id",userId);
+ const {data,error}=await query.limit(100);
  if(error)throw error;
  const people=await getPublicProfilesSafe([...new Set((data||[]).map(r=>r.user_id))]);
  const publicPeople=new Map((people||[]).filter(p=>p.is_private===false).map(p=>[p.id,p]));
  const localIds=new Set(restaurantStats.filter(isLocalRestaurant).map(r=>r.id));
- const ratings=(data||[]).filter(r=>publicPeople.has(r.user_id)).sort((a,b)=>Number(localIds.has(b.restaurant_id))-Number(localIds.has(a.restaurant_id))).slice(0,25);
+ const ratings=(data||[]).filter(r=>r.user_id!==userId&&!followingIds.has(r.user_id)&&publicPeople.has(r.user_id)).sort((a,b)=>Number(localIds.has(b.restaurant_id))-Number(localIds.has(a.restaurant_id))).slice(0,25);
  const photos=await getPhotosForRatings(ratings.map(r=>r.id));
  if(!valid())return;
  ratings.forEach(r=>r._photos=photos.get(r.id)||[]);
- el.innerHTML=ratings.length?buildMixedHomeFeed(ratings.map(r=>feedRatingCard(r,publicPeople.get(r.user_id)))):nextHomePollCard()+homeRunInsert()+'<div class="empty"><div class="section-title">Discover your next favorite</div><button class="secondary" onclick="showScreen(&quot;discover&quot;)">Explore restaurants</button></div>';
+ el.innerHTML=ratings.length?buildMixedHomeFeed(ratings.map(r=>feedRatingCard(r,publicPeople.get(r.user_id)))):nextHomePollCard()+homeRunInsert()+'<div class="empty"><div class="section-title">You’re caught up with new diners</div><button class="secondary" onclick="showScreen(&quot;discover&quot;)">Explore restaurants</button></div>';
  if(ratings.length){await applyAccountMarks(el);if(valid()){loadHomeSuggestedRestaurant();await hydrateRatingEngagement(ratings.map(r=>r.id));}}
  }catch(err){if(valid())el.innerHTML=nextHomePollCard()+homeRunInsert()+'<div class="empty">Community activity is unavailable right now.<button class="secondary" onclick="loadFollowingFeed()">Try again</button></div>';}
 }
