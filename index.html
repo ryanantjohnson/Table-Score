@@ -2333,7 +2333,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #restaurant .restaurant-secondary-actions button{flex:1;min-width:0;width:auto;min-height:44px;margin:0;padding:10px 8px;font-size:13px}
 #restaurant .restaurant-secondary-actions .hidden{display:none!important}
 </style>
-</head>
+<style>
+#whereToEatModal .where-eat-sheet{height:auto!important;min-height:0!important;max-height:calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;display:flex;flex-direction:column}
+#whereToEatModal .tr-modal-scroll{min-height:0;flex:0 1 auto;overflow-y:auto}
+#whereToEatModal .where-eat-close{position:static!important;min-width:0!important;box-shadow:none!important}
+#whereToEatModal .where-run-footer{flex-shrink:0}
+</style></head>
 <body class="booting">
 <div id="trLaunch" aria-label="TableRec opening screen">
   <div class="tr-launch-food" aria-hidden="true"><span>&#127828;</span><span>&#127829;</span><span>&#127790;</span><span>&#127843;</span><span>&#127836;</span><span>&#127839;</span><span>&#127846;</span><span>&#9749;</span><span>&#127849;</span><span>&#129374;</span><span>&#127837;</span><span>&#127830;</span></div>
@@ -2363,6 +2368,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="search"><input id="homeSearch" placeholder="Search any restaurant by name, city, or address" readonly onclick="openRestaurantFinder('search')"></div>
     </div>
 
+    <div id="discoverQuickActions" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0"><button class="secondary" onclick="openHomeFriendHub()">Find Friends</button><div id="discoverHappyEntry"></div></div>
     <div id="locationCard" class="card">
       <div class="section-title">Find what's good near you</div>
       <p class="muted" style="font-size:13px;line-height:1.45">TableRec uses your location to keep results relevant. Guests can browse without an account.</p>
@@ -7268,8 +7274,15 @@ async function renderForYouFeed(){
  if(error)throw error;
  const people=await getPublicProfilesSafe([...new Set((data||[]).map(r=>r.user_id))]);
  const publicPeople=new Map((people||[]).filter(p=>p.is_private===false).map(p=>[p.id,p]));
- const localIds=new Set(restaurantStats.filter(isLocalRestaurant).map(r=>r.id));
- const ratings=(data||[]).filter(r=>r.user_id!==userId&&!followingIds.has(r.user_id)&&publicPeople.has(r.user_id)).sort((a,b)=>Number(localIds.has(b.restaurant_id))-Number(localIds.has(a.restaurant_id))).slice(0,25);
+ const coords=currentTableScoreCoords(), stats=new Map(restaurantStats.map(r=>[r.id,r]));
+ const buckets=[[],[],[]];
+ for(const r of (data||[])){if(r.user_id===userId||followingIds.has(r.user_id)||!publicPeople.has(r.user_id))continue;
+ const place=stats.get(r.restaurant_id)||r.restaurants;
+ const miles=coords?tableRecMilesBetween(coords.latitude,coords.longitude,place?.latitude,place?.longitude):null;
+ const tier=miles!=null?(miles<=25?0:miles<=75?1:2):(currentCity()&&String(place?.city||"").toLowerCase()===currentCity()?0:2);
+ buckets[tier].push(r);}
+ const ratings=[], pattern=[0,0,0,1,0,0,0,1,0,2];
+ for(let i=0;i<25;i++){const preferred=pattern[i%10];const bucket=buckets[preferred].length?buckets[preferred]:buckets.find(b=>b.length);if(!bucket)break;ratings.push(bucket.shift());}
  const photos=await getPhotosForRatings(ratings.map(r=>r.id));
  if(!valid())return;
  ratings.forEach(r=>r._photos=photos.get(r.id)||[]);
@@ -11250,7 +11263,9 @@ let whereEatPick=null;
 const WHERE_RECENT_KEY="ts_where_recent_v1";
 const WHERE_RECENT_CONCEPT_KEY="ts_where_recent_concepts_v1";
 
+let whereOriginScreen=null;
 function openWhereToEat(){
+  whereOriginScreen=document.querySelector('section.screen.active')?.id||'home';
   const runScroller=document.querySelector(".where-eat-sheet .tr-modal-scroll");
   if(runScroller){runScroller.style.paddingBottom="";runScroller.scrollTop=0;}
   document.querySelector(".where-eat-sheet")?.classList.remove("where-result-focus");
@@ -11268,7 +11283,8 @@ function openWhereToEat(){
 function closeWhereToEat(){
   document.getElementById("whereToEatModal").classList.add("hidden");
   unlockBackgroundScroll();
-  const currentScreen=document.querySelector(".screen.active")?.id||"home";
+  const currentScreen=whereOriginScreen||document.querySelector(".screen.active")?.id||"home";
+  if(document.querySelector("section.screen.active")?.id!==currentScreen)showScreen(currentScreen,{restore:true});
   document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.s===currentScreen));
 }
 function setWhereEatMode(mode){
@@ -11470,7 +11486,7 @@ function focusWhereEatResult(){
     if(scroller&&result){
       // Leave enough room below the short reel to scroll it above the fixed footer,
       // even after the Cook at Home entry adds height above the restaurant controls.
-      scroller.style.paddingBottom=Math.max(0,scroller.clientHeight-result.offsetHeight-20)+"px";
+      scroller.style.paddingBottom="0";
       scroller.scrollTop=scroller.scrollTop+result.getBoundingClientRect().top-scroller.getBoundingClientRect().top-10;
     }
     resolve();
