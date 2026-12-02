@@ -4,7 +4,7 @@
   // Change this ID and its copy together for each customer-facing release.
   // Store build numbers can differ across iOS and Android.
   const proBuild = window.tableRecProPreviewEnabled === true;
-  const releaseNotesId = proBuild ? 'pro-community-navigation-10' : 'guest-contributors-1';
+  const releaseNotesId = proBuild ? 'pro-community-navigation-11' : 'guest-contributors-1';
   const build = window.tableRecBuild;
   const release = releaseNotesId; // Show curated notes once per content revision, not every test build.
   function versionLabel() {
@@ -106,7 +106,7 @@
     const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
     const query = new URLSearchParams(location.search);
     if (hash.has('access_token') || hash.has('error') || hash.has('type') || query.has('code') || query.has('recovery') || query.has('error')) return true;
-    if (document.body.classList.contains('booting') || document.getElementById('trLaunch') || window.tableRecLocationIntroBusy) return true;
+    if (document.body.classList.contains('booting') || (document.getElementById('trLaunch') && getComputedStyle(document.getElementById('trLaunch')).display !== 'none') || window.tableRecLocationIntroBusy) return true;
     return [...document.querySelectorAll('.modal, .account-mark-overlay')].some(el => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none');
   }
   function maybeOpen() {
@@ -116,4 +116,7 @@
     open(returning ? 'news' : 'tour');
   }
   window.TableRecIntro = { open, close, maybeOpen };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeOpen(); });
+  const schedule = () => { timer = setTimeout(maybeOpen, 3500); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule, {once:true}); else schedule();
 })();
