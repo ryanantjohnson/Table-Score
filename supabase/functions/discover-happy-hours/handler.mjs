@@ -26,14 +26,14 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   const limit=async(limiter,caller,amount,seconds)=>{const r=await rpc('consume_edge_rate_limit',{p_limiter:limiter,p_caller_hash:await hash(caller),p_limit:amount,p_window_seconds:seconds});return (Array.isArray(r)?r[0]:r)?.allowed===true;};
   if(!await limit('happy-discovery-user',user.id,60,60))return reply(429,{error:'Please wait a minute before checking more venues'});
   const center={latitude:Math.round(latitude*10000)/10000,longitude:Math.round(longitude*10000)/10000};
-  const areaKey=await hash('hh-discovery-v11:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
+  const areaKey=await hash('hh-discovery-v12:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
   if(!venues){
    if(pendingAreas.has(areaKey)){await pendingAreas.get(areaKey);cached=await rpc('get_edge_cache',{p_cache_key:areaKey});venues=cached?.venues;failedSections=cached?.failed_sections||0;if(!venues)return reply(503,{error:'Discovery is temporarily unavailable'});}
   }
   if(!venues){
    let release;const pending=new Promise(resolve=>{release=resolve;});pendingAreas.set(areaKey,pending);
    try{
-   const sections=bounds?(()=>{const midLat=(bounds.north+bounds.south)/2,midLng=(bounds.east+bounds.west)/2;return [{south:bounds.south,north:midLat,west:bounds.west,east:midLng},{south:bounds.south,north:midLat,west:midLng,east:bounds.east},{south:midLat,north:bounds.north,west:bounds.west,east:midLng},{south:midLat,north:bounds.north,west:midLng,east:bounds.east}];})():[null],groups=[];
+   const sections=bounds?searchSections(bounds):[null],groups=[];
    const queries=['happy hour'];
    // Fetch independent map sections concurrently, but cap active provider requests.
    // Rate budget is consumed before each request, including retries.
@@ -47,8 +47,8 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
       if(await rpc('reserve_happy_staging_monthly_request',{})!==true){budgetExhausted=true;break;}
       const location=section?{locationRestriction:{rectangle:{low:{latitude:section.south,longitude:section.west},high:{latitude:section.north,longitude:section.east}}}}:{locationBias:{circle:{center,radius}}};
       let token, collected=[];
-      for(let page=0;page<1;page++){
-       if(page&&!(await limit('happy-discovery-provider','tablerec-global-provider-budget',100,3600))){budgetExhausted=true;break;}
+      for(let page=0;page<(bounds?2:1);page++){
+       if(page&&(!(await limit('happy-discovery-provider','tablerec-global-provider-budget',100,3600))||await rpc('reserve_happy_staging_monthly_request',{})!==true)){budgetExhausted=true;break;}
               const r=await fetcher('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':google,'X-Goog-FieldMask':'nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.websiteUri,places.businessStatus,places.attributions'},body:JSON.stringify({textQuery:query,pageSize:20,...location,...(token?{pageToken:token}:{})}),signal:AbortSignal.timeout(12000)});
        if(!r.ok){if(!page)throw Error('Provider unavailable');failedSections++;break;}
        const data=await r.json(),places=data.places||[];
