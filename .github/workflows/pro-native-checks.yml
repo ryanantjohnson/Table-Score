@@ -7,6 +7,10 @@ on:
       - 'tests/pantry-input.cjs'
       - 'tests/restaurant-contact.cjs'
       - 'tests/happy-discovery.cjs'
+      - 'tests/local-dining.cjs'
+      - 'tests/pantry-ranking.cjs'
+      - 'supabase/pro/pantry-library.sql'
+      - 'supabase/pro/pantry-ranking-v4.sql'
       - 'supabase/functions/discover-happy-hours/**'
       - 'supabase/functions/restaurant-contact/**'
       - 'native/dining-sources.js'
@@ -47,7 +51,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install isolated test dependency
-        run: npm install --prefix "$RUNNER_TEMP/pro-test-deps" --no-audit --no-fund --no-package-lock jsdom@26.1.0 playwright@1.62.1
+        run: npm install --prefix "$RUNNER_TEMP/pro-test-deps" --no-audit --no-fund --no-package-lock jsdom@26.1.0 playwright@1.62.1 @electric-sql/pglite@0.3.14
       - name: Check dietary evidence and generated data
         run: |
           node native/build-dining-data.mjs
@@ -57,6 +61,8 @@ jobs:
           node tests/pantry-input.cjs
           node tests/restaurant-contact.cjs
           node tests/happy-discovery.cjs
+          node tests/local-dining.cjs
+          NODE_PATH="$RUNNER_TEMP/pro-test-deps/node_modules" node tests/pantry-ranking.cjs
           node tests/recipe-generation.cjs
       - name: Check native Pro entry and screens
         run: NODE_PATH="$RUNNER_TEMP/pro-test-deps/node_modules" node tests/pro-native-smoke.cjs

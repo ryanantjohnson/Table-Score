@@ -18,7 +18,7 @@ export function publicIPv4(ip){const n=ip.split('.').map(Number);if(n.length!==4
 export function siteURL(raw,base){const u=new URL(raw,base);if(u.protocol!=='https:'||u.port&&u.port!=='443'||u.username||u.password||!u.hostname.includes('.')||/^[\d.]+$/.test(u.hostname)||u.hostname.includes(':')||/\.(?:local|internal|localhost|test|invalid)$/.test(u.hostname))throw Error('Unsupported website');u.hash='';return u;}
 // Resolve once, reject every private/reserved answer, and pin the selected IP in
 // the HTTPS connection. TLS SNI and certificate validation retain the hostname.
-export async function readPublicPage(raw,{resolve=lookup,request=https.request}={}){
+export async function readPublicPage(raw,{resolve=lookup,request=https.request,allowRedirect=()=>true}={}){
  const first=siteURL(raw);let u=first;
  for(let redirects=0;redirects<3;redirects++){
   const addresses=await resolve(u.hostname,{family:4,all:true});if(!addresses.length||addresses.some(a=>!publicIPv4(a.address)))throw Error('Non-public website');
@@ -32,7 +32,7 @@ export async function readPublicPage(raw,{resolve=lookup,request=https.request}=
    });req.setTimeout(6000,()=>req.destroy(Error('Website timeout')));const timer=setTimeout(()=>req.destroy(Error('Website timeout')),8000);req.on('close',()=>clearTimeout(timer));req.on('error',reject);req.end();
   }));
   if(!result.redirect)return result;
-  const next=siteURL(result.redirect,u);if(next.hostname.replace(/^www\./,'')!==first.hostname.replace(/^www\./,''))throw Error('Cross-origin redirect requires review');u=next;
+  const next=siteURL(result.redirect,u);if(next.hostname.replace(/^www\./,'')!==first.hostname.replace(/^www\./,''))throw Error('Cross-origin redirect requires review');if(!allowRedirect(next))throw Error('Website disallows redirect target');u=next;
  }throw Error('Too many redirects');
 }
 export function robotAllows(text,path){const groups=[];let group={agents:[],rules:[]};for(const raw of text.split('\n')){const m=raw.split('#')[0].trim().match(/^([^:]+):\s*(.*)$/);if(!m)continue;const key=m[1].toLowerCase(),value=m[2].trim();if(key==='user-agent'){if(group.rules.length){groups.push(group);group={agents:[],rules:[]};}group.agents.push(value.toLowerCase());}else if(['allow','disallow'].includes(key)&&value)group.rules.push({allow:key==='allow',path:value});}groups.push(group);const exact=groups.filter(g=>g.agents.some(a=>a!=='*'&&a.includes('tablerec'))),selected=exact.length?exact:groups.filter(g=>g.agents.includes('*'));const rules=selected.flatMap(g=>g.rules).filter(r=>{const end=r.path.endsWith('$'),pattern=(end?r.path.slice(0,-1):r.path).split('*').map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.*');return new RegExp('^'+pattern+(end?'$':'')).test(path);});return !rules.length||rules.sort((a,b)=>b.path.length-a.path.length||Number(b.allow)-Number(a.allow))[0].allow;}
@@ -42,11 +42,12 @@ export function publishedExcerpt(html){const text=plainHTML(html),hits=[...text.
 export async function inspectWebsite(place,{read=readPublicPage}={}){
  try{
   const declared=new URL(place.websiteUri);if(declared.protocol==='http:')declared.protocol='https:';const url=siteURL(declared.href),robots=await read(new URL('/robots.txt',url).href);
-  if(!robotAllows(robots.text,url.pathname))return {status:'blocked',reason:'Website disallows automated checking'};
-  const home=await read(url.href),pageURL=siteURL(home.url||url.href);let pages=[home];
+  if(!robotAllows(robots.text,url.pathname+url.search))return {status:'blocked',reason:'Website disallows automated checking'};
+  const allowed=u=>robotAllows(robots.text,u.pathname+u.search);
+  const home=await read(url.href,{allowRedirect:allowed}),pageURL=siteURL(home.url||url.href);let pages=[home];
   const homeExcerpt=publishedExcerpt(home.text);if(homeExcerpt&&localEvidence(home.text,place.formattedAddress)&&/\d(?::\d\d)?\s*(?:a\.?m|p\.?m)/i.test(homeExcerpt)&&/(?:\$\s*\d|half.?price|\boff\b|discount)/i.test(homeExcerpt))return {status:'published',source_url:home.url||url.href,excerpt:homeExcerpt};
   const links=[...home.text.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map(m=>({href:m[1],text:plainHTML(m[2])}));
-  const relevant=links.filter(l=>/happy.?hour|specials|menu|drinks|cocktails/i.test(l.href+' '+l.text)).sort((a,b)=>Number(/happy.?hour|specials/i.test(b.href+' '+b.text))-Number(/happy.?hour|specials/i.test(a.href+' '+a.text)));const targets=new Set();for(const link of relevant){let next;try{next=siteURL(link.href,pageURL);}catch{continue;}if(next.origin!==pageURL.origin||/\.pdf$/i.test(next.pathname)||next.href===pageURL.href||!robotAllows(robots.text,next.pathname))continue;targets.add(next.href);if(targets.size>=3)break;}pages.push(...(await Promise.allSettled([...targets].map(h=>read(h)))).filter(r=>r.status==='fulfilled').map(r=>r.value));
+  const relevant=links.filter(l=>/happy.?hour|specials|menu|drinks|cocktails/i.test(l.href+' '+l.text)).sort((a,b)=>Number(/happy.?hour|specials/i.test(b.href+' '+b.text))-Number(/happy.?hour|specials/i.test(a.href+' '+a.text)));const targets=new Set();for(const link of relevant){let next;try{next=siteURL(link.href,pageURL);}catch{continue;}if(next.origin!==pageURL.origin||/\.pdf$/i.test(next.pathname)||next.href===pageURL.href||!allowed(next))continue;targets.add(next.href);if(targets.size>=3)break;}pages.push(...(await Promise.allSettled([...targets].map(h=>read(h,{allowRedirect:allowed})))).filter(r=>r.status==='fulfilled').map(r=>r.value));
   const local=pages.some(p=>localEvidence(p.text,place.formattedAddress));
   const reports=[];for(const p of pages){const excerpt=publishedExcerpt(p.text);if(excerpt){const useful=/\d(?::\d\d)?\s*(?:a\.?m|p\.?m)/i.test(excerpt)&&/(?:\$\s*\d|half.?price|\boff\b|discount)/i.test(excerpt);reports.push({status:!local?'location_unconfirmed':useful?'published':/^happy\s+hour[\s\S]{0,100}\d(?::\d\d)?\s*(?:a\.?m|p\.?m)/i.test(excerpt)&&/\b(mon|tue|wed|thu|fri|sat|sun|daily|everyday)\w*\b/i.test(excerpt.slice(0,120))?'hours_only':'mentioned',source_url:p.url||url.href,excerpt});}}
   if(reports.length)return reports.find(r=>r.status==='published')||reports.find(r=>r.status==='hours_only')||reports[0];

@@ -55,4 +55,20 @@ assert(!w.document.getElementById('trIntro'));dom.window.close();
 dom=setup({tr_intro_release:buildSeen});w=dom.window;
 w.tableRecBuild={platform:'iOS',version:'1.0',number:'26.1'};w.eval(code);w.TableRecIntro.maybeOpen();
 assert(!w.document.getElementById('trIntro'));w.TableRecIntro.open('news');assert.equal(w.document.getElementById('triVersion').textContent,'Version 1.0 · Build 26.1');dom.window.close();
+function proIntro(build,storage){
+ const dom=setup(storage);
+ dom.window.tableRecProPreviewEnabled=true;
+ dom.window.tableRecBuild={platform:'iOS',version:'1.0',number:build};
+ dom.window.eval(code);dom.window.TableRecIntro.maybeOpen();
+ return dom;
+}
+dom=proIntro('61.1',{});w=dom.window;assert.match(w.document.getElementById('triTitle').textContent,/Rate/);w.TableRecIntro.close();
+const firstProBuild=w.localStorage.getItem('tr_intro_release');dom.window.close();
+dom=proIntro('61.1',{tr_intro_release:firstProBuild});assert(!dom.window.document.getElementById('trIntro'));dom.window.close();
+dom=proIntro('62.1',{tr_intro_release:firstProBuild});w=dom.window;
+assert.equal(w.document.getElementById('triTitle').textContent,'What’s new');
+assert.match(w.document.getElementById('triVersion').textContent,/62\.1/);
+w.TableRecIntro.close();w.TableRecIntro.maybeOpen();assert(!w.document.getElementById('trIntro'));
+const secondProBuild=w.localStorage.getItem('tr_intro_release');dom.window.close();
+dom=proIntro('62.1',{tr_intro_release:secondProBuild});assert(!dom.window.document.getElementById('trIntro'));dom.window.close();
 console.log('PASS: welcome slides, completion, skip, back, focus, replay, upgrade notes, recovery, modal deferral, and disabled storage');

@@ -23,7 +23,7 @@ function evaluate(dish,needs,{notes='',now=new Date(),country='US',locationId=nu
    const cert=dish.certifications?.[need];
    if(cert&&locationId&&cert.location_id===locationId&&cert.source_url?.startsWith('https://')&&cert.issuer&&cert.valid_from<=today&&cert.valid_until>=today){status='supported';reason='Current certification evidence covers this location and dish. Verify with the restaurant.';}
    else reason='Current certification covering this exact location and dish is not documented.';
-  }else if(['Vegan','Vegetarian','Pescatarian','No pork','No alcohol'].includes(need)&&value===true){status='supported';reason='The brand marks the standard ingredients as meeting this preference. Confirm the local recipe.';}
+  }else if(['Vegan','Vegetarian','Pescatarian','No pork','No alcohol'].includes(need)&&value===true){status='supported';reason='The source lists a preparation that meets this preference. Confirm the current recipe and any substitutions.';}
   return {need,status,reason};
  });
  if(notes.trim())rows.push({need:'Your additional notes',status:'unknown',reason:'Free-text restrictions require individual review and are not automatically matched.'});

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "coverage": "Initial US brand evidence; not a local kitchen assessment",
+  "coverage": "Reviewed US brand and exact-location menu evidence. Confirm current kitchen practices directly.",
   "dishes": [
     {
       "id": "cava-spicy-lamb-avocado",
@@ -1034,6 +1034,144 @@
         "Cranberries",
         "Pumpkin seeds",
         "Lemon tahini"
+      ]
+    },
+    {
+      "id": "seva-ann-arbor-buddha-bowl",
+      "brand": "seva-ann-arbor",
+      "name": "Thai Sweet Potato Buddha Bowl",
+      "kind": "Published local menu",
+      "country": "US",
+      "scope": "Seva, 2541 Jackson Avenue, Ann Arbor, MI",
+      "source_url": "https://sevarestaurant.com/ann-arbor-menu",
+      "checked_on": "2026-12-02",
+      "review_due": "2027-01-01",
+      "allergens": {
+        "Peanut": "contains",
+        "Soy": "contains"
+      },
+      "diets": {
+        "Vegan": true
+      },
+      "cross_contact": "unknown",
+      "order_notes": "The menu labels this dish vegan and gluten-free and lists edamame and peanut sauce. Confirm preparation directly with Seva.",
+      "source_limits": "This source describes the published dish. Shared equipment, ingredient changes, and unlisted allergens require direct confirmation.",
+      "allowed_address_prefixes": [
+        "2541 jackson avenue ann arbor",
+        "2541 jackson ave ann arbor"
+      ]
+    },
+    {
+      "id": "seva-ann-arbor-cobb",
+      "brand": "seva-ann-arbor",
+      "name": "Vegan Cobb Salad",
+      "kind": "Published local menu",
+      "country": "US",
+      "scope": "Seva, 2541 Jackson Avenue, Ann Arbor, MI",
+      "source_url": "https://sevarestaurant.com/ann-arbor-menu",
+      "checked_on": "2026-12-02",
+      "review_due": "2027-01-01",
+      "allergens": {
+        "Soy": "contains"
+      },
+      "diets": {
+        "Vegan": true
+      },
+      "cross_contact": "unknown",
+      "order_notes": "The menu labels the salad vegan and gluten-free and lists tempeh. Confirm the dressing and kitchen handling with Seva.",
+      "source_limits": "This source describes the published dish. Shared equipment, ingredient changes, and unlisted allergens require direct confirmation.",
+      "allowed_address_prefixes": [
+        "2541 jackson avenue ann arbor",
+        "2541 jackson ave ann arbor"
+      ]
+    },
+    {
+      "id": "seva-ann-arbor-quesadilla",
+      "brand": "seva-ann-arbor",
+      "name": "Black Bean & Sweet Potato Quesadilla",
+      "kind": "Published local menu",
+      "country": "US",
+      "scope": "Seva, 2541 Jackson Avenue, Ann Arbor, MI",
+      "source_url": "https://sevarestaurant.com/ann-arbor-menu",
+      "checked_on": "2026-12-02",
+      "review_due": "2027-01-01",
+      "allergens": {},
+      "diets": {
+        "Vegan": true
+      },
+      "cross_contact": "unknown",
+      "order_notes": "Request the menu’s vegan cheese substitution. Confirm the tortilla, sides and shared equipment.",
+      "source_limits": "This source describes the published dish. Shared equipment, ingredient changes, and unlisted allergens require direct confirmation.",
+      "allowed_address_prefixes": [
+        "2541 jackson avenue ann arbor",
+        "2541 jackson ave ann arbor"
+      ]
+    },
+    {
+      "id": "more-life-detroit-cauliflower-dinner",
+      "brand": "more-life-detroit",
+      "name": "Fried Cauliflower Dinner",
+      "kind": "Published local menu",
+      "country": "US",
+      "scope": "More Life Foods, 18409 Livernois Avenue, Detroit, MI",
+      "source_url": "https://morelifefoods.com/menu/morelifefoods",
+      "checked_on": "2026-12-02",
+      "review_due": "2027-01-01",
+      "allergens": {},
+      "diets": {
+        "Vegan": true
+      },
+      "cross_contact": "unknown",
+      "order_notes": "Listed for Soulful Sunday as vegan and soy-free. Confirm the current schedule, sides and cooking equipment. The menu labels do not establish cross-contact controls.",
+      "source_limits": "This source describes the published dish. Shared equipment, ingredient changes, and unlisted allergens require direct confirmation.",
+      "allowed_address_prefixes": [
+        "18409 livernois avenue detroit",
+        "18409 livernois ave detroit",
+        "18409 livernois detroit"
+      ]
+    },
+    {
+      "id": "more-life-detroit-veggie-omelette",
+      "brand": "more-life-detroit",
+      "name": "Vegan Veggie Omelette",
+      "kind": "Published local menu",
+      "country": "US",
+      "scope": "More Life Foods, 18409 Livernois Avenue, Detroit, MI",
+      "source_url": "https://morelifefoods.com/menu/morelifefoods",
+      "checked_on": "2026-12-02",
+      "review_due": "2027-01-01",
+      "allergens": {},
+      "diets": {
+        "Vegan": true
+      },
+      "cross_contact": "unknown",
+      "order_notes": "Listed as a vegan chickpea omelette. Confirm ingredients and cooking surfaces for your needs.",
+      "source_limits": "This source describes the published dish. Shared equipment, ingredient changes, and unlisted allergens require direct confirmation.",
+      "allowed_address_prefixes": [
+        "18409 livernois avenue detroit",
+        "18409 livernois ave detroit",
+        "18409 livernois detroit"
+      ]
+    },
+    {
+      "id": "more-life-detroit-everything-burger",
+      "brand": "more-life-detroit",
+      "name": "Everything Burger",
+      "kind": "Published local menu",
+      "country": "US",
+      "scope": "More Life Foods, 18409 Livernois Avenue, Detroit, MI",
+      "source_url": "https://morelifefoods.com/menu/morelifefoods",
+      "checked_on": "2026-12-02",
+      "review_due": "2027-01-01",
+      "allergens": {},
+      "diets": {},
+      "cross_contact": "unknown",
+      "order_notes": "The menu explicitly warns of nuts. The species and preparation details are not specified, so ask the restaurant about peanuts and tree nuts before ordering.",
+      "source_limits": "This source describes the published dish. Shared equipment, ingredient changes, and unlisted allergens require direct confirmation.",
+      "allowed_address_prefixes": [
+        "18409 livernois avenue detroit",
+        "18409 livernois ave detroit",
+        "18409 livernois detroit"
       ]
     }
   ]

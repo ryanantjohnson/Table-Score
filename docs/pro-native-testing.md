@@ -104,3 +104,30 @@ Restaurant results continue to prioritize potential dish matches across every se
 For a specific Places search result, `restaurant-contact` fetches that exact Place ID's contact details on opening. It checks the signed-in user, Pro entitlement and a per-user limit of 20 lookups/minute before one bounded Google Place Details request. Dietary needs are not sent. Contacts are kept only in account-scoped session memory, cleared on sign-out/account change; no Google response is written to the database. Missing phone numbers and request errors do not create a Call link; errors offer retry and a location-specific Google Maps listing. A generic brand menu reference does not show an invented branch phone number. Contact requests use the existing Places provider billing, not an AI service.
 
 Device checks: open an actual nearby restaurant; confirm its address and phone, tap Call and verify the iPhone dial prompt (cancel without calling if only testing). Check a second branch independently, back navigation, missing contact recovery and the separation between potential dishes and conflicts. Automated handler checks cover auth, Pro denial, rate limits, exact ID, missing phone and provider failure. Real Google contact retrieval and the native dial prompt require authenticated device testing.
+
+## Local menus, map discovery, and pantry ranking
+
+The Pro build calls the JWT-protected `discover-happy-hours-staging` route and the additive `match_pro_pantry_recipes_v4` RPC. The v3 matcher is still available to installed testers. The source additions use stable IDs and leave existing recipe rows intact.
+
+Use a disposable Supabase environment with the current Pro schema, approved test accounts, and a budget-limited Places key. The staging Edge Function needs the existing cache, rate limiter, and monthly reservation RPCs. Apply the two SQL files in one transaction using a connection for that isolated database.
+
+```sh
+psql "$TABLEREC_STAGING_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f supabase/pro/pantry-library.sql -f supabase/pro/pantry-ranking-v4.sql
+```
+
+From the CLI workspace, stage the Edge Function under its preview slug and keep JWT verification enabled. Check `supabase functions deploy --help` for the installed CLI version.
+
+```sh
+stage_workdir="$(mktemp -d)"
+mkdir -p "$stage_workdir/supabase/functions"
+cp -R supabase/functions/discover-happy-hours "$stage_workdir/supabase/functions/discover-happy-hours-staging"
+(
+  cd "$stage_workdir"
+  supabase functions deploy discover-happy-hours-staging --project-ref "$TABLEREC_STAGING_PROJECT_REF"
+)
+```
+
+The release bundle currently targets the shared TableScore project. Point any isolated test build at the disposable project before using it for end-to-end checks. Promotion to the shared project needs a separate reviewed rollout. The SQL rollback is to drop `public.match_pro_pantry_recipes_v4(text[], boolean, boolean, text, integer, text)` after moving its clients back to v3. Saved notebook recipes carry their own source metadata. Retain the additive catalog records unless removal is required.
+
+For live Happy Hour acceptance, use an entitled staging account and a bounded request budget. Record the first source-linked result, full completion, candidates checked, published deals, hours-only reports, failures, and provider requests for cold and repeated bounds. Cover Austin, San Antonio, Houston, Dallas–Fort Worth, Waco, Temple, and one city outside Texas. Check local menus at the exact listed address and confirm that a blocked or ambiguous source shows an unknown state. Physical-device checks include keyboard dismiss, Discover scroll restoration, bottom navigation, and the new-build notes.

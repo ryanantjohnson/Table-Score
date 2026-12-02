@@ -4,8 +4,10 @@ const fixture=require('./pro-fixture.json');
 const smoke=fs.readFileSync('tests/pro-native-smoke.cjs','utf8');
 const start=smoke.indexOf('w.__maps=[];');const end=smoke.indexOf('w.tableRecProPreviewEnabled=enabled;');
 let mock=smoke.slice(start,end).replace('w.eval(source);','').replace("w.eval(fs.readFileSync('native/dining-sources.js','utf8'));",'').replace("w.eval(fs.readFileSync('native/dining-evidence.js','utf8'));",'').replace("w.eval(fs.readFileSync('native/pantry-input.js','utf8'));",'');
-let html=fs.readFileSync('index.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
-const init=`const fixture=${JSON.stringify(fixture)};const recipe=fixture.recipes[0];const active=true,delay=0,native=false,offers=fixture.offers;const w=window;w.currentUser={id:'visual-test'};w.renderProfile=()=>{};const stack=[];${mock}w.tableRecProPreviewEnabled=true;document.body.classList.remove('booting');document.getElementById('trLaunch')?.remove();document.documentElement.dataset.theme='warm';document.getElementById('profileName').textContent='Ryan Johnson';document.getElementById('profileUsername').textContent='@ryanjohnson';document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id==='discover'));`;
+const index=fs.readFileSync('index.html','utf8');
+const peopleFinder=index.slice(index.indexOf('let peopleFinderOrigin=null;'),index.indexOf('let peopleSearchTimer=null;'));
+let html=index.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+const init=`${peopleFinder}function tableRecActiveScreenId(){return document.querySelector('.screen.active')?.id}async function loadPeopleSuggestions(){}const fixture=${JSON.stringify(fixture)};const recipe=fixture.recipes[0];const active=true,delay=0,native=false,offers=fixture.offers;const w=window;w.currentUser={id:'visual-test'};w.renderProfile=()=>{};const stack=[];${mock}w.tableRecProPreviewEnabled=true;document.body.classList.remove('booting');document.getElementById('trLaunch')?.remove();document.documentElement.dataset.theme='warm';document.getElementById('profileName').textContent='Ryan Johnson';document.getElementById('profileUsername').textContent='@ryanjohnson';document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id==='discover'));`;
 html=html.replace('</body>','<script>'+init+'</script><script>'+fs.readFileSync('native/dining-sources.js','utf8')+'</script><script>'+fs.readFileSync('native/dining-evidence.js','utf8')+'</script><script>'+fs.readFileSync('native/pantry-input.js','utf8')+'</script><script src="/pro-preview.js"></script></body>');
 fs.mkdirSync('test-results/pro',{recursive:true});fs.writeFileSync('test-results/pro/preview.html',html.replace('<script src="/pro-preview.js"></script>','<script>'+fs.readFileSync('native/pro-preview.js','utf8')+'</script>'));
 if(process.env.PRO_PREPARE_ONLY==='true')process.exit(0);
@@ -13,6 +15,16 @@ const {chromium}=require('playwright');
 const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.setHeader('Content-Type','text/javascript');res.end(fs.readFileSync('native/pro-preview.js'));}else{res.setHeader('Content-Type','text/html');res.end(html);}});
 (async()=>{await new Promise(r=>server.listen(4173,'0.0.0.0',r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4173');await page.waitForFunction(()=>!!window.TableRecProPreview);fs.mkdirSync('test-results/pro',{recursive:true});
+ await page.evaluate(()=>{
+  const spacer=document.createElement('div');spacer.id='finder-scroll-test';spacer.style.height='1800px';
+  document.querySelector('#discover').append(spacer);window.scrollTo(0,500);window.openPeopleFinder();
+ });
+ assert(await page.locator('#peopleFinderModal').isVisible());
+ assert(await page.evaluate(()=>document.activeElement.id!=='peopleSearch'));
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await page.locator('#peopleFinderModal button.tr-close-control').click();
+ await page.waitForFunction(()=>Math.abs(window.scrollY-500)<=1);
+ await page.evaluate(()=>{document.getElementById('finder-scroll-test').remove();window.scrollTo(0,0);});
  await page.screenshot({path:'test-results/pro/discover.png',fullPage:true});
  for(const view of ['happy','recipes','needs']){
   await page.evaluate(v=>window.TableRecProPreview.open(v),view);await page.waitForFunction(()=>!document.querySelector('#pro').textContent.includes('Getting your table ready'));
@@ -21,7 +33,10 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
   await page.screenshot({path:'test-results/pro/'+view+'.png',fullPage:true});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow in '+view);
  }
- await page.click('[data-pro-action="nearbyDining"]');await page.waitForSelector('[data-pro-action="venue"]');await page.screenshot({path:'test-results/pro/nearby-needs.png',fullPage:true});await page.click('[data-pro-action="venue"][data-value="lookup:test-chipotle"]');await page.screenshot({path:'test-results/pro/dishes.png',fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Overflow in dish suggestions');
+ await page.click('[data-pro-action="nearbyDining"]');await page.waitForSelector('[data-pro-action="venue"]');await page.screenshot({path:'test-results/pro/nearby-needs.png',fullPage:true});await page.click('[data-pro-action="venue"][data-value="lookup:test-chipotle"]');const backToRestaurants=page.getByRole('button',{name:'Back to restaurants'});
+ await backToRestaurants.scrollIntoViewIfNeeded();
+ assert(await backToRestaurants.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.nav').getBoundingClientRect().top),'Back to restaurants stays above bottom navigation');
+ await page.screenshot({path:'test-results/pro/dishes.png',fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Overflow in dish suggestions');
  await page.evaluate(()=>window.TableRecProPreview.open('happy'));await page.click('[data-pro-action="happyDetail"]');await page.waitForSelector('.pr-snapshot');assert(await page.evaluate(()=>{const header=document.querySelector('.topbar').getBoundingClientRect(),point=document.elementFromPoint(header.left+header.width/2,header.top+Math.min(10,header.height/2));return !!point?.closest('.pr-snapshot-backdrop');}),'Happy Hour overlay blocks the fixed header as well as the map');await page.screenshot({path:'test-results/pro/happy-details.png',fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Overflow happy details');
  await page.click('[data-pro-action="closeHappy"]');await page.evaluate(()=>window.TableRecProPreview.open('recipes'));await page.fill('#prPantry','milk, lemon');await page.click('[data-pro-action="findRecipes"]');await page.waitForSelector('[data-pro-action="matchedRecipe"]');assert(await page.locator('.pr-pantry-form').isHidden(),'Results must replace the form');assert(await page.locator('#prRecipeMatches').evaluate(el=>el.getBoundingClientRect().top<innerHeight),'Recipe results are visible without manual scrolling');await page.screenshot({path:'test-results/pro/pantry-matches.png',fullPage:true});await page.click('[data-pro-action="matchedRecipe"]');await page.screenshot({path:'test-results/pro/recipe.png',fullPage:true});
  await page.evaluate(()=>window.TableRecProPreview.open('recipes'));await page.click('[data-pro-action="editPantry"]');await page.fill('#prPantry','Pasta milk cheese marinara beef chicken garlic flour sugar');assert.equal(await page.locator('.pr-pantry-chips span').count(),9);await page.click('[data-pro-action="findRecipes"]');await page.waitForSelector('[data-pro-action="matchedRecipe"]');assert.deepEqual(await page.evaluate(()=>Array.from(window.__matchArgs.p_pantry)),['pasta','milk','cheese','marinara','beef','chicken','garlic','flour','sugar']);await page.screenshot({path:'test-results/pro/exact-pantry.png',fullPage:true});

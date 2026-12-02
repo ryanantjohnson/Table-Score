@@ -29,7 +29,7 @@ for(const d of dishes){
  assert(d.source_url.startsWith('https://'));assert(d.checked_on<=d.review_due);
  assert(d.country==='US'&&d.order_notes.length>0);
  assert(Object.values(d.allergens).every(x=>['contains','not-listed','reported-absent','derivative'].includes(x)));
- if(['bouldin','carve-barton'].includes(d.brand))assert(d.allowed_place_ids?.length||d.allowed_address_prefixes?.length,'Local evidence must be location-scoped');
+ if(['bouldin','carve-barton','seva-ann-arbor','more-life-detroit'].includes(d.brand))assert(d.allowed_place_ids?.length||d.allowed_address_prefixes?.length,'Local evidence must be location-scoped');
 }
-assert.equal(new Set(dishes.map(d=>d.brand)).size,6);
+assert.equal(new Set(dishes.map(d=>d.brand)).size,8);
 console.log('PASS: sourced catalog validation, southern coverage, scoped local evidence and closed-location exclusion.');
