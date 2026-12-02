@@ -2323,6 +2323,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .tr-verification-panel ol{padding-left:22px;line-height:1.6}
 .tr-verification-panel button{margin:6px 0;width:100%}
 </style>
+<style>
+#restaurant .restaurant-hero{height:auto;min-height:0;display:block;padding:18px;background:var(--bg);border:1px solid var(--line);border-radius:20px}
+#restaurant .restaurant-hero>div{width:100%;min-width:0}
+#restaurant .restaurant-hero #rName{position:static;transform:none;color:var(--ink)!important;text-shadow:none!important;font-size:clamp(24px,6vw,32px);line-height:1.15;overflow-wrap:anywhere;margin:0}
+#restaurant .restaurant-hero #rMeta{color:var(--ink)!important;opacity:.75;text-shadow:none;margin-bottom:16px}
+#restaurant .restaurant-rate-action{display:block;width:100%;min-height:48px;margin:0 0 10px}
+#restaurant .restaurant-secondary-actions{display:flex;gap:10px}
+#restaurant .restaurant-secondary-actions button{flex:1;min-width:0;width:auto;min-height:44px;margin:0;padding:10px 8px;font-size:13px}
+#restaurant .restaurant-secondary-actions .hidden{display:none!important}
+</style>
 </head>
 <body class="booting">
 <div id="trLaunch" aria-label="TableRec opening screen">
@@ -2447,13 +2457,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div>
         <div id="rName" class="hot-title">Restaurant</div>
         <div id="rMeta" class="muted" style="font-size:12px;margin-top:4px">TableRec community ratings</div>
-        <button class="primary" style="margin-top:12px" onclick="rateRestaurantPage()">Rate on TableRec</button>
-        <button id="rMapBtn" class="secondary hidden"
-                style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
-                onclick="directionsRestaurantPage()">Directions</button>
-        <button id="saveRestaurantHeroBtn" class="secondary save-restaurant-btn"
-                style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
-                onclick="saveRestaurantPage()">&#9825; Save</button>
+        <button class="primary restaurant-rate-action" onclick="rateRestaurantPage()">Rate on TableRec</button>
+        <div class="restaurant-secondary-actions">
+          <button id="rMapBtn" class="secondary hidden" onclick="directionsRestaurantPage()">Directions</button>
+          <button id="saveRestaurantHeroBtn" class="secondary save-restaurant-btn" onclick="saveRestaurantPage()">&#9825; Save</button>
+        </div>
       </div>
     </div>
     <div class="stats2" style="margin-top:10px">
