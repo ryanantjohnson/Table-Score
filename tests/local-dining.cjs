@@ -19,6 +19,21 @@ const assert = require('node:assert/strict');
   return {url,text:url.endsWith('robots.txt')?'User-agent: *\nDisallow: /hidden':url.endsWith('/menu')?html:
    '<a href="/hidden">Menu</a><a href="https://another.example.com/menu">Menu</a><a href="/menu">Menu</a>'};
  }});
+ const htmlAddress='<footer>12 Main Street, Detroit, MI 48226</footer>';
+ const htmlItems='<section><h3>Chickpea plate</h3><p>Vegan, gluten free</p><p>May contain: sesame</p>'+
+  '<h3>Rice bowl</h3><p>Rice and carrots</p><h3>Roast squash</h3><p>Can be made vegan</p></section>'+
+  '<table><tr><th>Dish</th><th>Allergens</th><th>Cross-contact</th></tr><tr><td>Bread</td><td>Wheat</td><td>Shared fryer</td></tr></table>'+
+  '<script><h3>Hidden dish</h3><p>Vegan</p></script>';
+ const {publishedHTMLMenu,menuLocation}=await import('../supabase/functions/discover-happy-hours/menu-html.mjs');
+ assert.deepEqual(publishedHTMLMenu(htmlItems).map(d=>d.name),['Chickpea plate','Bread']);
+ assert.deepEqual(publishedHTMLMenu(htmlItems)[0].claims,['Vegan','Gluten-free']);
+ assert.match(publishedHTMLMenu(htmlItems)[1].disclosures[1].value,/Shared fryer/);
+ assert(menuLocation(htmlAddress,place.formattedAddress));
+ assert(!menuLocation(htmlAddress,'12 Main St, Detroit, MI 48227, USA'));
+ const readHTML=async url=>({url,text:url.endsWith('robots.txt')?'':url.endsWith('detroit-menu')?htmlItems:
+  htmlAddress+'<a href="/detroit-menu">Detroit menu</a>'});
+ assert.equal((await inspectDining(place,{read:readHTML})).dishes.length,2);
+ assert.equal((await inspectDining({...place,formattedAddress:'12 Main St, Detroit, MI 48227, USA'},{read:readHTML})).status,'unknown');
  const report=await inspect(place);
  assert.equal(report.status,'published');
  assert.equal(report.dishes[0].source_url,'https://venue.example.com/menu');

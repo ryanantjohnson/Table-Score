@@ -96,7 +96,7 @@ root.addEventListener('resize',syncProViewport);
 document.addEventListener('focusin',syncProViewport);
 document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
 function clear(){
- clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
  const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
  document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>n.remove());clearing=false;
 }
@@ -195,7 +195,8 @@ function localMenuView(v){
    (d.disclosures||[]).map(item=>note(item.label+': '+item.value)).join('')+
    (relevant.length?note('Labels relevant to your needs: '+relevant.join(' · ')):'')+
    (unknown.length?note('No matching published label for: '+unknown.join(' · ')):'')+
-   '<a href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Official menu evidence ↗</a></article>';
+   '<a href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Official menu evidence ↗</a>'+
+   (d.location_url?'<a href="'+safeUrl(d.location_url)+'" target="_blank" rel="noopener noreferrer">Location source ↗</a>':'')+'</article>';
  }).join('');
  return '<section id="prLocalMenu" class="card"><h3>Official local menu</h3><div role="status">'+note(text)+'</div>'+
   (!report||report.error?button('Check official menu','localMenu',v.id,'secondary'):'')+
@@ -244,15 +245,23 @@ async function discoverHappy(more){
  const startCursor=more?state.happyDiscovery?.next_cursor:0;if(startCursor==null)return;
  const bounds=state.happyBounds?{...state.happyBounds}:null;
  const controller=new AbortController();happyAbort=controller;
+ const diagnostic=diagnosticSearch(more),started=performance.now();
+ const elapsed=()=>Math.round(performance.now()-started);
  const e=epoch,id=user()?.id,request=++state.happyDiscoveryRequest;
  const current=()=>epoch===e&&user()?.id===id&&request===state.happyDiscoveryRequest&&view==='happy';
  state.happyDiscoveryBusy=true;
  if(!more)state.happyDiscovery={counts:{checked:0,published:0,hours_only:0,unconfirmed:0},other:[]};
  const paint=()=>{paintHappySearch();const host=screen?.querySelector('#prHappyDiscovery');if(host){host.innerHTML=happyDiscoveryView();host.querySelectorAll('button').forEach(b=>b.disabled=state.happyDiscoveryBusy);}};
  let paintQueued=false;
+ const publishedCards=new Set();
  const queueHappyPaint=()=>{
   if(paintQueued)return;paintQueued=true;
-  root.requestAnimationFrame(()=>{paintQueued=false;if(current())updateHappyViewport();});
+  root.requestAnimationFrame(()=>{
+   paintQueued=false;
+   if(!current())return;
+   updateHappyViewport();
+   if(diagnostic&&diagnostic.firstPublishedMs===null&&[...(screen?.querySelectorAll('#prHappyResults .pr-deal-card')||[])].some(card=>publishedCards.has(card.dataset.value)))diagnostic.firstPublishedMs=elapsed();
+  });
  };
  const ingest=data=>{
   if(!current())return;
@@ -267,6 +276,12 @@ async function discoverHappy(more){
    if(duplicate)continue;
    const report={id:'discovered:'+p.place_id,name:p.name,address:p.address,latitude:p.latitude,longitude:p.longitude,active:true,schedule:[],offer:(p.status==='hours_only'?'Published hours only; deal details could not be extracted. ':'')+p.excerpt,source_url:p.source_url,checked_on:p.checked_at.slice(0,10),expires_on:p.valid_until.slice(0,10),valid_until:p.valid_until,discovered:true,attributions:p.attributions};
    DEALS=DEALS.filter(d=>d.id!==report.id);DEALS.push(report);
+   if(diagnostic&&p.status==='published')publishedCards.add(report.id);
+  }
+  if(diagnostic){
+   diagnostic.firstResponseMs??=elapsed();
+   diagnostic.candidates??=data.venues_found??null;
+   Object.assign(diagnostic,{checked:counts.checked,published:counts.published,hoursOnly:counts.hours_only,unconfirmed:counts.unconfirmed});
   }
   const other=[...byPlace.values()].filter(p=>!['published','hours_only'].includes(p.status));
   state.happyDiscovery={next_cursor:data.next_cursor,other,counts,byPlace,partial:!!(state.happyDiscovery?.partial||data.partial),message:'Checking venue websites across this map… '+(data.partial?'Some map sections could not be searched. ':'')+'Website reports are unconfirmed until you verify with the venue.'};
@@ -301,13 +316,16 @@ async function discoverHappy(more){
   await Promise.all(Array.from({length:Math.min(3,cursors.length)},()=>worker()));
   if(current()){
    const partial=state.happyDiscovery.partial||failedCursors.length>0;
+   if(diagnostic)diagnostic.outcome=paused?'rate_limited':partial?'partial':'complete';
    state.happyDiscovery={...state.happyDiscovery,partial,next_cursor:failedCursors.length?Math.min(...failedCursors):null,
     message:'Checked '+state.happyDiscovery.counts.checked+' of '+max+' candidate venues. '+
      (paused?'Search paused to protect request limits. Try again later. ':partial?'Search was incomplete. You can retry this area. ':'')+
      'Only source-linked reports appear as pins.'};
   }
- }catch(err){if(current()){if(err.status===429)happyRatePauseUntil=Date.now()+60000;state.happyDiscovery={...state.happyDiscovery,error:err.message};}}
- finally{if(happyAbort===controller)happyAbort=null;if(current()){state.happyDiscoveryBusy=false;paint();}}
+ }catch(err){if(diagnostic&&current())diagnostic.outcome=err.status===429?'rate_limited':'error';if(current()){if(err.status===429)happyRatePauseUntil=Date.now()+60000;state.happyDiscovery={...state.happyDiscovery,error:err.message};}}
+ finally{
+  if(diagnostic){diagnostic.durationMs=elapsed();if(diagnostic.outcome==='running')diagnostic.outcome='cancelled';}
+  if(happyAbort===controller)happyAbort=null;if(current()){state.happyDiscoveryBusy=false;paint();}}
 }
 function happyView(){return '<p class="pr-note">Move the map to explore. The list and published happy hour pins refresh automatically when you stop. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Move the map to explore</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
  '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="muted">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div><div class="pr-coverage">'+badge('CENTRAL TEXAS')+'<span>'+DEALS.length+' source-linked locations · coverage is growing</span></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling. Specials are not matched to dietary needs.');}
@@ -322,7 +340,7 @@ function renderHappySnapshot(){
  const d=DEALS.find(d=>d.id===state.happySelected);if(!d)return;
  let host=screen.querySelector('#prHappySnapshot');if(!host){host=document.createElement('div');host.id='prHappySnapshot';screen.append(host);}
  const oldDetail=detail;detail=d.id;const content=happyDetailView().replace('<h2>','<h2 id="prSnapshotTitle">');detail=oldDetail;
- host.innerHTML='<div class="pr-snapshot-backdrop"><section class="pr-snapshot" role="dialog" aria-modal="true" aria-labelledby="prSnapshotTitle" tabindex="-1"><div class="pr-snapshot-top"><strong>'+esc(d.name)+'</strong><button type="button" class="secondary" data-pro-action="closeHappy" aria-label="Close Happy Hour details">✕</button></div><div class="pr-snapshot-scroll">'+content+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div></div></section></div>';
+ host.innerHTML='<div class="pr-snapshot-backdrop"><section class="pr-snapshot" role="dialog" aria-modal="true" aria-labelledby="prSnapshotTitle" tabindex="-1"><div class="pr-snapshot-top"><strong>'+esc(d.name)+'</strong><button type="button" class="secondary" data-pro-action="closeHappy" aria-label="Close Happy Hour details">✕</button></div><div class="pr-snapshot-scroll">'+content+(canDiagnoseHappy()&&happyDiagnostic?button('Record venue confirmation','confirmHappySpecial',d.id):'')+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div></div></section></div>';
  host.querySelector('.pr-snapshot').focus();
  screen.querySelectorAll('.pr-deal-card').forEach(b=>b.classList.toggle('pr-selected',b.dataset.value===d.id));
 }
@@ -490,6 +508,9 @@ async function savePreferences(clear=false){const e=epoch,id=user()?.id;if(!id)r
 function toast(s){const el=screen?.querySelector('.pr-snapshot-feedback')||screen?.querySelector('.pr-feedback');if(el)el.textContent=s;}
 function action(act,val){
  if(act==='retrySave')return void saveNotebook();if(act==='reload')return void loadAccount(true);if(act==='back')return back();if(act==='go')return go(val);if(act==='retry')return void loadAccount(true);if(act==='venue')return go('venue',val);if(act==='recipe')return go('recipe',val);
+ if(act==='confirmHappySpecial'&&canDiagnoseHappy()&&happyDiagnostic&&state.happySelected===val){
+  happyDiagnostic.venueConfirmations.add(val);toast('Venue confirmation recorded.');return;
+ }
  if(act==='discoverHappy')return void discoverHappy(false);if(act==='moreHappy')return void discoverHappy(true);
  if(act==='retryContact')return void loadDiningContact(venue(val),true);
  if(act==='toggleDiningAll'){state.diningShowAll=!state.diningShowAll;render();return;}
@@ -546,7 +567,32 @@ function mountEntries(){
  updateEntries();
 }
 // Founder controls: database RLS is the authorization boundary.
-let founderChecked=null, founderDialog=null;
+let founderChecked=null, founderDialog=null, founderDiagnosticsOwner=null, happyDiagnostic=null;
+const canDiagnoseHappy=()=>!!founderDiagnosticsOwner&&founderDiagnosticsOwner===user()?.id;
+function diagnosticSearch(more){
+ if(!canDiagnoseHappy()||!happyDiagnostic)return null;
+ const result={startedAt:new Date().toISOString(),trigger:more?'continue':'search',firstResponseMs:null,firstPublishedMs:null,durationMs:null,
+  candidates:null,checked:0,published:0,hoursOnly:0,unconfirmed:0,outcome:'running'};
+ happyDiagnostic.runs.push(result);
+ if(happyDiagnostic.runs.length>40)happyDiagnostic.runs.shift();
+ return result;
+}
+function showHappyDiagnostics(body){
+ if(!canDiagnoseHappy())return;
+ const section=document.createElement('section');section.className='fc-panel';
+ section.innerHTML='<h2>Happy Hour test diagnostics</h2><p>Record searches during this app session. Add city labels to your test notes separately.</p><button type="button"></button><p class="fc-diagnostic-status"></p><textarea aria-label="Happy Hour diagnostic report" readonly rows="8"></textarea>';
+ const button=section.querySelector('button'),output=section.querySelector('textarea');
+ function paint(){
+  button.textContent=happyDiagnostic?'Start new recording':'Start recording';
+  section.querySelector('.fc-diagnostic-status').textContent=happyDiagnostic?'Recording · '+happyDiagnostic.runs.length+' searches':'Recording is off';
+  output.hidden=!happyDiagnostic;
+  output.value=happyDiagnostic?JSON.stringify({build:root.tableRecBuild?.number||'preview',...happyDiagnostic,venueConfirmations:happyDiagnostic.venueConfirmations.size},null,2):'';
+ }
+ button.onclick=()=>{if(canDiagnoseHappy()){happyDiagnostic={runs:[],venueConfirmations:new Set()};paint();}};
+ output.onclick=()=>output.select();
+ paint();
+ body.append(section);
+}
 async function mountFounder(){
  const uid=user()?.id,c=client();if(!uid||!c)return;
  const key=uid+':'+epoch;
@@ -554,6 +600,7 @@ async function mountFounder(){
  try{
  const a=await c.from('founder_control_access').select('user_id').eq('user_id',uid).maybeSingle();
  if(a.error){founderChecked=null;return;}if(!a.data||user()?.id!==uid||founderChecked!==key)return;
+ founderDiagnosticsOwner=uid;
  const n=document.createElement('div');n.className='card';n.dataset.trProEntry='founder';n.innerHTML='<div class="section-title">Owner workspace</div><p class="muted">Private business insights and operating controls.</p><button class="primary" type="button">Founder Control Center →</button>';
  n.querySelector('button').onclick=async()=>{
  if(user()?.id!==uid||founderDialog)return;
@@ -569,6 +616,7 @@ async function mountFounder(){
  if(b.error||t.error){body.textContent='Unable to load authorized controls.';return;}
  const used=b.data?.request_count||0,enabled=t.data.enabled;
  body.innerHTML='<section class="fc-hero"><small>OPERATING STATUS · STAGING</small><h2>'+ (enabled?'Discovery online':'Discovery paused')+'</h2><p>Private owner access · Live database controls</p></section><h2 class="fc-label">Financial overview</h2><div class="fc-grid"><article><small>Monthly budget target</small><strong>$150</strong><span>Not a hard account-wide cap</span></article><article><small>Pro monthly price</small><strong>$2.99</strong><span>Planned subscription</span></article><article><small>Actual expenses</small><strong>—</strong><span>Billing not connected</span></article><article><small>Revenue</small><strong>—</strong><span>Payments not connected</span></article></div><h2 class="fc-label">API usage</h2><section class="fc-panel"><small>HAPPY HOUR · '+esc(month.slice(0,7))+' UTC</small><div class="fc-usage"><strong>'+esc(used)+'</strong><span>/ 1,000 reservations</span></div><progress max="1000" value="'+esc(used)+'"></progress><p>'+esc(1000-used)+' remaining · '+esc((used/10).toFixed(1))+'% used</p><small>Reservations are not actual billed charges.</small></section><h2 class="fc-label">Growth</h2>'+(!g.error&&g.data?'<div class="fc-grid"><article><small>Registered accounts</small><strong>'+esc(g.data.accounts)+'</strong><span>Includes unconfirmed accounts</span></article><article><small>New accounts · 7 days</small><strong>'+esc(g.data.new_7d)+'</strong></article><article><small>Signed in · 30 days</small><strong>'+esc(g.data.signed_in_30d)+'</strong><span>Not monthly active users</span></article></div><p class="fc-foot">Growth snapshot: '+esc(new Date(g.data.captured_at).toLocaleString())+' · Manual refresh of snapshot required</p>':'<section class="fc-panel">Growth snapshot unavailable</section>')+'<h2 class="fc-label">Operating controls</h2><section class="fc-panel"><strong>Live Happy Hour discovery</strong><p>Pause new staging request reservations. Existing cached results and core app features remain available.</p><button class="fc-toggle '+(enabled?'fc-stop':'')+'">'+(enabled?'Pause paid discovery':'Resume paid discovery')+'</button><p class="fc-message" role="status"></p></section><button class="fc-refresh">Refresh live data</button><p class="fc-foot">TableRec LLC · Private founder workspace</p>';
+ showHappyDiagnostics(body);
  body.querySelector('.fc-refresh').onclick=refresh;
  const toggle=body.querySelector('.fc-toggle');toggle.onclick=async()=>{if(user()?.id!==uid||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;const result=await c.from('happy_staging_control').update({enabled:!enabled}).eq('id',true).select('enabled').single();if(result.error){toggle.disabled=false;body.querySelector('.fc-message').textContent='Change failed. Please retry.';return;}await refresh();};
  }

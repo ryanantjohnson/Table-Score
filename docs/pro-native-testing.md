@@ -144,3 +144,11 @@ psql "$TABLEREC_STAGING_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
 ```
 
 The current client continues to call v4. After staging verification, use the reviewed rollout for the database targeted by the Pro build. This import requires no Edge Function deployment.
+
+### Ordinary restaurant menus and Happy Hour TestFlight diagnostics
+
+Deploy all files in `supabase/functions/discover-happy-hours`, including `menu-html.mjs`, under the JWT-protected staging slug `discover-happy-hours-staging`. This change requires no SQL. HTML evidence accepts explicit labels and disclosures tied to individual dishes. The restaurant address must appear on the menu page, or on the official page that directly links to a menu URL scoped to that city. Unmarked dishes, ambiguous locations, and image-only or PDF menus may remain unknown.
+
+From Settings, open **Founder Control Center → Happy Hour test diagnostics → Start recording**. Use the normal Happy Hour map and note which city corresponds to each run. Repeat the same map area to measure a warm run, and use a fresh area for a cold run. Only use **Record venue confirmation** in a special's details after independently confirming it with the venue. Reopen the Founder Control Center and copy the diagnostic report before restarting the app or signing out.
+
+The report records time to first successful response, time to first newly displayed source-linked special, total discovery time, candidate and checked counts, published specials, hours-only results, unconfirmed venues, and the number of distinct specials manually confirmed. It stays in memory and omits coordinates, venue names, and account identifiers. Recording uses normal entitled map searches and does not change paid request limits.

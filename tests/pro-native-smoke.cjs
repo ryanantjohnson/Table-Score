@@ -34,7 +34,7 @@ function setup({enabled=true,active=true,delay=0,native=false,offers=fixture.off
    const book={document:JSON.parse(JSON.stringify(args.p_document)),revision:args.p_revision+1};
    const r=await result(book.revision);if(!r.error)w.__books[id]=book;return r;
   }throw Error(name);
- },from(table){let action='select',value,owner;const q=new Proxy({}, {get(_,key){if(key==='then')return (resolve,reject)=>{let data;if(table==='pro_notebooks')data=w.__books[owner]||null;else if(table==='user_dining_preferences'){if(action==='upsert')w.__prefs[value.user_id]=value;if(action==='delete')delete w.__prefs[owner];data=w.__prefs[owner]||null;}else if(table==='restaurants')data=fixture.places;else if(table==='happy_hour_offers')data=offers;else throw Error(table);return result(data).then(resolve,reject);};return(...args)=>{if(key==='eq'&&args[0]==='user_id')owner=args[1];if(['upsert','delete'].includes(key)){action=key;value=args[0];}return q;};}});return q;}};
+ },from(table){let action='select',value,owner;const q=new Proxy({}, {get(_,key){if(key==='then')return (resolve,reject)=>{let data;if(table==='pro_notebooks')data=w.__books[owner]||null;else if(table==='user_dining_preferences'){if(action==='upsert')w.__prefs[value.user_id]=value;if(action==='delete')delete w.__prefs[owner];data=w.__prefs[owner]||null;}else if(table==='founder_control_access')data=owner==='founder'?{user_id:owner}:null;else if(table==='happy_staging_control')data={enabled:true};else if(['happy_staging_monthly_budget','founder_growth_snapshot'].includes(table))data=null;else if(table==='restaurants')data=fixture.places;else if(table==='happy_hour_offers')data=offers;else throw Error(table);return result(data).then(resolve,reject);};return(...args)=>{if(key==='eq'&&args[0]==='user_id')owner=args[1];if(['upsert','delete'].includes(key)){action=key;value=args[0];}return q;};}});return q;}};
  w.eval(fs.readFileSync('native/dining-sources.js','utf8'));w.eval(fs.readFileSync('native/dining-evidence.js','utf8'));w.eval(fs.readFileSync('native/pantry-input.js','utf8'));w.tableRecProPreviewEnabled=enabled;w.eval(source);return dom;
 }
 const flush=()=>new Promise(r=>setTimeout(r,30));
@@ -109,12 +109,31 @@ const flush=()=>new Promise(r=>setTimeout(r,30));
  for(const id of ['vacancy-brewing','house-wine','flutterfly']){w.document.querySelector('[data-pro-action="happyDetail"][data-value="'+id+'"]').click();assert(w.document.querySelector('[role="dialog"]').textContent.includes(expandedOffers.find(o=>o.id===id).offer));w.document.querySelector('[data-pro-action="closeHappy"]').click();}
  w.close();
  // Discover outside the curated region without replacing the live map or promoting unknown venues.
- d=setup();w=d.window;w.TableRecProPreview.open('happy');await flush();const dm=w.__maps.at(-1);dm.center={lat:42.3314,lng:-83.0458};dm.emit('idle');await new Promise(r=>setTimeout(r,210));
+ d=setup();w=d.window;w.currentUser={id:'founder'};w.TableRecProPreview.sync();
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+ w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+ await flush();
+ const workspace=w.document.querySelector('[data-tr-pro-entry="founder"] button');
+ workspace.click();await flush();
+ w.document.querySelector('textarea[aria-label="Happy Hour diagnostic report"]').closest('section').querySelector('button').click();
+ w.document.querySelector('.fc-close').click();
+ w.TableRecProPreview.open('happy');await flush();const dm=w.__maps.at(-1);dm.center={lat:42.3314,lng:-83.0458};dm.emit('idle');await new Promise(r=>setTimeout(r,210));
  assert.equal(w.document.querySelectorAll('[data-pro-action="discoverHappy"]').length,1);assert(w.document.querySelector('#prHappySearch').compareDocumentPosition(w.document.querySelector('#prHappyMap'))&w.Node.DOCUMENT_POSITION_FOLLOWING);
  w.__discoveryReply={data:{results:[{place_id:'detroit-new',name:'Detroit Test Bar',address:'12 Main Street, Detroit, MI 48226',latitude:42.3314,longitude:-83.0458,status:'published',source_url:'https://venue.example.com/happy',excerpt:'Happy Hour 3pm–6pm. $5 beer <script>bad()</script>',checked_at:new Date().toISOString(),valid_until:new Date(Date.now()+3600000).toISOString()},{place_id:'unknown-new',name:'Unconfirmed place',status:'location_unconfirmed',source_url:'https://venue.example.com/happy'}],venues_found:2,checked_to:2,next_cursor:null}};
  w.__discoveryReplies=[{data:{results:[],venues_found:6,checked_to:4,next_cursor:4}},w.__discoveryReply];
  w.document.querySelector('[data-pro-action="discoverHappy"]').click();await flush();assert.deepEqual(Array.from(w.__discoveryCursors),[0,4]);assert.equal(w.__discoveryArgs.body.latitude,42.3314);assert.equal(w.document.querySelectorAll('.pr-deal').length,1);assert(w.document.querySelector('#prHappyDiscovery').textContent.includes('Unconfirmed place'));assert.equal(w.__maps.at(-1),dm);
- w.document.querySelector('[data-pro-action="happyDetail"][data-value="discovered:detroit-new"]').click();assert(w.document.querySelector('[role="dialog"]').textContent.includes('AUTOMATIC WEBSITE REPORT'));assert(!w.document.querySelector('[role="dialog"] script'));w.document.querySelector('[data-pro-action="closeHappy"]').click();
+ w.document.querySelector('[data-pro-action="happyDetail"][data-value="discovered:detroit-new"]').click();assert(w.document.querySelector('[role="dialog"]').textContent.includes('AUTOMATIC WEBSITE REPORT'));assert(!w.document.querySelector('[role="dialog"] script'));
+ w.document.querySelector('[data-pro-action="confirmHappySpecial"]').click();
+ w.document.querySelector('[data-pro-action="closeHappy"]').click();
+ workspace.click();await flush();
+ const diagnostics=JSON.parse(w.document.querySelector('textarea[aria-label="Happy Hour diagnostic report"]').value);
+ assert.equal(diagnostics.runs[0].candidates,6);
+ assert.equal(diagnostics.runs[0].published,1);
+ assert(Number.isFinite(diagnostics.runs[0].firstPublishedMs));
+ assert(Number.isFinite(diagnostics.runs[0].durationMs));
+ assert.equal(diagnostics.venueConfirmations,1);
+ assert(!JSON.stringify(diagnostics).includes('42.3314'));
+ w.document.querySelector('.fc-close').click();
  w.__discoveryDelay=350;w.document.querySelector('[data-pro-action="discoverHappy"]').click();dm.center={lat:47.6,lng:-122.33};dm.emit('idle');await new Promise(r=>setTimeout(r,400));assert(w.document.querySelector('#prHappyDiscovery').textContent.includes('has not been checked'));assert.equal(w.document.querySelectorAll('.pr-deal').length,0);w.close();
  console.log('PASS: Pro placement, server access, real recipe collection, attributed recipes, consent/private preferences, honest unknowns, source-linked specials, persistent saves, conflicts, and account isolation.');
 })().catch(e=>{console.error(e);process.exit(1);});

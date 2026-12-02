@@ -1,3 +1,4 @@
+import {menuLocation, menuWords, publishedHTMLMenu} from './menu-html.mjs';
 import {readPublicPage, robotAllows, siteURL} from './website.mjs';
 
 const texts = new Map([
@@ -74,22 +75,31 @@ export async function inspectDining(place,{read=readPublicPage}={}){
   const home=await read(official.href,{allowRedirect:allowed});
   const page=siteURL(home.url||official.href);
   const targets=new Set();
+  const homeMatches=menuLocation(home.text,place.formattedAddress);
+  const city=menuWords(place.formattedAddress.split(',')[1]);
+  const locationLinks=new Set();
   for(const link of home.text.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([^<]{0,80})/gi)){
    if(!/menu|allergen|dietary/i.test(link[1]+' '+link[2]))continue;
    try{
     const url=siteURL(link[1],page);
     if(url.origin!==page.origin||url.href===page.href||/\.pdf$/i.test(url.pathname)||!allowed(url))continue;
     targets.add(url.href);
+    if(homeMatches&&city&&(' '+menuWords(url.pathname)+' ').includes(' '+city+' '))locationLinks.add(url.href);
    }catch{}
-   if(targets.size===2)break;
+   if(targets.size===24)break;
   }
-  const readResults=await Promise.allSettled([...targets].map(url=>read(url,{allowRedirect:allowed})));
+  const selected=[...new Set([...locationLinks,...targets])].slice(0,2);
+  const readResults=await Promise.allSettled(selected.map(url=>read(url,{allowRedirect:allowed})));
   const pages=[home,...readResults.filter(result=>result.status==='fulfilled').map(result=>result.value)];
   const reports=new Map();
   for(const source of pages){
    const url=siteURL(source.url||page.href);
    if(url.origin!==page.origin||!allowed(url))continue;
-   for(const dish of publishedMenu(source.text,place.formattedAddress)){
+   const structured=publishedMenu(source.text,place.formattedAddress);
+   const matchesAddress=menuLocation(source.text,place.formattedAddress);
+   const html=matchesAddress||locationLinks.has(url.href)?publishedHTMLMenu(source.text):[];
+   if(!matchesAddress&&locationLinks.has(url.href))for(const dish of html)dish.location_url=page.href;
+   for(const dish of [...structured,...html]){
     const key=normalized(dish.name);
     if(!reports.has(key))reports.set(key,{...dish,source_url:url.href});
    }

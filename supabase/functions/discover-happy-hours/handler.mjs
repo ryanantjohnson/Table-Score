@@ -30,7 +30,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   const reserveProvider=async()=>await limit('happy-discovery-provider','tablerec-global-provider-budget',100,3600)&&await rpc('reserve_happy_staging_monthly_request',{})===true;
   if(diningRequest){
    if(!await limit('dining-evidence-user',user.id,12,60))return reply(429,{error:'Please wait before checking another menu'});
-   const cacheKey=await hash('dining-evidence-v1:'+body.place_id);
+   const cacheKey=await hash('dining-evidence-v2:'+body.place_id);
    const cachedReport=await rpc('get_edge_cache',{p_cache_key:cacheKey});
    if(cachedReport)return reply(200,cachedReport);
    if(!await reserveProvider())return reply(429,{error:'Menu lookups are temporarily paused'});
