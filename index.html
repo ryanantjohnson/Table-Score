@@ -3374,6 +3374,8 @@ function trSyncAccountState(user=currentUser){
   const id=user?.id||null;
   if(id===trAccountStateUserId)return trAccountStateEpoch;
   trAccountStateUserId=id;trAccountStateEpoch++;
+  homeFeedMode=id?"following":"forYou";
+  syncHomeFeedTabs();
   if(typeof trCloseDiggers==="function")trCloseDiggers();
   equippedBadgeSlugs=[];
   availableBadges=[...STARTER_BADGES];
@@ -7045,7 +7047,7 @@ function avatarMarkup(person,size=42){
 function renderFollowingFeedGuest(){
   const el=document.getElementById("followingFeed");
   if(!el)return;
-  el.innerHTML='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted" style="font-size:13px">Browse restaurants and try Run It without an account. Sign in when you want to rate, save places, or follow diners.</p><button class="primary" onclick="showScreen(&quot;discover&quot;)">Explore Restaurants</button><button class="secondary" onclick="openWhereToEat()">Try Run It</button><button class="secondary" onclick="openAccount()">Create Account / Sign In</button></div>';
+  el.innerHTML='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted" style="font-size:13px">Browse restaurants and try Run It without an account. Sign in when you want to rate, save places, or follow diners.</p><button class="primary" onclick="showScreen(&quot;explore&quot;)">Explore Restaurants</button><button class="secondary" onclick="openWhereToEat()">Try Run It</button><button class="secondary" onclick="openAccount()">Create Account / Sign In</button></div>';
 }
 
 const HOME_POLL_DECK=[
@@ -7259,9 +7261,12 @@ function renderHomeEngagement(){
 let homeFeedMode="forYou";
 function setHomeFeedMode(mode){
  homeFeedMode=mode==="following"?"following":"forYou";
+ syncHomeFeedTabs();
+ void loadFollowingFeed();
+}
+function syncHomeFeedTabs(){
  for(const [id,value] of [["homeForYou","forYou"],["homeFollowing","following"]]){
  const b=document.getElementById(id);b?.classList.toggle("active",homeFeedMode===value);b?.setAttribute("aria-pressed",String(homeFeedMode===value));}
- void loadFollowingFeed();
 }
 async function renderForYouFeed(){
  const el=document.getElementById("followingFeed");if(!el)return;
@@ -7284,18 +7289,19 @@ async function renderForYouFeed(){
  const people=await getPublicProfilesSafe([...new Set((data||[]).map(r=>r.user_id))]);
  const publicPeople=new Map((people||[]).filter(p=>p.is_private===false).map(p=>[p.id,p]));
  const coords=currentTableScoreCoords(), stats=new Map(restaurantStats.map(r=>[r.id,r]));
- const buckets=[[],[],[]];
- for(const r of (data||[])){if(r.user_id===userId||followingIds.has(r.user_id)||!publicPeople.has(r.user_id))continue;
+ const buckets=[[],[],[]], supplemental=[[],[],[]];
+ for(const r of (data||[])){if(r.user_id===userId||!publicPeople.has(r.user_id))continue;
  const place=stats.get(r.restaurant_id)||r.restaurants;
  const miles=coords?tableRecMilesBetween(coords.latitude,coords.longitude,place?.latitude,place?.longitude):null;
  const tier=miles!=null?(miles<=25?0:miles<=75?1:2):(currentCity()&&String(place?.city||"").toLowerCase()===currentCity()?0:2);
- buckets[tier].push(r);}
+ (followingIds.has(r.user_id)?supplemental:buckets)[tier].push(r);}
+ for(const group of [...buckets,...supplemental])group.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
  const ratings=[], pattern=[0,0,0,1,0,0,0,1,0,2];
- for(let i=0;i<25;i++){const preferred=pattern[i%10];const bucket=buckets[preferred].length?buckets[preferred]:buckets.find(b=>b.length);if(!bucket)break;ratings.push(bucket.shift());}
+ for(let i=0;i<25;i++){const preferred=pattern[i%10];const bucket=buckets[preferred].length?buckets[preferred]:buckets.find(b=>b.length);if(bucket){ratings.push(bucket.shift());continue;}const fallback=supplemental[preferred].length?supplemental[preferred]:supplemental.find(b=>b.length);if(!fallback)break;ratings.push(fallback.shift());}
  const photos=await getPhotosForRatings(ratings.map(r=>r.id));
  if(!valid())return;
  ratings.forEach(r=>r._photos=photos.get(r.id)||[]);
- el.innerHTML=ratings.length?buildMixedHomeFeed(ratings.map(r=>feedRatingCard(r,publicPeople.get(r.user_id)))):nextHomePollCard()+homeRunInsert()+'<div class="empty"><div class="section-title">You’re caught up with new diners</div><button class="secondary" onclick="showScreen(&quot;discover&quot;)">Explore restaurants</button></div>';
+ el.innerHTML=ratings.length?buildMixedHomeFeed(ratings.map(r=>feedRatingCard(r,publicPeople.get(r.user_id)))):nextHomePollCard()+homeRunInsert()+'<div class="empty"><div class="section-title">More community ratings are on the way</div><button class="secondary" onclick="showScreen(&quot;discover&quot;)">Explore restaurants</button></div>';
  if(ratings.length){await applyAccountMarks(el);if(valid()){loadHomeSuggestedRestaurant();await hydrateRatingEngagement(ratings.map(r=>r.id));}}
  }catch(err){if(valid())el.innerHTML=nextHomePollCard()+homeRunInsert()+'<div class="empty">Community activity is unavailable right now.<button class="secondary" onclick="loadFollowingFeed()">Try again</button></div>';}
 }
