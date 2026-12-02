@@ -4,9 +4,9 @@
   // Change this ID and its copy together for each customer-facing release.
   // Store build numbers can differ across iOS and Android.
   const proBuild = window.tableRecProPreviewEnabled === true;
-  const releaseNotesId = proBuild ? 'pro-community-navigation-11' : 'guest-contributors-1';
+  const releaseNotesId = proBuild ? 'pro-community-navigation-12' : 'guest-contributors-1';
   const build = window.tableRecBuild;
-  const release = releaseNotesId; // Show curated notes once per content revision, not every test build.
+  const release = proBuild && build?.number ? releaseNotesId + '-build-' + build.number : releaseNotesId; // Preview builds show notes once per installed build.
   function versionLabel() {
     if (build) return `Version ${build.version} · Build ${build.number}`;
     return 'Version ' + (typeof TABLESCORE_VERSION !== 'undefined' ? TABLESCORE_VERSION : '1.0') + ' · Web preview';
@@ -76,7 +76,7 @@
       (tour ? '' : '<p class="tri-count" id="triVersion"></p>') +
       '<p class="tri-copy" id="triBody">' + (tour ? slide[2] : 'A smoother start. More time for good food.') + '</p>' +
       (tour ? '<div class="tri-progress" aria-hidden="true">' + slides.map((_, i) => '<span class="tri-dot' + (i === page ? ' active' : '') + '"></span>').join('') + '</div><p class="tri-count">' + (page + 1) + ' of ' + slides.length + '</p>' :
-        (proBuild ? '<ul class="tri-notes"><li><strong>A faster way to explore</strong>Choose a restaurant to open its page directly, with Rate on TableRec at the top.</li><li><strong>Run It, your way</strong>Try Pizza or Tacos and open the winning restaurant directly.</li><li><strong>Meet your food community</strong>Explore For You without followers, switch to Following, or find and invite friends.</li><li><strong>Happy Hour details</strong>Open sourced website links and scroll specials while keeping the close control accessible.</li></ul>' : '<ul class="tri-notes"><li><strong>Take a look around</strong>Browse restaurants, try Run It, and open Settings as a guest. Sign in when you want to contribute.</li><li><strong>Watch Run It happen</strong>The shuffle moves into view as soon as you start.</li><li><strong>Contributions worth recognizing</strong>Account badges now appear beside feed names. Earn Verified Contributor with 250 qualifying Verified Visit ratings across 25 restaurant locations, with up to 10 ratings per location counting.</li></ul>')) +
+        (proBuild ? '<ul class="tri-notes"><li><strong>Cook at Home</strong>Use Run It to choose a random recipe from your pantry matches.</li><li><strong>Find Friends</strong>Return to your previous Discover position when closing the people finder.</li><li><strong>Meet your food community</strong>Explore For You without followers, switch to Following, or find and invite friends.</li><li><strong>Happy Hour details</strong>Open sourced website links and scroll specials while keeping the close control accessible.</li></ul>' : '<ul class="tri-notes"><li><strong>Take a look around</strong>Browse restaurants, try Run It, and open Settings as a guest. Sign in when you want to contribute.</li><li><strong>Watch Run It happen</strong>The shuffle moves into view as soon as you start.</li><li><strong>Contributions worth recognizing</strong>Account badges now appear beside feed names. Earn Verified Contributor with 250 qualifying Verified Visit ratings across 25 restaurant locations, with up to 10 ratings per location counting.</li></ul>')) +
       '<div class="tri-actions">' + (tour && page > 0 ? '<button data-action="back">Back</button>' : '') + '<button class="tri-next" data-action="next">' + (tour ? (page === slides.length - 1 ? 'Let’s eat' : 'Next') : 'Let’s eat') + '</button></div></section>';
     if (!tour) overlay.querySelector('#triVersion').textContent = versionLabel();
     overlay.querySelector('#triTitle').focus();
