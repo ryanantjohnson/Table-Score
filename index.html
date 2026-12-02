@@ -3180,7 +3180,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="place-search-row">
         <div class="restaurant-predict-wrap">
           <input id="globalRestaurantSearch" placeholder="Restaurant, city, or address" autocomplete="off"
-                 oninput="queueRestaurantPredictions()"
+                 oninput="queueRestaurantPredictions();renderRecentRestaurantSearches()"
                  onkeydown="handleRestaurantPredictionKeydown(event)">
           <div id="restaurantPredictionList" class="restaurant-predictions hidden"></div>
         </div>
@@ -3189,6 +3189,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="muted" style="font-size:10px;line-height:1.4;margin-bottom:7px">Search for a restaurant you visited earlier even if it is nowhere near your current location.</div>
     </div>
 
+    <div id="recentRestaurantSearches"></div>
     <div id="restaurantMapPanel" class="hidden">
       <div id="restaurantMap"></div>
       <div class="map-actions">
@@ -4587,7 +4588,7 @@ let restaurantFinderReturnMode=null;
 let restaurantFinderReturnState=null;
 function captureRestaurantFinderReturn(){
   const finder=document.getElementById("nearbyRestaurantModal");
-  restaurantFinderReturnState={screen:document.querySelector(".screen.active")?.id||"rate",stackLength:tableRecNavStack.length,scroll:finder?.querySelector(".tr-modal-scroll")?.scrollTop||0,center:restaurantMap?.getCenter()?.toJSON(),zoom:restaurantMap?.getZoom()};
+  restaurantFinderReturnState={query:document.getElementById("globalRestaurantSearch")?.value||"",results:[...nearbyGoogleRestaurants],screen:document.querySelector(".screen.active")?.id||"rate",stackLength:tableRecNavStack.length,scroll:finder?.querySelector(".tr-modal-scroll")?.scrollTop||0,center:restaurantMap?.getCenter()?.toJSON(),zoom:restaurantMap?.getZoom()};
   restaurantFinderReturnMode=restaurantFinderMode;
 }
 
@@ -4831,6 +4832,7 @@ let mapSelectedRestaurant=null;
 function openRestaurantFinder(mode="search"){
   document.getElementById("nearbyRestaurantModal").classList.remove("hidden");
   setRestaurantFinderMode(mode);
+  renderRecentRestaurantSearches();
   if(mode==="search"){
     setTimeout(()=>document.getElementById("globalRestaurantSearch")?.focus(),80);
   }
@@ -5056,6 +5058,7 @@ function restoreRestaurantFinderAfterDrill(){
   restaurantFinderReturnState=null;
   if(state){tableRecNavStack.length=Math.min(tableRecNavStack.length,state.stackLength);showScreen(state.screen,{restore:true});}
   restaurantFinderMode=mode;
+  if(state&&mode==="search"){document.getElementById("globalRestaurantSearch").value=state.query;nearbyGoogleRestaurants=state.results||[];renderNearbyRestaurantResults("restaurants");renderRecentRestaurantSearches();}
   finder.classList.remove("hidden");
   lockBackgroundScroll();
   requestAnimationFrame(()=>{
@@ -5105,11 +5108,14 @@ async function toggleSavePlace(place,buttonId){
     return;
   }
   const btn=document.getElementById(buttonId);
-  if(btn)btn.disabled=true;
+  if(btn?.disabled)return;
+  const previous=btn?.innerHTML;
+  if(btn){btn.disabled=true;btn.textContent='Saving…';}
   try{
     const restaurant=await tableRecRestaurantForPlace(place,true);
     if(!restaurant?.id)throw new Error("Could not identify this restaurant.");
-    if(savedRestaurantIds.has(restaurant.id)){
+    const wasSaved=savedRestaurantIds.has(restaurant.id);
+    if(wasSaved){
       const {error}=await db.from("saved_restaurants").delete()
         .eq("user_id",currentUser.id).eq("restaurant_id",restaurant.id);
       if(error)throw error;
@@ -5119,14 +5125,16 @@ async function toggleSavePlace(place,buttonId){
       });
       if(error)throw error;
     }
-    await loadSavedRestaurants();
-    const saved=savedRestaurantIds.has(restaurant.id);
+    const saved=!wasSaved;
+    if(saved)savedRestaurantIds.add(restaurant.id);else savedRestaurantIds.delete(restaurant.id);
     if(btn){
       btn.innerHTML=saved?"&#9829; Saved":"&#9825; Save";
       btn.className=(saved?"primary":"secondary")+" save-restaurant-btn";
     }
+    await loadSavedRestaurants();
     if(document.getElementById("saved")?.classList.contains("active"))renderSaved();
   }catch(err){
+    if(btn)btn.innerHTML=previous;
     console.error("save place:",err);
     alert("Could not update Saved Restaurants: "+(err.message||"Unknown error"));
   }finally{
@@ -5265,6 +5273,15 @@ function handleRestaurantPredictionKeydown(event){
   }
 }
 
+function recentRestaurantSearches(){try{return JSON.parse(localStorage.getItem("tr_recent_searches_"+(currentUser?.id||"guest"))||"[]");}catch{return [];}}
+function storeRecentRestaurantSearches(items){try{localStorage.setItem("tr_recent_searches_"+(currentUser?.id||"guest"),JSON.stringify(items.slice(0,15)));}catch{}renderRecentRestaurantSearches();}
+function renderRecentRestaurantSearches(){
+ const host=document.getElementById("recentRestaurantSearches"),input=document.getElementById("globalRestaurantSearch");if(!host)return;
+ host.replaceChildren();const items=recentRestaurantSearches();if(restaurantFinderMode!=="search"||input?.value.trim()||!items.length)return;
+ const head=document.createElement("div");head.className="section-head";head.textContent="Recent searches";
+ const clear=document.createElement("button");clear.className="secondary";clear.textContent="Clear all";clear.style.width="auto";clear.onclick=()=>storeRecentRestaurantSearches([]);head.append(clear);host.append(head);
+ items.forEach((q,i)=>{const row=document.createElement("div");row.style.cssText="display:flex;gap:8px;margin:6px 0";const pick=document.createElement("button");pick.className="secondary";pick.style.flex="1";pick.textContent=q;pick.onclick=()=>{input.value=q;void searchRestaurantsAnywhere();};const x=document.createElement("button");x.className="secondary";x.style.width="44px";x.textContent="×";x.setAttribute("aria-label","Remove "+q+" from history");x.onclick=()=>storeRecentRestaurantSearches(items.filter((_,j)=>j!==i));row.append(pick,x);host.append(row);});
+}
 async function searchRestaurantsAnywhere(){
   hideRestaurantPredictions();
   const input=document.getElementById("globalRestaurantSearch");
@@ -5274,6 +5291,7 @@ async function searchRestaurantsAnywhere(){
   const query=(input?.value||"").trim();
 
   if(!query)return alert("Enter a restaurant name, city, or address.");
+  storeRecentRestaurantSearches([query,...recentRestaurantSearches().filter(q=>q.toLowerCase()!==query.toLowerCase())]);
 
   restaurantFinderMode="search";
   if(list)list.innerHTML="";
@@ -11223,7 +11241,7 @@ const WHERE_EAT_CUISINES=[
   ["Chinese","chinese"],["Thai","thai"],["Sushi","sushi"],["Breakfast","breakfast"],
   ["Sandwiches","sandwich"],["Indian","indian"],["Mediterranean","mediterranean"],["American","american"]
 ];
-let whereEatMode="cuisine";
+let whereEatMode="surprise";
 let whereEatRadius=10;
 let whereEatCuisine="mexican";
 let whereEatPrices=new Set([1,2,3,4]);
@@ -12191,11 +12209,9 @@ if(document.readyState==="loading"){
     <div class="muted" style="font-size:12px;margin-top:4px">Choose how much control you want, then let TableRec handle the decision.</div>
 
     <div class="where-mode-grid">
-      <button id="whereModeCuisine" class="where-mode active" onclick="setWhereEatMode('cuisine')">
+      <button id="whereModeSurprise" class="where-mode active" onclick="setWhereEatMode('surprise')"><b>Surprise Me</b><span>Let TableRec decide</span></button>
+      <button id="whereModeCuisine" class="where-mode" onclick="setWhereEatMode('cuisine')">
         <b>Pick a Cuisine</b><span>You choose the genre</span>
-      </button>
-      <button id="whereModeDealer" class="where-mode" onclick="setWhereEatMode('dealer')">
-        <b>Dealer's Choice</b><span>Random cuisine + restaurant</span>
       </button>
     </div>
 
@@ -12220,7 +12236,7 @@ if(document.readyState==="loading"){
       <div class="muted" style="font-size:10px;margin-top:6px">$ lowest &nbsp;·&nbsp; $$ moderate &nbsp;·&nbsp; $$$ expensive &nbsp;·&nbsp; $$$$ very expensive</div>
     </div>
 
-    <div id="whereCuisineWrap" class="field">
+    <div id="whereCuisineWrap" class="field hidden">
       <label>Cuisine</label>
       <div id="whereCuisineGrid" class="where-cuisines"></div>
     </div>
