@@ -14,7 +14,7 @@ begin
  with raw_lines as materialized (
   select r.id,r.record,i.line,i.ord,public.pro_ingredient_normalize(i.line) as normalized
   from public.pro_recipes r cross join lateral jsonb_array_elements_text(r.record->'ingredients') with ordinality i(line,ord)
-  where (p_category is null or r.category=p_category) and (p_collection='all' or public.pro_recipe_is_everyday(r.name) or r.name ~* '(frittata|potato gratin|potato pancakes?|tortilla espa[nñ]ola|aglio e olio|honey garlic chicken|kale and garlic pasta|stir.fried green rice)')
+  where (p_category is null or r.category=p_category) and (p_collection='all' or r.record->'everyday'='true'::jsonb or public.pro_recipe_is_everyday(r.name) or r.name ~* '(frittata|potato gratin|potato pancakes?|tortilla espa[nñ]ola|aglio e olio|honey garlic chicken|kale and garlic pasta|stir.fried green rice)')
  ), ingredient_lines as materialized (
   select r.id,r.record,r.line,r.ord,
    r.line ~* '\moptional\M' as optional,

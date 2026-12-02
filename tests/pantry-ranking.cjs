@@ -17,6 +17,15 @@ const {PGlite} = require('@electric-sql/pglite');
    await db.exec(readFileSync('supabase/pro/'+name+'.sql','utf8'));
   }
   assert.equal((await db.query('select count(*)::int as n from public.pro_recipes')).rows[0].n,3,'Idempotent import');
+  await db.query('insert into public.pro_recipes values ($1,$2,$3,$4)',[
+   'existing-citrus','Citrus-Chicken','Chicken',{source_url:'https://www.myplate.gov/recipes/citrus-chicken?ref=archive'}
+  ]);
+  const myplate=readFileSync('supabase/pro/pantry-myplate.sql','utf8');
+  await db.exec(myplate);await db.exec(myplate);
+  const imported=(await db.query("select record from public.pro_recipes where id like 'usda-myplate-%'")).rows;
+  assert.equal(imported.length,4,'Skip existing recipe and repeated imports');
+  assert(imported.every(({record})=>record.source_url.startsWith('https://myplate.food/recipes/')&&record.original_source_url.includes('.usda.gov/recipes/')&&record.attribution.includes('USDA MyPlate Kitchen')&&record.everyday));
+  await db.query("delete from public.pro_recipes where id='existing-citrus'");
   const fixtures=[
    ['potato-gratin','Potato Gratin','Potato',['potatoes','milk','butter','salt','pepper (optional)']],
    ['eggs','Basic Scrambled Eggs','Egg',['eggs','butter']],
@@ -33,6 +42,9 @@ const {PGlite} = require('@electric-sql/pglite');
    (await db.query('select public.match_pro_pantry_recipes_v4($1,false,$2,$3,20,$4) as result',[pantry,staples,category,collection])).rows[0].result;
   const pantry=['eggs','milk','butter','chicken breast','rice','pasta','potatoes','onions','garlic','shredded cheese'];
   const {matches}=await match(pantry,true);
+  const selected=await match(['milk','flour','potatoes','margarine','onions','black pepper'],false,'Potato');
+  assert(selected.matches.some(m=>m.recipe.id==='usda-myplate-scalloped-potatoes'&&m.missing.length===0));
+
   assert.deepEqual(matches.slice(0,2).map(m=>m.recipe.id),['potato-gratin','eggs']);
   assert(matches.findIndex(m=>m.recipe.id==='short')<matches.findIndex(m=>m.recipe.id==='long'));
   const gratin=matches[0];

@@ -10,6 +10,7 @@ on:
       - 'tests/local-dining.cjs'
       - 'tests/pantry-ranking.cjs'
       - 'supabase/pro/pantry-library.sql'
+      - 'supabase/pro/pantry-myplate.sql'
       - 'supabase/pro/pantry-ranking-v4.sql'
       - 'supabase/functions/discover-happy-hours/**'
       - 'supabase/functions/restaurant-contact/**'

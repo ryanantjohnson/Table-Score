@@ -131,3 +131,16 @@ cp -R supabase/functions/discover-happy-hours "$stage_workdir/supabase/functions
 The release bundle currently targets the shared TableScore project. Point any isolated test build at the disposable project before using it for end-to-end checks. Promotion to the shared project needs a separate reviewed rollout. The SQL rollback is to drop `public.match_pro_pantry_recipes_v4(text[], boolean, boolean, text, integer, text)` after moving its clients back to v3. Saved notebook recipes carry their own source metadata. Retain the additive catalog records unless removal is required.
 
 For live Happy Hour acceptance, use an entitled staging account and a bounded request budget. Record the first source-linked result, full completion, candidates checked, published deals, hours-only reports, failures, and provider requests for cold and repeated bounds. Cover Austin, San Antonio, Houston, Dallas–Fort Worth, Waco, Temple, and one city outside Texas. Check local menus at the exact listed address and confirm that a blocked or ambiguous source shows an unknown state. Physical-device checks include keyboard dismiss, Discover scroll restoration, bottom navigation, and the new-build notes.
+
+### USDA MyPlate Kitchen import
+
+The five reviewed recipes in `supabase/pro/pantry-myplate.sql` come from original USDA-hosted pages that credit the Center for Nutrition Policy and Promotion. USDA's [MyPlate reuse guidance](https://snaped.fns.usda.gov/sites/default/files/documents/WebinarSlides_Handout.pdf#page=33) describes the MyPlate.gov materials as public domain. This import uses factual quantities and summarized instructions. The recipe cards link to the [independent archive edition](https://myplate.food/partners) and retain the USDA source URL for provenance. The import uses no text, photographs, translations, or data from the archive edition.
+
+The import checks stable IDs, normalized titles, and matching recipe URL paths. Rice with Chicken was omitted after comparing the catalog's existing Arroz con Pollo. Apply the import and updated v4 matcher together on the isolated database already running the Pro schema.
+
+```sh
+psql "$TABLEREC_STAGING_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f supabase/pro/pantry-myplate.sql -f supabase/pro/pantry-ranking-v4.sql
+```
+
+The current client continues to call v4. After staging verification, use the reviewed rollout for the database targeted by the Pro build. This import requires no Edge Function deployment.
