@@ -47,8 +47,19 @@ const venue=id=>[...VENUES,...(state.diningResults||[]),...MENU_VENUES].find(v=>
 const DINING_BRANDS=Object.freeze({'chipotle':'chipotle','chipotle mexican grill':'chipotle','cava':'cava','chick fil a':'chick-fil-a','chickfila':'chick-fil-a','five guys':'five-guys','five guys burgers and fries':'five-guys','five guys burgers fries':'five-guys','carve american grille':'carve-barton','carve american grille barton creek':'carve-barton','bouldin creek cafe':'bouldin'});
 const dishesFor=v=>{const brand=v.referenceOnly?v.brand:DINING_BRANDS[norm(v.name)],placeId=String(v.evidencePlaceId||v.id||'').replace(/^lookup:/,'');return DISHES.filter(d=>d.brand===brand&&(!d.allowed_place_ids||d.allowed_place_ids.includes(placeId))&&(!d.allowed_address_prefixes||d.allowed_address_prefixes.some(a=>(' '+norm(v.address)+' ').includes(' '+a+' '))));};
 const venueCountry=v=>/^(US|USA|United States)$/i.test(String(v.country_code||v.country||''))||/\b(?:USA|United States)\s*$/i.test(v.address||'')||/\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)[,\s]+\d{5}(?:-\d{4})?\b/.test(v.address||'')?'US':'unknown';
-const dishEvaluation=(d,v)=>evidence?.evaluate(d,activeNeeds(),{notes:state.dietNotes,country:v?venueCountry(v):'US',locationId:v?.evidencePlaceId||v?.id||null,locationAddress:v?.address||''})||{rows:[],outcome:'unknown'};
+const rawDishEvaluation=(d,v)=>evidence?.evaluate(d,activeNeeds(),{notes:state.dietNotes,country:v?venueCountry(v):'US',locationId:v?.evidencePlaceId||v?.id||null,locationAddress:v?.address||''})||{rows:[],outcome:'unknown'};
 const dishLabels={supported:'Published ingredients fit',confirm:'Ask before ordering',conflict:'Conflicts with your needs',unknown:'More information needed',unfiltered:'Choose your dining needs'};
+function dishEvaluation(d,v){
+ const e=rawDishEvaluation(d,v);
+ const allergies=activeNeeds().filter(n=>CATALOG[0].items.includes(n));
+ if(!allergies.length)return e;
+ const brand=String(d.brand||'')+' '+String(v?.name||'');
+ if(allergies.includes('Peanut')&&/chick.fil.a|five guys/i.test(brand)){
+ return {...e,outcome:'conflict',rows:[...(e.rows||[]).filter(r=>r.need!=='Peanut'),{need:'Peanut',status:'conflict',reason:'Peanut oil or peanut exposure concern. Confirm directly with the location; not a compatible recommendation.'}]};
+ }
+ if(e.outcome==='confirm'||e.outcome==='supported')return {...e,outcome:'unknown',rows:[...(e.rows||[]),{need:'Kitchen preparation',status:'unknown',reason:'Published dish information alone does not establish allergy suitability or local cross-contact controls.'}]};
+ return e;
+}
 function dishCard(d,v){const e=dishEvaluation(d,v);return '<article class="card pr-dish"><div class="pr-eyebrow">'+esc(d.brand.toUpperCase()+' · '+d.kind)+'</div><h2>'+esc(d.name)+'</h2>'+badge(dishLabels[e.outcome],e.outcome==='conflict'?'pr-concern':'')+(d.components?'<p>'+esc(d.components.join(' · '))+'</p>':'')+'<p><strong>How to order:</strong> '+esc(d.order_notes)+'</p>'+(d.source_limits?note(d.source_limits):'')+(d.concern_details?'<div class="pr-concerns"><strong>What to ask about</strong><ul>'+Object.entries(d.concern_details).map(([need,reason])=>'<li>'+esc(need)+': '+esc(reason)+'</li>').join('')+'</ul></div>':'')+note('Allergen evidence applies to the whole listed order. The exact sauce or ingredient responsible may not be identified in the source.')+'<details><summary>Why this result?</summary>'+e.rows.map(r=>'<div class="pr-evidence"><strong>'+esc(r.need)+'</strong>'+badge({supported:'Published preference',confirm:'Confirm preparation',conflict:'Reported conflict',unknown:'Unknown'}[r.status])+'<p>'+esc(r.reason)+'</p></div>').join('')+(!e.rows.length?note('Select your needs to compare this dish.'): '')+'</details>'+note(d.scope+' · Checked '+d.checked_on)+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+(d.source_page?'#page='+d.source_page:'')+'" target="_blank" rel="noopener noreferrer">Dish evidence ↗</a></article>';}
 function user(){try{return typeof currentUser!=='undefined'?currentUser:null;}catch(_){return null;}}
 function activeNeeds(){return [...new Set([...state.needs,...(state.groupOn?state.group:[])])];}
@@ -265,7 +276,7 @@ function renderHappySnapshot(){
  const d=DEALS.find(d=>d.id===state.happySelected);if(!d)return;
  let host=screen.querySelector('#prHappySnapshot');if(!host){host=document.createElement('div');host.id='prHappySnapshot';screen.append(host);}
  const oldDetail=detail;detail=d.id;const content=happyDetailView().replace('<h2>','<h2 id="prSnapshotTitle">');detail=oldDetail;
- host.innerHTML='<div class="pr-snapshot-backdrop"><section class="pr-snapshot" role="dialog" aria-modal="true" aria-labelledby="prSnapshotTitle" tabindex="-1"><div class="pr-snapshot-top"><strong>'+esc(d.name)+'</strong>'+button('✕','closeHappy','','secondary')+'</div><div class="pr-snapshot-scroll">'+content+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div></div></section></div>';
+ host.innerHTML='<div class="pr-snapshot-backdrop"><section class="pr-snapshot" role="dialog" aria-modal="true" aria-labelledby="prSnapshotTitle" tabindex="-1"><div class="pr-snapshot-top"><strong>'+esc(d.name)+'</strong><button type="button" class="secondary" data-pro-action="closeHappy" aria-label="Close Happy Hour details">✕</button></div><div class="pr-snapshot-scroll">'+content+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div></div></section></div>';
  host.querySelector('.pr-snapshot').focus();
  screen.querySelectorAll('.pr-deal-card').forEach(b=>b.classList.toggle('pr-selected',b.dataset.value===d.id));
 }
@@ -343,7 +354,7 @@ async function spinPantryRecipes(){
  if(!access||recipeRunning||state.recipeSearching||!state.recipeResultsReady||!state.recipeMatches.length)return;
  const e=epoch,id=user()?.id,serial=++state.recipeRoundSerial;
  // Prefer recipes with everything available, then the closest displayed matches.
- const complete=state.recipeMatches.filter(m=>m.missing.length===0),pool=complete.length?complete:state.recipeMatches;
+ const complete=state.recipeMatches.filter(m=>m.missing.length===0),fewest=Math.min(...state.recipeMatches.map(m=>m.missing.length)),pool=complete.length?complete:state.recipeMatches.filter(m=>m.missing.length===fewest);
  const fresh=pool.filter(m=>!state.recipeHistory.includes(m.recipe.id)),options=fresh.length?fresh:pool;
  const pick=options[Math.floor(Math.random()*options.length)];recipeRunning=true;state.recipeRoundPick=null;render();
  const stage=screen.querySelector('#prRecipeStage');stage?.scrollIntoView?.({behavior:'smooth',block:'center'});
@@ -376,9 +387,9 @@ async function findPantryRecipes(){
  if(!pantry.length||pantry.length>40||pantry.some(x=>x.length<2||x.length>60||!/[a-z]/i.test(x))){toast('Enter 1 to 40 ingredient names, separated by commas. Each can be 2 to 60 characters.');return;}
  invalidateRecipeRound();const e=epoch,id=user()?.id,request=++state.recipeRequest;state.recipeError='';state.recipeSearching=true;state.recipeResultsReady=false;render();screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});const button=screen.querySelector('[data-pro-action="findRecipes"]');if(button)button.disabled=true;
  try{
-  const r=await client().rpc('match_pro_pantry_recipes_v3',{p_collection:state.recipeCollection,p_pantry:pantry,p_require_all:false,p_assume_staples:state.assumeStaples,p_category:state.category==='All'?null:state.category,p_limit:20});
+  const r=await client().rpc('match_pro_pantry_recipes_v3',{p_collection:state.recipeCollection,p_pantry:pantry,p_require_all:false,p_assume_staples:state.assumeStaples,p_category:state.category==='All'?null:state.category,p_limit:50});
   if(e!==epoch||id!==user()?.id||request!==state.recipeRequest)return;if(r.error)throw Error('Recipe matching is unavailable. Your ingredients are still here—please try again.');
-  state.recipeMatches=Array.isArray(r.data?.matches)?r.data.matches.filter(m=>m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||(Array.isArray(m.missing)&&m.missing.length<=3))):[];state.recipeCollectionFallback=!!r.data?.collection_fallback;state.recipeMatchCount=Number(r.data?.count)||0;state.recipeResultsReady=true;
+  state.recipeMatches=Array.isArray(r.data?.matches)?r.data.matches.filter(m=>m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||(Array.isArray(m.missing)&&m.missing.length<=3))):[];state.recipeMatches.sort((a,b)=>a.missing.length-b.missing.length||b.matched_count-a.matched_count);state.recipeMatches=state.recipeMatches.slice(0,20);state.recipeCollectionFallback=!!r.data?.collection_fallback;state.recipeMatchCount=Number(r.data?.count)||0;state.recipeResultsReady=true;
  }catch(err){if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeError=err.message;}}
  finally{if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeSearching=false;if(view==='recipes'){render();if(state.recipeError){toast(state.recipeError);state.recipeError='';}screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});}}}
 }
@@ -557,4 +568,4 @@ const origBack=root.tableRecBack;if(typeof origBack==='function')root.tableRecBa
 root.TableRecProPreview={open,close:back,sync,reload:()=>loadAccount(true)};
 setInterval(sync,1000);sync();
 })(window);
-const trPopupPolish=document.createElement('style');trPopupPolish.textContent='.pr-snapshot-backdrop{z-index:9999!important;align-items:center!important;padding:calc(12px + env(safe-area-inset-top)) 12px calc(90px + env(safe-area-inset-bottom))!important;box-sizing:border-box}.pr-snapshot{max-height:100%!important;min-height:0;padding:14px!important;box-sizing:border-box}.pr-snapshot-scroll{flex:0 1 auto;min-height:0;overflow:auto!important;padding-bottom:12px}.pr-snapshot-top button{width:40px!important;min-width:40px;padding:8px!important;margin:0!important}.pr-website-action{display:block;text-align:center;padding:12px;margin:10px 0;text-decoration:none}';document.head.append(trPopupPolish);
+const trPopupPolish=document.createElement('style');trPopupPolish.textContent='.pr-snapshot-backdrop{z-index:9999!important;align-items:stretch!important;position:absolute!important;inset:0!important;padding:8px 10px 12px!important;box-sizing:border-box}.pr-snapshot{max-height:100%!important;min-height:0;margin:auto 0;padding:14px!important;box-sizing:border-box}.pr-snapshot-scroll{flex:1 1 auto;min-height:0;overflow:auto!important;padding-bottom:12px}.pr-snapshot-top{flex:0 0 auto!important;display:flex!important;align-items:center;justify-content:space-between;gap:8px}.pr-snapshot-top strong{min-width:0;overflow-wrap:anywhere}.pr-snapshot-top button{width:40px!important;min-width:40px;padding:8px!important;margin:0!important}.pr-website-action{display:block;text-align:center;padding:12px;margin:10px 0;text-decoration:none}';document.head.append(trPopupPolish);
