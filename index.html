@@ -5153,6 +5153,7 @@ async function hydrateSavePlaceButton(place,buttonId){
   if(!btn)return;
   try{
     const restaurant=await tableRecRestaurantForPlace(place,false);
+    if(btn.disabled)return;
     const saved=!!restaurant?.id&&savedRestaurantIds.has(restaurant.id);
     btn.innerHTML=saved?"&#9829; Saved":"&#9825; Save";
     btn.className=(saved?"primary":"secondary")+" save-restaurant-btn";
@@ -7268,9 +7269,17 @@ async function renderForYouFeed(){
  const valid=()=>homeFeedMode==="forYou"&&epoch===trAccountStateEpoch&&(currentUser?.id||null)===userId;
  el.innerHTML='<div class="muted">Loading community activity...</div>';
  try{
- let query=db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region)").order("created_at",{ascending:false});
+ let query=db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region,latitude,longitude)").order("created_at",{ascending:false});
  if(userId)query=query.neq("user_id",userId);
- const {data,error}=await query.limit(100);
+ const {data:recent,error}=await query.limit(100);
+ if(error)throw error;
+ const browse=currentTableScoreCoords();
+ let localQuery=db.from("restaurants").select("id");
+ if(browse){const dy=75/69,dx=dy/Math.max(.1,Math.cos(browse.latitude*Math.PI/180));localQuery=localQuery.gte("latitude",browse.latitude-dy).lte("latitude",browse.latitude+dy).gte("longitude",browse.longitude-dx).lte("longitude",browse.longitude+dx);}
+ else if(currentCity())localQuery=localQuery.ilike("city",currentCity());else localQuery=null;
+ let local=[];
+ if(localQuery){const places=await localQuery.limit(500);if(!places.error&&places.data?.length){let q=db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region,latitude,longitude)").in("restaurant_id",places.data.map(p=>p.id)).order("created_at",{ascending:false});if(userId)q=q.neq("user_id",userId);const result=await q.limit(150);if(!result.error)local=result.data||[];}}
+ const data=[...new Map([...local,...(recent||[])].map(r=>[r.id,r])).values()];
  if(error)throw error;
  const people=await getPublicProfilesSafe([...new Set((data||[]).map(r=>r.user_id))]);
  const publicPeople=new Map((people||[]).filter(p=>p.is_private===false).map(p=>[p.id,p]));
@@ -11356,7 +11365,9 @@ function whereEatMatchesCuisine(r,key){
     mediterranean:["mediterranean_restaurant","greek_restaurant"],
     american:["american_restaurant"]
   };
-  return (allowed[key]||[]).some(t=>structured.has(t));
+  if((allowed[key]||[]).some(t=>structured.has(t)))return true;
+  const name=String(r?.name||"").toLowerCase();
+  return key==="pizza"?/\bpizz(?:a|eria)\b/.test(name):key==="tacos"?/\b(?:tacos?|taqueria)\b/.test(name):false;
 }
 function tableRecMilesBetween(lat1,lon1,lat2,lon2){
   const aLat=tableRecCoordinate(lat1),aLon=tableRecCoordinate(lon1),bLat=tableRecCoordinate(lat2),bLon=tableRecCoordinate(lon2);
@@ -11389,7 +11400,8 @@ async function loadWhereEatPool(cuisine=""){
   const cacheKey=[coords.latitude.toFixed(3),coords.longitude.toFixed(3),whereEatRadius,cuisine].join(":");
   const saved=whereEatSearchCache.get(cacheKey);
   if(saved&&Date.now()-saved.at<300000)return saved.rows;
-  const {data,error}=await tableRecInvokeRestaurant("where-to-eat",{body:{
+  const specialty=["pizza","tacos"].includes(cuisine);
+  const {data,error}=specialty?await tableRecInvokeRestaurant("nearby-restaurants",{body:{mode:"search",query:cuisine==="pizza"?"pizza restaurants":"taco restaurants",latitude:coords.latitude,longitude:coords.longitude}}):await tableRecInvokeRestaurant("where-to-eat",{body:{
     latitude:coords.latitude,
     longitude:coords.longitude,
     radiusMiles:whereEatRadius,
