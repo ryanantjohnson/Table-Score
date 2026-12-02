@@ -10139,15 +10139,24 @@ function openHomePeopleSearch(){
   const input=document.getElementById("peopleSearch");
   if(input){input.value=q;queuePeopleSearch();}
 }
+let peopleFinderOrigin=null;
 function openPeopleFinder(){
   const modal=document.getElementById("peopleFinderModal");
   if(!modal)return;
+  if(modal.classList.contains("hidden"))peopleFinderOrigin={screen:tableRecActiveScreenId(),x:window.scrollX,y:window.scrollY};
   modal.classList.remove("hidden");
   void loadPeopleSuggestions();
-  setTimeout(()=>document.getElementById("peopleSearch")?.focus(),120);
 }
 function closePeopleFinder(){
+  const origin=peopleFinderOrigin;
+  peopleFinderOrigin=null;
+  document.getElementById("peopleSearch")?.blur();
   document.getElementById("peopleFinderModal")?.classList.add("hidden");
+  if(origin&&tableRecActiveScreenId()===origin.screen){
+    const restore=()=>{if(tableRecActiveScreenId()===origin.screen&&document.getElementById("peopleFinderModal")?.classList.contains("hidden"))window.scrollTo(origin.x,origin.y);};
+    requestAnimationFrame(restore);
+    setTimeout(restore,250);
+  }
 }
 
 let peopleSearchTimer=null;
