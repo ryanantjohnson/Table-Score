@@ -3906,7 +3906,7 @@ function renderHomeRankings(){
   const topEl=document.getElementById("topThree");
 
   if(!top.length){
-    topEl.innerHTML='<div class="mini" style="grid-column:1/-1;min-height:auto"><div class="row-meta">No restaurant has qualified here yet. Top Rated requires at least 10 ratings from 5 unique diners.</div></div>';
+    topEl.innerHTML='<div class="mini" style="grid-column:1/-1;min-height:auto"><div class="row-meta">No restaurant has qualified here yet. Top Rated requires at least 10 ratings from 5 unique diners.<div style="margin-top:10px"><button class="secondary" onclick="openExploreMap()">Explore nearby restaurants</button></div></div></div>';
   }else{
     topEl.innerHTML=top.map((r,i)=>`
       <div class="mini" onclick="openRestaurantById('${r.id}')">
@@ -3928,7 +3928,7 @@ function renderHomeRankings(){
     );
 
   if(!hot.length){
-    hotEl.innerHTML='<div class="empty"><div class="section-title">Nothing hot yet</div><p class="muted" style="font-size:13px">Hot Right Now needs scores of 8.0+ overall and in the last 30 days, with at least 2 diners rating in the last 7 days.</p></div>';
+    hotEl.innerHTML='<div class="empty"><div class="section-title">Nothing hot yet</div><p class="muted" style="font-size:13px">Hot Right Now needs scores of 8.0+ overall and in the last 30 days, with at least 2 diners rating in the last 7 days.</p><button class="secondary" onclick="openExploreMap()">Explore nearby restaurants</button></div>';
   }else{
     const r=hot[0];
     const recent=Number(r.ratings_30d||0);
