@@ -7230,15 +7230,28 @@ function setHomeFeedMode(mode){
  const b=document.getElementById(id);b?.classList.toggle("active",homeFeedMode===value);b?.setAttribute("aria-pressed",String(homeFeedMode===value));}
  void loadFollowingFeed();
 }
-function renderForYouFeed(){
+async function renderForYouFeed(){
  const el=document.getElementById("followingFeed");if(!el)return;
- const local=restaurantStats.filter(r=>isLocalRestaurant(r)&&Number(r.rating_count)>0&&r.tablescore!=null);
- const pool=(local.length?local:restaurantStats).filter(r=>Number(r.rating_count)>0&&r.tablescore!=null).sort((a,b)=>Number(b.rating_count)-Number(a.rating_count)).slice(0,12);
- el.innerHTML='<div class="home-play-card"><div class="home-play-kicker">YOUR NEXT GOOD MEAL</div><div class="home-play-question">Explore the TableRec community</div><p class="muted">Real restaurant scores, food questions and ideas for your next meal. No followers needed.</p><button class="primary" onclick="showScreen(&quot;discover&quot;)">Discover restaurants</button></div>'+nextHomePollCard()+pool.map((r,i)=>'<div class="card"><div class="kicker">'+(local.length?'COMMUNITY PICKS NEAR YOU':'COMMUNITY PICKS')+'</div><div class="section-title">'+esc(r.name)+'</div><div class="muted">'+esc([r.city,r.state_region].filter(Boolean).join(", "))+'</div><div class="tr-feed-score">'+Number(r.tablescore).toFixed(2)+'</div><p class="muted">'+Number(r.rating_count)+' community ratings</p><button class="secondary" onclick="openRestaurantById(&quot;'+esc(r.id)+'&quot;)">View restaurant</button></div>'+(i===1?homeRunInsert():"")).join("")+(pool.length<2?homeRunInsert():"")+'<div class="card"><div class="section-title">Food tastes better with friends</div><button class="primary" onclick="openHomeFriendHub()">Find your people</button><button class="secondary" onclick="trShareInvite()">Invite friends</button></div>';
+ const epoch=trAccountStateEpoch, userId=currentUser?.id||null;
+ const valid=()=>homeFeedMode==="forYou"&&epoch===trAccountStateEpoch&&(currentUser?.id||null)===userId;
+ el.innerHTML='<div class="muted">Loading community activity...</div>';
+ try{
+ const {data,error}=await db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region)").order("created_at",{ascending:false}).limit(50);
+ if(error)throw error;
+ const people=await getPublicProfilesSafe([...new Set((data||[]).map(r=>r.user_id))]);
+ const publicPeople=new Map((people||[]).filter(p=>p.is_private===false).map(p=>[p.id,p]));
+ const localIds=new Set(restaurantStats.filter(isLocalRestaurant).map(r=>r.id));
+ const ratings=(data||[]).filter(r=>publicPeople.has(r.user_id)).sort((a,b)=>Number(localIds.has(b.restaurant_id))-Number(localIds.has(a.restaurant_id))).slice(0,25);
+ const photos=await getPhotosForRatings(ratings.map(r=>r.id));
+ if(!valid())return;
+ ratings.forEach(r=>r._photos=photos.get(r.id)||[]);
+ el.innerHTML=ratings.length?buildMixedHomeFeed(ratings.map(r=>feedRatingCard(r,publicPeople.get(r.user_id)))):nextHomePollCard()+homeRunInsert()+'<div class="empty"><div class="section-title">Discover your next favorite</div><button class="secondary" onclick="showScreen(&quot;discover&quot;)">Explore restaurants</button></div>';
+ if(ratings.length){await applyAccountMarks(el);if(valid()){loadHomeSuggestedRestaurant();await hydrateRatingEngagement(ratings.map(r=>r.id));}}
+ }catch(err){if(valid())el.innerHTML=nextHomePollCard()+homeRunInsert()+'<div class="empty">Community activity is unavailable right now.<button class="secondary" onclick="loadFollowingFeed()">Try again</button></div>';}
 }
 function openHomeFriendHub(){if(!currentUser)return openAccount(()=>openPeopleFinder());openPeopleFinder();}
 async function loadFollowingFeed(){
-  if(homeFeedMode==='forYou'){renderForYouFeed();return;}
+  if(homeFeedMode==='forYou'){await renderForYouFeed();return;}
   // People suggestions live in Discover.
   const el=document.getElementById("followingFeed");
   if(!el)return;
