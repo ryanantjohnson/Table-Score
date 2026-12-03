@@ -62,17 +62,22 @@ function heading(text,sub){return '<div class="pr-heading"><h2>'+esc(text)+'</h2
 function field(label,id,html){return '<div class="field"><label for="'+id+'">'+esc(label)+'</label>'+html+'</div>';}
 function select(id,items,value){return '<select id="'+id+'">'+items.map(x=>'<option value="'+esc(x)+'"'+(String(x)===String(value)?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select>';}
 const supportedViews=new Set(['home','happy','happyDetail','recipes','recipe','about']);
-function go(next,id){if(!user())return;invalidateRecipeRound();if(!supportedViews.has(next))next='home';feature=next;view=next;detail=id||null;render();root.scrollTo(0,0);screen.scrollTop=0;syncProViewport();screen.querySelector('h1')?.focus({preventScroll:true});}
+let recipeReturn=null,happyFromDiscover=false;
+function go(next,id){if(!user())return;
+ const restore=view==='recipe'&&next==='recipes'?recipeReturn:null;
+ if(view==='recipes'&&next==='recipe')recipeReturn={scroll:screen.scrollTop,pick:state.recipeRoundPick};
+ invalidateRecipeRound();if(restore)state.recipeRoundPick=restore.pick;if(!supportedViews.has(next))next='home';feature=next;view=next;detail=id||null;render();root.scrollTo(0,0);screen.scrollTop=restore?.scroll||0;syncProViewport();screen.querySelector('h1')?.focus({preventScroll:true});}
 function open(next='home'){
  invalidateRecipeRound();
  if(!supportedViews.has(next))next='home';
  sync();if(!user()||!screen){root.openAccount?.();return;}
+ happyFromDiscover=next==='happy'&&document.getElementById('discover')?.classList.contains('active');
  feature=next;view=next;detail=null;
  const settings=document.getElementById('settingsModal');if(settings&&!settings.classList.contains('hidden'))root.closeSettings?.();
  if(typeof root.closeWhereToEat==='function')root.closeWhereToEat();
  root.showScreen('pro');render();screen.scrollTop=0;syncProViewport();void loadAccount();
 }
-function back(){if(state.happySelected){closeHappySnapshot();return;}const parent={edit:'needs',venue:'needs',happyDetail:'happy',recipe:'recipes'}[view];if(parent)return go(parent);if(view!=='home'&&view!==feature)return go('home');if(!root.tableRecBack?.())root.showScreen('profile');}
+function back(){if(state.happySelected){closeHappySnapshot();return;}const parent={edit:'needs',venue:'needs',happyDetail:'happy',recipe:'recipes'}[view];if(parent)return go(parent);if(view==='happy'&&happyFromDiscover){happyFromDiscover=false;disposeHappyMap();return root.tableRecBack?.({discoverTop:true});}if(view!=='home'&&view!==feature)return go('home');if(!root.tableRecBack?.())root.showScreen('profile');}
 let proIdleViewportHeight=0;
 function syncProViewport(){
  const active=!!screen?.classList.contains('active'),body=document.body;
@@ -96,14 +101,14 @@ root.addEventListener('resize',syncProViewport);
 document.addEventListener('focusin',syncProViewport);
 document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
 function clear(){
- clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;happyFromDiscover=false;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
  const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
  document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>n.remove());clearing=false;
 }
 function render(){
  if(!screen)return;closeHappySnapshot(false);disposeHappyMap();
  const body=loading?'<div class="pr-empty"><h2>Getting your table ready…</h2><p>Loading your private account.</p></div>':errorText?'<div class="pr-empty"><h2>We couldn’t load this right now.</h2><p>'+esc(errorText)+'</p>'+button('Try again','retry','','primary')+'</div>':(!access&&!['home','about','edit','needs'].includes(view))?lockedView():{home:homeView,needs:needsView,edit:editView,venue:venueView,happy:happyView,happyDetail:happyDetailView,recipes:recipesView,recipe:recipeView,about:aboutView}[view]();
- screen.innerHTML='<div class="backline pr-backline">'+button(icon('back'),'back','','backbtn')+'<span class="muted">'+(view==='home'?'Profile':'TableRec Pro')+'</span></div><div class="pr-title"><h1 class="page-title" tabindex="-1">'+titles[view]+'</h1>'+(view==='home'?badge('PRO','pr-orange'):'')+'</div>'+body+'<div class="pr-feedback" role="status" aria-live="polite"></div>';
+ screen.innerHTML='<div class="backline pr-backline">'+button(icon('back'),'back','','backbtn')+'<span class="muted">'+(view==='home'?'Profile':'TableRec Pro')+'</span></div>'+(view==='home'&&!loading&&!errorText?'':'<div class="pr-title"><h1 class="page-title" tabindex="-1">'+titles[view]+'</h1>'+(view==='home'?badge('PRO','pr-orange'):'')+'</div>')+body+'<div class="pr-feedback" role="status" aria-live="polite"></div>';
  if(view==='happy'&&access&&!loading&&!errorText)void mountHappyMap();
  if(view==='venue'&&access&&!loading&&!errorText)void loadDiningContact(venue(detail));
  syncProViewport();
@@ -111,8 +116,12 @@ function render(){
  screen.querySelectorAll('#prPantry,#prCategory,#prStaples,[data-pro-action="findRecipes"],[data-pro-action="spinRecipes"]').forEach(el=>{el.disabled=recipeRunning||state.recipeSearching;});
 }
 function homeView(){
- return '<div class="pr-membership"><div class="pr-member-top">'+badge(access?'PRO ACCESS ACTIVE':'TABLEREC PRO','pr-orange')+button('Membership details','go','about','linkbtn')+'</div><h2>More ways to find your favorite.</h2><p>Find Happy Hour Locator in Discover and Cook at Home in Run It.</p></div><div class="pr-group">'+
- row('Happy Hour Locator','Nearby specials with sources and schedules','go','happy')+row('Cook at home','Recipes matched to what’s in your kitchen','go','recipes')+'</div>'+note('Run It stays free and unlimited. No payments are collected in this build.');
+ return '<div class="pr-landing"><header class="pr-landing-head"><h1 tabindex="-1">TableRec <span>PRO</span></h1><h2>Good food. Better decisions.</h2><p>Going out or staying in? We’ve got you.</p></header>'+
+  '<div class="pr-feature-grid"><section class="pr-feature-going"><img src="pro-happy-hour.webp" alt="" width="620" height="820">'+
+  '<div><p class="pr-feature-context">Going out</p><h3>Happy Hour Locator</h3><p>Good drinks. Great bites. Better prices.</p>'+button('Find your happy hour','go','happy','pr-feature-button')+'</div></section>'+
+  '<section class="pr-feature-staying"><img src="pro-cook-at-home.webp" alt="" width="620" height="820">'+
+  '<div><p class="pr-feature-context">Staying in</p><h3>Cook at Home</h3><p>Your ingredients. Endless inspiration.</p>'+button('Let’s get cooking','go','recipes','pr-feature-button')+'</div></section></div>'+
+  '<footer><p>Two great tools. One delicious membership.</p>'+button('Membership details','go','about','linkbtn')+'</footer></div>';
 }
 function needsSummary(){const n=activeNeeds();return '<div class="pr-needs-summary"><span class="pr-eyebrow">YOUR SAVED DINING NEEDS</span><h2>'+esc(n.length?n.map(x=>x.replace(' (manual review)','')).join(' · '):state.dietNotes?'Additional needs saved':'Let’s make this your table')+'</h2>'+(state.dietNotes?note('Additional notes saved. These need individual review and are not automatically matched.'):'')+button(n.length||state.dietNotes?'Edit my needs':'Set my dining needs','go','edit','linkbtn')+'</div>';}
 function diningOptions(v){return dishesFor(v).map(d=>({dish:d,e:dishEvaluation(d,v)}));}
@@ -238,13 +247,29 @@ function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).m
 function happySearchView(){return button(state.happyDiscoveryBusy?'Checking venues…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Checking nearby venue websites…':'Move the map and stop to automatically search.'))+'</p>';}
 function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
 function happyDiscoveryView(){const r=state.happyDiscovery;return '<section class="card"><h2>Discover in this area</h2>'+note('One search checks up to 180 candidate venues across the visible city or metro area. Published website details are needed to show a Happy Hour pin.')+(r?.next_cursor!=null?button('Check more nearby venues','moreHappy','','secondary'):'')+'<p class="pr-note" role="status">'+esc(r?.error||r?.message||'This map area has not been checked in this session.')+'</p>'+(r?.counts?'<p class="pr-note">Website checks: '+r.counts.checked+' · Published specials: '+r.counts.published+' · Hours only: '+r.counts.hours_only+' · Unconfirmed: '+r.counts.unconfirmed+'</p>':'')+(r?.other?.length?'<details><summary>Other checked venues — unconfirmed ('+r.other.length+')</summary>'+r.other.map(p=>'<div class="pr-detail"><strong>'+esc(p.name)+'</strong><p>'+esc(p.address)+'</p>'+happyProviders(p.attributions)+note(p.reason||({location_unconfirmed:'Happy Hour text found, but the page could not be tied to this exact location.',mentioned:'Happy Hour mentioned; hours and deals could not both be extracted.',hours_only:'Published hours found without a food or drink special.'}[p.status])||'No complete published offer found in the pages checked.')+(p.source_url?'<a href="'+safeUrl(p.source_url)+'" target="_blank" rel="noopener noreferrer">Website evidence ↗</a>':'')+'</div>').join('')+'</details>':'')+note('Venue information: Google Maps. Website failures and missing evidence do not establish that a venue has no specials.')+'</section>';}
-async function discoverHappy(more){
+let activeHappyBounds=null,happyPauseMessage='',happyManualRetryAt=0;
+function happyOverlap(cached,current){
+ if(!cached||!current)return 0;
+ const width=current.east-current.west,height=current.north-current.south;
+ if(width<=0||height<=0)return 0;
+ const x=Math.max(0,Math.min(current.east,cached.east)-Math.max(current.west,cached.west));
+ const y=Math.max(0,Math.min(current.north,cached.north)-Math.max(current.south,cached.south));
+ return x*y/(width*height);
+}
+function pauseHappySearch(message,retry){
+ happyPauseMessage=message;happyManualRetryAt=Date.now()+60000;
+ happyRatePauseUntil=retry===null?Infinity:Date.now()+1000*Math.min(3600,Math.max(1,retry||60));
+}
+async function discoverHappy(more,manual=false){
  if(!access||state.happyDiscoveryBusy||view!=='happy')return;
- if(Date.now()<happyRatePauseUntil){toast('Discovery is temporarily paused to protect request limits.');return;}
+ if(Date.now()<happyRatePauseUntil){
+  if(!manual||Number.isFinite(happyRatePauseUntil)||Date.now()<happyManualRetryAt){toast(happyPauseMessage||'Discovery is temporarily paused.');return;}
+  happyRatePauseUntil=0;
+ }
  const center=state.happyCenter||browseCoords();if(!locationPoint(center)){toast('Set your location or move the map first.');return;}
  const startCursor=more?state.happyDiscovery?.next_cursor:0;if(startCursor==null)return;
  const bounds=state.happyBounds?{...state.happyBounds}:null;
- const controller=new AbortController();happyAbort=controller;
+ const controller=new AbortController();happyAbort=controller;activeHappyBounds=bounds;
  const diagnostic=diagnosticSearch(more),started=performance.now();
  const elapsed=()=>Math.round(performance.now()-started);
  const e=epoch,id=user()?.id,request=++state.happyDiscoveryRequest;
@@ -292,7 +317,11 @@ async function discoverHappy(more){
  const fetchPage=async cursor=>{
   const r=await client().functions.invoke('discover-happy-hours-staging',{signal:controller.signal,body:{latitude:center.latitude,longitude:center.longitude,radius:5000,cursor,...(bounds?{bounds}:{})}});
   if(!current())return null;
-  if(r.error||r.data?.error||!Array.isArray(r.data?.results)){const response=r.error?.context;let detail=r.data?.error;try{if(response?.clone)detail=(await response.clone().json()).error||detail;}catch{}const err=Error(detail||'Discovery could not finish. Existing specials are still available.');err.status=response?.status;throw err;}
+  if(r.error||r.data?.error||!Array.isArray(r.data?.results)){const response=r.error?.context;let errorData=r.data;
+  try{if(response?.clone)errorData=await response.clone().json();}catch{}
+  const err=Error(errorData?.error||'Discovery could not finish. Existing specials are still available.');
+  err.status=response?.status;err.retry=errorData?.retry_after_seconds;
+  err.code=errorData?.code;throw err;}
   return r.data;
  };
  paint();
@@ -301,6 +330,7 @@ async function discoverHappy(more){
   // can be fetched in parallel and painted as each batch finishes.
   const first=await fetchPage(startCursor);if(!first)return;
   ingest(first);
+  if(first.search_pause)pauseHappySearch(first.search_pause.error,first.search_pause.retry_after_seconds??null);
   const max=Math.min(180,first.venues_found||0);
   const cursors=[];for(let cursor=startCursor+4;cursor<max;cursor+=4)cursors.push(cursor);
   let nextIndex=0,paused=false;
@@ -309,7 +339,7 @@ async function discoverHappy(more){
    while(nextIndex<cursors.length&&current()&&!paused){
     const cursor=cursors[nextIndex++];
     try{const data=await fetchPage(cursor);if(!data)return;ingest(data);}
-    catch(err){if(!current())return;failedCursors.push(cursor);if(err.status===429){paused=true;happyRatePauseUntil=Date.now()+60000;}}
+    catch(err){if(!current())return;failedCursors.push(cursor);if(err.status===429){paused=true;pauseHappySearch(err.message,err.retry??60);}}
     if(paused)break;
     if(current()){state.happyDiscovery={...state.happyDiscovery,message:'Checked '+state.happyDiscovery.counts.checked+' of '+max+' candidate venues. '+(failedCursors.length?'Some checks failed. ':'')+'Only sourced website reports appear as pins.'};paint();}
    }
@@ -321,13 +351,22 @@ async function discoverHappy(more){
    if(diagnostic)diagnostic.outcome=paused?'rate_limited':partial?'partial':'complete';
    state.happyDiscovery={...state.happyDiscovery,partial,next_cursor:failedCursors.length?Math.min(...failedCursors):null,
     message:'Checked '+state.happyDiscovery.counts.checked+' of '+max+' candidate venues. '+
-     (paused?'Search paused to protect request limits. Try again later. ':partial?'Search was incomplete. You can retry this area. ':'')+
+     (paused||first.search_pause?happyPauseMessage+' ':partial?'Search was incomplete. You can retry this area. ':'')+
      'Only source-linked reports appear as pins.'};
   }
- }catch(err){if(diagnostic&&current())diagnostic.outcome=err.status===429?'rate_limited':'error';if(current()){if(err.status===429)happyRatePauseUntil=Date.now()+60000;state.happyDiscovery={...state.happyDiscovery,error:err.message};}}
+ }catch(err){if(diagnostic&&current())diagnostic.outcome=err.status===429?'rate_limited':'error';if(current()){if(err.status===429)pauseHappySearch(err.message,err.retry??(['provider_monthly_limit','discovery_disabled'].includes(err.code)?null:60));state.happyDiscovery={...state.happyDiscovery,error:err.message};}}
  finally{
   if(diagnostic){diagnostic.durationMs=elapsed();if(diagnostic.outcome==='running')diagnostic.outcome='cancelled';}
-  if(happyAbort===controller)happyAbort=null;if(current()){state.happyDiscoveryBusy=false;paint();}}
+  if(happyAbort===controller){happyAbort=null;activeHappyBounds=null;}if(current()){
+   state.happyDiscoveryBusy=false;
+   const r=state.happyDiscovery;
+   if(bounds&&r&&!r.error&&!r.partial&&r.next_cursor==null){
+    happyCompletedAreas.set(JSON.stringify(bounds),{bounds,at:Date.now()});
+    if(happyCompletedAreas.size>30)happyCompletedAreas.delete(happyCompletedAreas.keys().next().value);
+   }
+   paint();
+   if(Date.now()<happyRatePauseUntil&&Number.isFinite(happyRatePauseUntil))queueHappyAutoDiscovery(happyMapVersion);
+  }}
 }
 function happyView(){return '<p class="pr-note">Move the map to explore. The list and published happy hour pins refresh automatically when you stop. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Move the map to explore</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
  '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="muted">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling.');}
@@ -368,8 +407,9 @@ function happyBoundsFromMap(map,host){
 function updateHappyViewport(version=happyMapVersion){
  const host=screen?.querySelector('#prHappyMap'),map=happyMap;if(version!==happyMapVersion||!map||!host||view!=='happy')return;
  const c=map.getCenter();if(!Number.isFinite(c.lat())||!Number.isFinite(c.lng()))return;
- const prior=state.happyCenter;if(prior&&(Math.abs(prior.latitude-c.lat())>.0001||Math.abs(prior.longitude-c.lng())>.0001||state.happyZoom!==(map.getZoom?.()||11))){happyAbort?.abort();happyAbort=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;state.happyDiscovery=null;}
- state.happyCenter={latitude:c.lat(),longitude:c.lng()};state.happyZoom=map.getZoom?.()||11;state.happyBounds=happyBoundsFromMap(map,host);
+ const nextBounds=happyBoundsFromMap(map,host);
+ const prior=state.happyCenter;if(prior&&(Math.abs(prior.latitude-c.lat())>.0001||Math.abs(prior.longitude-c.lng())>.0001||state.happyZoom!==(map.getZoom?.()||11))&&happyOverlap(activeHappyBounds,nextBounds)<.85){happyAbort?.abort();happyAbort=null;activeHappyBounds=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;state.happyDiscovery=null;}
+ state.happyCenter={latitude:c.lat(),longitude:c.lng()};state.happyZoom=map.getZoom?.()||11;state.happyBounds=nextBounds;
  paintHappySearch();const list=screen.querySelector('#prHappyResults');if(list)list.innerHTML=happyCards();const discovery=screen.querySelector('#prHappyDiscovery');if(discovery){discovery.innerHTML=happyDiscoveryView();discovery.querySelectorAll('button').forEach(button=>button.disabled=state.happyDiscoveryBusy);}
  const visible=filteredHappyDeals();const markerKey=visible.map(d=>[d.id,d.latitude,d.longitude,d.name].join(':')).join('|');
  if(markerKey!==happyMarkerKey){happyMarkerKey=markerKey;
@@ -390,11 +430,19 @@ function queueHappyAutoDiscovery(version){
   if(b.north-b.south>2||b.east-b.west>3||b.east<=b.west){const status=screen?.querySelector('#prMapStatus');if(status)status.textContent='Zoom into a city to automatically discover specials.';return;}
   // Coarse grid key prevents duplicate paid searches from tiny map movements.
   const key=[c.latitude,c.longitude,b.north-b.south,b.east-b.west].map(n=>Math.round(n*100)/100).join(':');
-  if(Date.now()<happyRatePauseUntil){happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),happyRatePauseUntil-Date.now());return;}
-  for(const [k,a] of happyCompletedAreas){if(Date.now()-a.at>600000){happyCompletedAreas.delete(k);continue;}const x=Math.max(0,Math.min(b.east,a.bounds.east)-Math.max(b.west,a.bounds.west)),y=Math.max(0,Math.min(b.north,a.bounds.north)-Math.max(b.south,a.bounds.south));if(x*y/((b.east-b.west)*(b.north-b.south))>=.85)return;}
-  if(key===lastHappyAutoArea&&Date.now()-lastHappyAutoAt<15000)return;
-  if(Date.now()-lastHappyAutoAt<5000){happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),5000-(Date.now()-lastHappyAutoAt));return;}
-  lastHappyAutoArea=key;lastHappyAutoAt=Date.now();const request=state.happyDiscoveryRequest+1;discoverHappy(false).then(()=>{if(version===happyMapVersion&&request===state.happyDiscoveryRequest&&state.happyDiscovery?.counts?.checked>0&&!state.happyDiscovery.error&&!state.happyDiscovery.partial&&state.happyDiscovery.next_cursor==null){happyCompletedAreas.set(key,{bounds:{...b},at:Date.now()});if(happyCompletedAreas.size>30)happyCompletedAreas.delete(happyCompletedAreas.keys().next().value);}else if(version===happyMapVersion&&Date.now()<happyRatePauseUntil)queueHappyAutoDiscovery(version);});
+  if(Date.now()<happyRatePauseUntil){
+   const status=screen?.querySelector('#prMapStatus');if(status)status.textContent=happyPauseMessage;
+   if(Number.isFinite(happyRatePauseUntil))happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),happyRatePauseUntil-Date.now());
+   return;
+  }
+  for(const [k,a] of happyCompletedAreas){
+   if(Date.now()-a.at>600000){happyCompletedAreas.delete(k);continue;}
+   if(happyOverlap(a.bounds,b)>=.85)return;
+  }
+  const delay=lastHappyAutoArea===key?15000:5000;
+  if(Date.now()-lastHappyAutoAt<delay){happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),delay-(Date.now()-lastHappyAutoAt));return;}
+  lastHappyAutoArea=key;lastHappyAutoAt=Date.now();
+  void discoverHappy(false);
  },450);
 }
 async function mountHappyMap(){
@@ -405,7 +453,7 @@ async function mountHappyMap(){
   happyMap=new root.google.maps.Map(host,{center:{lat:+center.latitude,lng:+center.longitude},zoom:state.happyZoom||11,tilt:0,heading:0,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,clickableIcons:false,gestureHandling:'greedy'});
   const map=happyMap;
   if(root.google.maps.tableRecNativeBridge&&typeof map.receive==='function'){
-   const receive=map.receive.bind(map);map.receive=msg=>{receive(msg);if(msg.event==='state'&&!msg.requestId)queueHappyViewport(version);};
+   const receive=map.receive.bind(map);map.receive=msg=>{receive(msg);if(msg.event==='state'&&msg.center)queueHappyViewport(version);};
   }else happyMapListener=map.addListener?.('idle',()=>queueHappyViewport(version));
   await map.ready;if(version!==happyMapVersion)return;updateHappyViewport(version);queueHappyAutoDiscovery(version);
  }catch{if(host.isConnected&&version===happyMapVersion){host.innerHTML='<div class="pr-empty"><h3>Map unavailable right now</h3><p>You can still open specials from the list.</p></div>';const status=screen.querySelector('#prMapStatus');if(status)status.textContent='Showing saved browsing-area results.';}}
@@ -446,8 +494,12 @@ function libraryRecipesView(){
  '</div><section id="prRecipeMatches" tabindex="-1" aria-label="Recipe search results">'+(state.recipeSearching?'<div class="pr-empty" role="status"><h2>Finding recipes that match your ingredients…</h2><p>Looking through published recipes for your kitchen.</p></div>':'')+(state.recipeResultsReady?'<div class="pr-match-heading" role="status"><h2>We found '+matches.length+' matching recipe'+(matches.length===1?'':'s')+'</h2><p>'+esc(state.recipeCollectionFallback?'All recipes — expanded search':state.recipeCollection==='everyday'?'Everyday favorites':'All recipes')+' · '+esc(state.pantryText)+'</p>'+button('Change ingredients or collection','editPantry','','secondary')+'</div>'+(state.recipeCollectionFallback?note('No everyday favorites fit this search. These options come from All Recipes and still use your ingredients.'): '')+(matches.some(m=>m.matched_count/m.required_count<0.5)?note('A few things to buy: some options use part of your pantry and need up to three more ingredients. Each card lists exactly what is missing.'): '')+recipeRoundView()+matches.map(m=>'<button type="button" class="card pr-recipe-match" data-pro-action="matchedRecipe" data-value="'+esc(m.recipe.id)+'"><span class="pr-eyebrow">'+(m.matched_count/m.required_count<0.5?'A FEW THINGS TO BUY · YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':m.missing.length?'YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':'YOU HAVE EVERYTHING')+'</span><strong>'+esc(m.recipe.name)+'</strong><span>'+esc(m.recipe.category)+'</span><span class="pr-have">Have: '+esc(m.used.join(', '))+'</span><span class="pr-missing">'+(m.missing.length?'Missing '+m.missing.length+': '+esc(m.missing.join(' · ')):'You have everything listed—check quantities.')+'</span>'+(m.unused.length?'<small>Not used: '+esc(m.unused.join(', '))+'</small>':'')+'<b>See recipe ↗</b></button>').join('')+(!matches.length?'<div class="pr-empty"><h3>No close matches yet.</h3><p>No published recipes fit yet, including options needing up to three more ingredients. Add kitchen ingredients, try another category, or try All recipes.</p></div>':''):'')+
  '</section>'+ (state.savedRecipes.length?'<h3 class="pr-label">Your saved recipes</h3><div class="pr-group">'+state.savedRecipes.map(r=>row(r.name,r.category,'recipe',r.id)).join('')+'</div>':'');
 }
-function diverseRecipeMatches(matches){
- const eligible=matches.filter(m=>m.recipe&&Array.isArray(m.missing)&&m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||m.missing.length<=3));
+function isStandaloneRecipe(recipe){
+ return /^(sauce|condiment|dressing|marinade|spice mix|seasoning|spread|dip|syrup)s?$/.test(norm(recipe.category))||
+   /(?:^| )(?:pizza sauce|pasta sauce|salad dressing)(?: from scratch)?$/.test(norm(recipe.name));
+}
+function diverseRecipeMatches(matches,everyday=false){
+ const eligible=matches.filter(m=>m.recipe&&(!everyday||!isStandaloneRecipe(m.recipe))&&Array.isArray(m.missing)&&m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||m.missing.length<=3));
  eligible.sort((a,b)=>a.missing.length-b.missing.length||b.matched_count-a.matched_count);
  const families=[
   ['scrambled eggs',/scrambl.*eggs?|eggs?.*scrambl/],['omelet',/omelett?e?|frittata/],
@@ -489,19 +541,19 @@ async function findPantryRecipes(){
  try{
   const r=await client().rpc('match_pro_pantry_recipes_v4',{p_collection:state.recipeCollection,p_pantry:pantry,p_require_all:false,p_assume_staples:state.assumeStaples,p_category:state.category==='All'?null:state.category,p_limit:30});
   if(e!==epoch||id!==user()?.id||request!==state.recipeRequest)return;if(r.error)throw Error('Recipe matching is unavailable. Your ingredients are still here—please try again.');
-  state.recipeMatches=diverseRecipeMatches(Array.isArray(r.data?.matches)?r.data.matches:[]);
+  state.recipeMatches=diverseRecipeMatches(Array.isArray(r.data?.matches)?r.data.matches:[],state.recipeCollection==='everyday');
  state.recipeCollectionFallback=!!r.data?.collection_fallback;state.recipeMatchCount=Number(r.data?.count)||0;state.recipeResultsReady=true;
  }catch(err){if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeError=err.message;}}
  finally{if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeSearching=false;if(view==='recipes'){render();if(state.recipeError){toast(state.recipeError);}screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});}}}
 }
 function recipeSource(r){
- const source=safeUrl(r.source_url);
- const original=safeUrl(r.original_source_url||r.source_url);
- if(source==='#'&&original==='#')return note('The source link is unavailable for this saved recipe.');
- return '<p class="pr-note">'+esc(r.attribution||'Wikibooks Cookbook contributors')+
-  (original!=='#'?' · <a href="'+original+'" target="_blank" rel="noopener noreferrer">Original recipe</a>':'')+
-  (source!=='#'&&source!==original?' · <a href="'+source+'" target="_blank" rel="noopener noreferrer">Archived recipe</a>':'')+
-  (r.source_kind==='public_recipe_reference'?'':' · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>')+'</p>';
+ const source=safeUrl(r.source_url),original=safeUrl(r.original_source_url);
+ const published=source!=='#'?source:original;
+ if(published==='#')return note('The source link is unavailable for this saved recipe.');
+ return '<section class="pr-recipe-source"><a class="primary" href="'+published+'" target="_blank" rel="noopener noreferrer">View original recipe ↗</a>'+
+  note(r.attribution||'Wikibooks Cookbook contributors')+
+  (original!=='#'&&original!==published?'<a href="'+original+'" target="_blank" rel="noopener noreferrer">Original publication record ↗</a>':'')+
+  (r.source_kind==='public_recipe_reference'?'':' · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>')+'</section>';
 }
 function recipeView(){
  const r=state.recipe?.id===detail?state.recipe:state.savedRecipes.find(x=>x.id===detail);if(!r)return recipesView();
@@ -555,7 +607,7 @@ function action(act,val){
  if(act==='confirmHappySpecial'&&canDiagnoseHappy()&&happyDiagnostic&&state.happySelected===val){
   happyDiagnostic.venueConfirmations.add(val);toast('Venue confirmation recorded.');return;
  }
- if(act==='discoverHappy')return void discoverHappy(false);if(act==='moreHappy')return void discoverHappy(true);
+ if(act==='discoverHappy')return void discoverHappy(false,true);if(act==='moreHappy')return void discoverHappy(true,true);
  if(act==='retryContact')return void loadDiningContact(venue(val),true);
  if(act==='toggleDiningAll'){state.diningShowAll=!state.diningShowAll;render();return;}
  if(act==='searchDining')return void searchDining();
@@ -705,7 +757,33 @@ body.pr-keyboard-open:has(#pro.active) .nav{visibility:hidden;pointer-events:non
 `;document.head.append(viewportStyle);
 const origRender=root.renderProfile;if(typeof origRender==='function')root.renderProfile=function(){const r=origRender.apply(this,arguments);sync();return r;};
 const origSignOut=root.signOut;if(typeof origSignOut==='function')root.signOut=async function(){signingOut=true;clear();account=null;try{return await origSignOut.apply(this,arguments);}finally{signingOut=false;sync();}};
-const origBack=root.tableRecBack;if(typeof origBack==='function')root.tableRecBack=function(){if(state.happySelected){closeHappySnapshot();return true;}const parent=({edit:'needs',venue:'needs',happyDetail:'happy',recipe:'recipes'})[view];if(screen?.classList.contains('active')&&parent){go(parent);return true;}return origBack.apply(this,arguments);};
+const proLandingStyles=document.createElement('style');
+proLandingStyles.textContent=`
+#pro .pr-landing-head{padding:22px 4px 20px}
+#pro .pr-landing-head h1{font-size:22px;margin:0 0 12px;font-weight:900}
+#pro .pr-landing-head h1 span{font-size:13px;border:1px solid currentColor;border-radius:5px;padding:3px 6px;vertical-align:middle}
+#pro .pr-landing-head h2{font-size:clamp(28px,8vw,42px);letter-spacing:-.04em;line-height:1.02;margin:0}
+#pro .pr-landing-head p,#pro .pr-landing footer p{margin:8px 0;color:var(--muted)}
+#pro .pr-feature-grid{display:grid;gap:12px}
+#pro .pr-feature-grid section{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);overflow:hidden;border:1px solid var(--line);border-radius:20px}
+#pro .pr-feature-grid img{width:100%;height:100%;min-height:186px;object-fit:cover}
+#pro .pr-feature-grid section>div{padding:16px 12px;align-self:center}
+#pro .pr-feature-going{color:#20110a;background:#ff914f}
+#pro .pr-feature-staying{color:#24190f;background:#fff0d7}
+[data-theme="night"] #pro .pr-feature-staying{color:#fff1d7;background:#35291f;border-color:#655343}
+#pro .pr-feature-context{font-size:11px;letter-spacing:.11em;text-transform:uppercase;font-weight:900}
+#pro .pr-feature-grid h3{color:inherit;font-size:clamp(17px,4.6vw,24px);margin:3px 0}
+#pro .pr-feature-grid p{margin:3px 0 9px;line-height:1.4}
+#pro .pr-feature-button{background:#24160e;color:#fff9ee;border:1px solid #24160e;min-height:44px;border-radius:12px;padding:8px 10px;font-weight:800;transition:transform .16s ease}
+#pro .pr-feature-button:active{transform:translateY(2px)}
+#pro .pr-landing footer{text-align:center;padding:15px 0 0}
+#pro .pr-recipe-source{border:1px solid var(--line);background:var(--card);border-radius:15px;padding:12px;margin:12px 0}
+#pro .pr-recipe-source .primary{display:block;text-align:center;text-decoration:underline;text-underline-offset:3px;padding:12px}
+#pro :is(button,a,input,select,textarea):focus:not(:focus-visible),#pro h1:focus,#pro [tabindex="-1"]:focus{outline:none}
+#pro :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){#pro .pr-feature-button{transition:none}}
+`;document.head.append(proLandingStyles);
+const origBack=root.tableRecBack;if(typeof origBack==='function')root.tableRecBack=function(){if(state.happySelected){closeHappySnapshot();return true;}const parent=({edit:'needs',venue:'needs',happyDetail:'happy',recipe:'recipes'})[view];if(screen?.classList.contains('active')&&parent){go(parent);return true;}if(screen?.classList.contains('active')&&view==='happy'&&happyFromDiscover){happyFromDiscover=false;disposeHappyMap();return origBack.call(this,{discoverTop:true});}return origBack.apply(this,arguments);};
 root.TableRecProPreview={open,close:back,sync,reload:()=>loadAccount(true)};
 setInterval(sync,1000);sync();
 })(window);

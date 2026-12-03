@@ -23,7 +23,7 @@ const {PGlite} = require('@electric-sql/pglite');
   const myplate=readFileSync('supabase/pro/pantry-myplate.sql','utf8');
   await db.exec(myplate);await db.exec(myplate);
   const imported=(await db.query("select record from public.pro_recipes where id like 'usda-myplate-%'")).rows;
-  assert.equal(imported.length,6,'Skip existing recipe and repeated imports');
+  assert.equal(imported.length,7,'Skip existing recipe and repeated imports');
   assert(imported.every(({record})=>record.source_url.startsWith('https://myplate.food/recipes/')&&record.original_source_url.includes('.usda.gov/recipes/')&&record.attribution.includes('USDA MyPlate Kitchen')&&record.everyday));
   await db.query("delete from public.pro_recipes where id='existing-citrus'");
   const fixtures=[
@@ -33,7 +33,8 @@ const {PGlite} = require('@electric-sql/pglite');
    ['short','Baked Potato','Potato',['potato','olive oil']],
    ['long','Chicken Casserole','Chicken',['chicken breast','onion','garlic','potato','shredded cheese','butter','broccoli','carrot']],
    ['compound','Chicken Pasta Casserole','Chicken',['pasta','cream of mushroom soup']],
-   ['unrelated','Chickpea Salad','Salad',['chickpeas','lemon']]
+   ['unrelated','Chickpea Salad','Salad',['chickpeas','lemon']],
+   ['pizza-sauce','Pizza Sauce From Scratch','Sauce',['garlic','water','black pepper']]
   ];
   for(const [id,name,category,ingredients] of fixtures){
    await db.query('insert into public.pro_recipes values ($1,$2,$3,$4)',[id,name,category,{id,name,category,ingredients,steps:['See source.']}]);
@@ -43,6 +44,9 @@ const {PGlite} = require('@electric-sql/pglite');
    (await db.query('select public.match_pro_pantry_recipes_v4($1,false,$2,$3,20,$4) as result',[pantry,staples,category,collection])).rows[0].result;
   const pantry=['eggs','milk','butter','chicken breast','rice','pasta','potatoes','onions','garlic','shredded cheese'];
   const {matches}=await match(pantry,true);
+  assert(!matches.some(m=>m.recipe.id==='pizza-sauce'));
+  assert((await match(pantry,true,null,'all')).matches.some(m=>m.recipe.id==='pizza-sauce'));
+  assert.equal((await match(['garlic','water','black pepper'],false,'Sauce','everyday')).matches.length,0);
   const selected=await match(['milk','flour','potatoes','margarine','onions','black pepper'],false,'Potato');
   assert(selected.matches.some(m=>m.recipe.id==='usda-myplate-scalloped-potatoes'&&m.missing.length===0));
 

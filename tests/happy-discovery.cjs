@@ -20,9 +20,9 @@ const assert=require('node:assert/strict');const {EventEmitter}=require('node:ev
  let r=await inspectWebsite(place,{read:async u=>({...pages[u],url:u})});assert.equal(r.status,'published');assert(r.source_url.endsWith('/happy-hour'));assert(!r.excerpt.includes('bad()'));
  r=await inspectWebsite({...place,formattedAddress:'999 Other Road, Elsewhere, TX 78628'},{read:async u=>({...pages[u],url:u})});assert.equal(r.status,'location_unconfirmed');
  r=await inspectWebsite(place,{read:async()=>({text:'User-agent: *\nDisallow: /'})});assert.equal(r.status,'blocked');
- const {createHandler,withinRadius,validBounds,searchSections}=await import('../supabase/functions/discover-happy-hours/handler.mjs');const cache=new Map();let pro=true,allowed=true,googleCalls=0,checks=0,providerFailures=0,secondPages=false,reservations=0,reservationCeiling=Infinity,metroFixture=null;const calls=[];
+ const {createHandler,withinRadius,validBounds,searchSections}=await import('../supabase/functions/discover-happy-hours/handler.mjs');const cache=new Map();let pro=true,allowed=true,googleCalls=0,checks=0,providerFailures=0,secondPages=false,reservations=0,reservationCeiling=Infinity,metroFixture=null,deniedLimiter=null,discoveryEnabled=true;const calls=[];
  const handler=createHandler({env:k=>({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'server-key',GOOGLE_PLACES_API_KEY:'google-key'})[k],inspect:async p=>{checks++;return {status:(metroFixture?Number(p.id.slice(metroFixture.name.length))<metroFixture.published:p.id==='p0')?'published':'not_found',source_url:'https://venue.example.com/happy-hour',excerpt:'Happy Hour weekdays 3pm–6pm, $5 beer.'};},fetcher:async(url,options)=>{
-  calls.push({url,options});const json=x=>new Response(JSON.stringify(x));if(url.endsWith('/auth/v1/user'))return json({id:'tester'});if(url.endsWith('/has_tablerec_pro')){assert.equal(options.headers.Authorization,'Bearer user');return json(pro);}if(url.includes('/rpc/')){const body=JSON.parse(options.body);if(url.endsWith('/reserve_happy_staging_monthly_request'))return json(allowed&&++reservations<=reservationCeiling);if(url.endsWith('/consume_edge_rate_limit'))return json([{allowed}]);if(url.endsWith('/get_edge_cache'))return json(cache.get(body.p_cache_key)||null);if(url.endsWith('/set_edge_cache')){cache.set(body.p_cache_key,body.p_payload);return new Response(null,{status:204});}}
+  calls.push({url,options});const json=x=>new Response(JSON.stringify(x));if(url.includes('/rest/v1/happy_staging_control?'))return json([{enabled:discoveryEnabled}]);if(url.endsWith('/auth/v1/user'))return json({id:'tester'});if(url.endsWith('/has_tablerec_pro')){assert.equal(options.headers.Authorization,'Bearer user');return json(pro);}if(url.includes('/rpc/')){const body=JSON.parse(options.body);if(url.endsWith('/reserve_happy_staging_monthly_request'))return json(allowed&&++reservations<=reservationCeiling);if(url.endsWith('/consume_edge_rate_limit'))return json([{allowed:allowed&&body.p_limiter!==deniedLimiter,reset_at:new Date(Date.now()+90_000).toISOString()}]);if(url.endsWith('/get_edge_cache'))return json(cache.get(body.p_cache_key)||null);if(url.endsWith('/set_edge_cache')){cache.set(body.p_cache_key,body.p_payload);return new Response(null,{status:204});}}
   googleCalls++;if(providerFailures>0){providerFailures--;return new Response('{}',{status:500});}const body=JSON.parse(options.body);if(body.locationRestriction){assert(body.locationRestriction.rectangle.low);assert(body.locationRestriction.rectangle.high);}else assert.equal(body.locationBias.circle.center.latitude,42.3314);assert(['happy hour','drink specials','bar happy hour'].includes(body.textQuery));assert(url.endsWith('places:searchText'));assert(withinRadius({latitude:42.3314,longitude:-83.0458},{latitude:42.3314,longitude:-83.0458},5000));assert(!withinRadius({latitude:30,longitude:-97},{latitude:42.3314,longitude:-83.0458},5000));assert(!JSON.stringify(body).includes('Austin'));assert(options.signal);
   if(metroFixture)return json({places:Array.from({length:metroFixture.candidates},(_,i)=>({id:metroFixture.name+i,
    displayName:{text:'Fixture venue '+i},formattedAddress:'12 Main Street',
@@ -71,5 +71,18 @@ const assert=require('node:assert/strict');const {EventEmitter}=require('node:ev
   assert.equal(googleCalls,beforeWarm,'Warm map reuses the candidate list');
   console.log(`FIXTURE ${name}: ${candidates} candidates, ${published} published, ${beforeWarm-coldStart}/0 cold/warm provider calls, first/full ms ${cold.join('/')}, ${warm.join('/')}`);
  }
+ const cachedMetro={latitude:metroFixture.latitude,longitude:metroFixture.longitude,bounds:{north:metroFixture.latitude+.2,south:metroFixture.latitude-.2,east:metroFixture.longitude+.2,west:metroFixture.longitude-.2}};
+ const paidBefore=googleCalls;
+ assert.equal((await handler(req({...cachedMetro,latitude:cachedMetro.latitude+.001}))).status,200);
+ assert.equal(googleCalls,paidBefore,'A center nudge within identical bounds does not create a paid lookup');
+ const uncached={...cachedMetro,bounds:{...cachedMetro.bounds,north:cachedMetro.bounds.north+.02}};
+ deniedLimiter='happy-discovery-provider';r=await handler(req(uncached));assert.equal(r.status,429);
+ data=await r.json();assert.equal(data.code,'provider_hourly_limit');assert(data.retry_after_seconds>0);
+ deniedLimiter='happy-discovery-user';r=await handler(req(uncached));assert.equal((await r.json()).code,'user_rate_limit');
+ deniedLimiter=null;reservationCeiling=reservations;
+ assert.equal((await (await handler(req(uncached))).json()).code,'provider_monthly_limit');
+ discoveryEnabled=false;
+ assert.equal((await (await handler(req(uncached))).json()).code,'discovery_disabled');
+ assert.equal(googleCalls,paidBefore,'Rejected reservations never reach Places');
  assert(!JSON.stringify(data).includes('server-key'));console.log('PASS: nationwide coordinates, bounded discovery, batch continuation, cache, auth/budgets, robots, local identity, pinned public DNS, URL and content guards.');
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -34,7 +34,12 @@ with reviewed(slug,name,category,servings,minutes,ingredients,steps) as (values
   array['Warm the oil in a soup pot over medium-high heat. Cook the onion and garlic until golden, about 7 minutes.',
         'Add the carrots, celery, sweet potato and zucchini. Cook about 10 minutes to soften them slightly.',
         'Add tomatoes, lentils, water and bouillon. Bring to a boil, cover and simmer on low for 40 minutes.',
-        'Stir in the kale and cook 20 minutes more. Serve or refrigerate covered for up to three days.'])
+        'Stir in the kale and cook 20 minutes more. Serve or refrigerate covered for up to three days.']),
+ ('simple-fish-tacos','Simple Fish Tacos','Fish','6','Fish cooks in 4–5 minutes',
+  array['1/2 cup fat-free sour cream','1/4 cup fat-free mayonnaise','1/2 cup chopped fresh cilantro','1/2 packet taco seasoning, divided','1 pound cod or other white fish, cut into 1-inch pieces','1 tablespoon olive oil or cooking oil','2 tablespoons lemon juice','12 warmed 6-inch corn tortillas','2 cups shredded red and green cabbage','2 cups diced tomatoes','Lime wedges (optional)','Taco sauce (optional)'],
+  array['Wash your hands. Mix the sour cream, mayonnaise and cilantro with a portion of the taco seasoning.',
+        'Toss the fish with the oil, lemon juice and remaining seasoning. Stir in a skillet over medium-high heat for 4–5 minutes, until the fish flakes easily.',
+        'Divide the fish among the warm tortillas and add cabbage, tomatoes and cilantro cream. Serve with lime and taco sauce if desired.'])
 ), candidates as (
  select *, 'usda-myplate-'||slug as id,
         'https://myplate.food/recipes/'||slug as source_url,
@@ -46,7 +51,7 @@ insert into public.pro_recipes (id,name,category,record)
 select c.id,c.name,c.category,jsonb_build_object(
  'id',c.id,'name',c.name,'category',c.category,'servings_text',c.servings,'time_text',c.minutes,
  'ingredients',c.ingredients,'steps',c.steps,'source_url',c.source_url,'original_source_url',c.original_source_url,
- 'attribution',case when c.slug='tasty-chicken-and-veggie-packets' then 'USDA MyPlate Kitchen · Food and Nutrition Information Center' else 'USDA MyPlate Kitchen · Center for Nutrition Policy and Promotion' end,
+ 'attribution',case when c.slug='tasty-chicken-and-veggie-packets' then 'USDA MyPlate Kitchen · Food and Nutrition Information Center' when c.slug='simple-fish-tacos' then 'USDA MyPlate Kitchen · Centers for Disease Control and Prevention' else 'USDA MyPlate Kitchen · Center for Nutrition Policy and Promotion' end,
  'source_kind','public_recipe_reference','everyday',true,
  'notes',jsonb_build_array('TableRec summary of the USDA recipe. Follow the linked source for preparation details.')
 )

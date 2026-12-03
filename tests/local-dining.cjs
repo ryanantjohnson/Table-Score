@@ -44,6 +44,7 @@ const assert = require('node:assert/strict');
  let provider=0,entitled=true,monthly=true;
  const fetcher=async (url,opts)=>{
   const json=x=>new Response(JSON.stringify(x));
+  if(url.includes('/rest/v1/happy_staging_control?'))return json([{enabled:true}]);
   if(url.endsWith('/auth/v1/user'))return json({id:'tester'});
   if(url.endsWith('/has_tablerec_pro'))return json(entitled);
   if(url.endsWith('/consume_edge_rate_limit'))return json([{allowed:true}]);

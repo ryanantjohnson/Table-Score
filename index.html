@@ -3554,14 +3554,14 @@ function tableRecPushOrigin(){
     if(tableRecNavStack.length>20)tableRecNavStack.shift();
   }
 }
-function tableRecBack(){
+function tableRecBack({discoverTop=false}={}){
   if(tableRecActiveScreenId()==="restaurant"&&restoreRatingAfterRestaurant())return true;
   if(["restaurant","rate"].includes(tableRecActiveScreenId())&&restoreRestaurantFinderAfterDrill())return true;
   const prev=tableRecNavStack.pop();
   if(!prev)return false;
   tableRecSuppressNavCapture=true;
   showScreen(prev.screen,{restore:true});
-  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,prev.scrollY||0)));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,discoverTop&&prev.screen==="discover"?0:prev.scrollY||0)));
   setTimeout(()=>{tableRecSuppressNavCapture=false},80);
   return true;
 }
@@ -3723,7 +3723,7 @@ function showScreen(id,options={}){
 
   if(id==="saved") renderSaved();
   if(id==="profile") renderProfile();
-  if(id==="discover")loadRestaurantStats();
+  if(id==="discover"&&!options.restore)loadRestaurantStats();
   if(id==="explore"){
     renderExplore();
     setTimeout(()=>initExploreDiscoveryMap(),80);
@@ -3912,32 +3912,35 @@ function renderRecentNearby(message="No recent public ratings in this area yet."
 function toggleRecentNearby(){recentNearbyExpanded=!recentNearbyExpanded;renderRecentNearby();}
 async function loadRecentNearby(){
   const request=++recentNearbyRequest,epoch=trAccountStateEpoch,id=currentUser?.id||null;
-  const coords=currentTableScoreCoords(),city=currentCity(),areaAtStart=area;
+  const coords=currentTableScoreCoords(),areaAtStart=area;
   const valid=()=>request===recentNearbyRequest&&trAccountRequestCurrent(id,epoch)&&area===areaAtStart;
   recentNearbyRows=[];recentNearbyExpanded=false;
-  if(!coords&&!city){renderRecentNearby("Choose a browsing area to see recent local ratings.");return;}
+  if(!coords){renderRecentNearby("Choose a browsing area to see recent local ratings.");return;}
   renderRecentNearby("Loading recent local ratings…");
   try{
     let query=db.from("ratings").select("id,user_id,overall_score,created_at,restaurants!inner(id,name,cuisine,city,state_region,latitude,longitude)");
-    if(coords){
-      const dy=15/69,dx=dy/Math.max(.05,Math.cos(coords.latitude*Math.PI/180));
+    {
+      const dy=10/69,dx=dy/Math.max(.01,Math.cos(coords.latitude*Math.PI/180));
       query=query.gte("restaurants.latitude",coords.latitude-dy).lte("restaurants.latitude",coords.latitude+dy)
         .gte("restaurants.longitude",coords.longitude-dx).lte("restaurants.longitude",coords.longitude+dx);
-    }else query=query.ilike("restaurants.city",city);
+    }
     const cutoff=new Date(Date.now()-30*86400000).toISOString();
     const {data,error}=await query.gte("created_at",cutoff).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(75);
     if(!valid())return;
     if(error)throw error;
-    const rows=(data||[]).filter(r=>r.restaurants&&isLocalRestaurant(r.restaurants)&&r.overall_score!=null&&Number.isFinite(Number(r.overall_score)));
-    const people=await getPublicProfilesSafe(rows.map(r=>r.user_id));
+    const rows=(data||[]).flatMap(r=>{
+      if(!r.restaurants||r.overall_score==null||!Number.isFinite(Number(r.overall_score)))return [];
+      const distance=tableRecMilesBetween(coords.latitude,coords.longitude,r.restaurants.latitude,r.restaurants.longitude);
+      return distance!=null&&distance<=10?[{rating:r,distance}]:[];
+    }).sort((a,b)=>Date.parse(b.rating.created_at)-Date.parse(a.rating.created_at)||a.distance-b.distance);
+    const people=await getPublicProfilesSafe(rows.map(r=>r.rating.user_id));
     if(!valid())return;
     const publicIds=new Set(people.filter(p=>p.is_private===false).map(p=>p.id));
     const seen=new Set();
-    for(const rating of rows){
+    for(const {rating,distance} of rows){
       const place=rating.restaurants;
       if(!publicIds.has(rating.user_id)||seen.has(place.id))continue;
       seen.add(place.id);
-      const distance=coords?tableRecMilesBetween(coords.latitude,coords.longitude,place.latitude,place.longitude):null;
       recentNearbyRows.push({rating,place,distance});
     }
     renderRecentNearby();

@@ -42,17 +42,12 @@ if (build) {
   const html = await readFile(target, 'utf8');
   await writeFile(target, html.replace('<head>', '<head>\n<script>window.tableRecBuild=' + JSON.stringify(build) + ';</script>'));
 }
-// Remove the retired embedded page and any stale tester script on repeat builds.
+// Pro files are included only in explicitly selected tester bundles.
+const proFiles = ['dining-sources.js', 'dining-evidence.js', 'pantry-input.js', 'pro-preview.js', 'pro-happy-hour.webp', 'pro-cook-at-home.webp'];
 await rm(resolve(webDirectory, 'pro-preview.html'), { force: true });
-await rm(resolve(webDirectory, 'pro-preview.js'), { force: true });
-await rm(resolve(webDirectory, 'dining-sources.js'), { force: true });
-await rm(resolve(webDirectory, 'dining-evidence.js'), { force: true });
-await rm(resolve(webDirectory, 'pantry-input.js'), { force: true });
-// Pro is bundled only for an explicitly selected tester build.
+for (const name of proFiles) await rm(resolve(webDirectory, name), { force: true });
 if (process.env.TR_PRO_PREVIEW === 'true') {
-  for (const name of ['dining-sources.js', 'dining-evidence.js', 'pantry-input.js', 'pro-preview.js']) {
-    await copyFile(resolve(nativeDirectory, name), resolve(webDirectory, name));
-  }
+  for (const name of proFiles) await copyFile(resolve(nativeDirectory, name), resolve(webDirectory, name));
   const target = resolve(webDirectory, 'index.html');
   const html = await readFile(target, 'utf8');
   const entry = '<script src="dining-sources.js"></script><script src="dining-evidence.js"></script><script src="pantry-input.js"></script><script src="pro-preview.js"></script>';

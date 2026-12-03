@@ -13,7 +13,7 @@ const init=`${scrollLock} ${recent}
  let recentNearbyRequest=0,recentNearbyRows=[],recentNearbyExpanded=false,trAccountStateEpoch=0,area='Austin, TX';
  const currentCity=()=> 'austin',currentTableScoreCoords=()=>({latitude:30.53,longitude:-97.69});
  const trAccountRequestCurrent=(id,epoch)=>epoch===trAccountStateEpoch&&(window.currentUser?.id||null)===id;
- const isLocalRestaurant=r=>r.city==='Austin',tableRecMilesBetween=()=>1.4,timeAgo=()=>'2 hours ago',esc=v=>String(v);
+ const isLocalRestaurant=r=>r.city==='Austin',tableRecMilesBetween=(a,b,lat)=>lat===31?10.1:lat===30.22?1:2,timeAgo=()=>'2 hours ago',esc=v=>String(v);
  const getPublicProfilesSafe=async()=>[{id:'public',is_private:false},{id:'private',is_private:true}];
  const openRestaurantById=id=>{window.openedRecentRestaurant=id};
 ${peopleFinder}function tableRecActiveScreenId(){return document.querySelector('.screen.active')?.id}async function loadPeopleSuggestions(){}const fixture=${JSON.stringify(fixture)};const recipe=fixture.recipes[0];const active=true,delay=0,native=false,offers=fixture.offers;const w=window;w.currentUser={id:'visual-test'};w.renderProfile=()=>{};const stack=[];${mock}w.tableRecProPreviewEnabled=true;document.body.classList.remove('booting');document.getElementById('trLaunch')?.remove();document.documentElement.dataset.theme='warm';document.getElementById('profileName').textContent='Ryan Johnson';document.getElementById('profileUsername').textContent='@ryanjohnson';document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id==='discover'));`;
@@ -21,7 +21,7 @@ html=html.replace('</body>','<script>'+init+'</script><script>'+fs.readFileSync(
 fs.mkdirSync('test-results/pro',{recursive:true});fs.writeFileSync('test-results/pro/preview.html',html.replace('<script src="/pro-preview.js"></script>','<script>'+fs.readFileSync('native/pro-preview.js','utf8')+'</script>'));
 if(process.env.PRO_PREPARE_ONLY==='true')process.exit(0);
 const {chromium}=require('playwright');
-const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.setHeader('Content-Type','text/javascript');res.end(fs.readFileSync('native/pro-preview.js'));}else{res.setHeader('Content-Type','text/html');res.end(html);}});
+const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.setHeader('Content-Type','text/javascript');res.end(fs.readFileSync('native/pro-preview.js'));}else if(['/pro-happy-hour.webp','/pro-cook-at-home.webp'].includes(req.url)){res.setHeader('Content-Type','image/webp');res.end(fs.readFileSync('native'+req.url));}else{res.setHeader('Content-Type','text/html');res.end(html);}});
 (async()=>{await new Promise(r=>server.listen(4173,'0.0.0.0',r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4173');await page.waitForFunction(()=>!!window.TableRecProPreview);fs.mkdirSync('test-results/pro',{recursive:true});
  await page.evaluate(()=>{
@@ -40,8 +40,8 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
  await page.evaluate(()=>{document.getElementById('finder-scroll-test').remove();window.scrollTo(0,0);});
  await page.evaluate(async ()=>{
   const previous=window.db;
-  const make=(id,user_id='public',city='Austin')=>({id,user_id,overall_score:8.5,created_at:new Date().toISOString(),
-   restaurants:{id:id.replace(/-duplicate$/,''),name:'Restaurant '+id,cuisine:'Tex-Mex',city,latitude:30.21,longitude:-97.7}});
+  const make=(id,user_id='public',city='Austin')=>({id,user_id,overall_score:8.5,created_at:'2026-12-03T04:00:00Z',
+   restaurants:{id:id.replace(/-duplicate$/,''),name:'Restaurant '+id,cuisine:'Tex-Mex',city,latitude:city==='Dallas'?31:id==='two'?30.22:30.21,longitude:-97.7}});
   const rows=[make('private','private'),make('blocked','blocked'),make('far','public','Dallas'),make('one'),make('one-duplicate'),make('two'),make('three'),make('four')];
   window.db={from(){const query=new Proxy({}, {get(_,key){if(key==='then')return resolve=>resolve({data:rows});return ()=>query;}});return query;}};
   try{await window.loadRecentNearby();}finally{window.db=previous;}
@@ -49,12 +49,16 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
  assert.equal(await page.locator('#recentNearby .row').count(),3);
  assert(!/private|blocked|far|duplicate/.test(await page.locator('#recentNearby').innerText()));
  await page.click('#recentNearbyAll');assert.equal(await page.locator('#recentNearby .row').count(),4);
- await page.locator('#recentNearby .row').first().click();assert.equal(await page.evaluate(()=>window.openedRecentRestaurant),'one');
+ await page.locator('#recentNearby .row').first().click();assert.equal(await page.evaluate(()=>window.openedRecentRestaurant),'two');
  await page.click('#recentNearbyAll');
  await page.screenshot({path:'test-results/pro/discover.png',fullPage:true});
  for(const view of ['happy','recipes','home']){
   await page.evaluate(v=>window.TableRecProPreview.open(v),view);await page.waitForFunction(()=>!document.querySelector('#pro').textContent.includes('Getting your table ready'));
 
+  if(view==='home'){
+   assert.equal(await page.locator('.pr-feature-grid section').count(),2);
+   await page.waitForFunction(()=>[...document.querySelectorAll('.pr-feature-grid img')].every(i=>i.complete&&i.naturalWidth>0));
+  }
   await page.screenshot({path:'test-results/pro/'+view+'.png',fullPage:true});
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow in '+view);
  }
