@@ -152,3 +152,41 @@ Deploy all files in `supabase/functions/discover-happy-hours`, including `menu-h
 From Settings, open **Founder Control Center → Happy Hour test diagnostics → Start recording**. Use the normal Happy Hour map and note which city corresponds to each run. Repeat the same map area to measure a warm run, and use a fresh area for a cold run. Only use **Record venue confirmation** in a special's details after independently confirming it with the venue. Reopen the Founder Control Center and copy the diagnostic report before restarting the app or signing out.
 
 The report records time to first successful response, time to first newly displayed source-linked special, total discovery time, candidate and checked counts, published specials, hours-only results, unconfirmed venues, and the number of distinct specials manually confirmed. It stays in memory and omits coordinates, venue names, and account identifiers. Recording uses normal entitled map searches and does not change paid request limits.
+
+## Consolidated two-feature Pro refinement
+
+Current Pro contains Happy Hour Locator and Cook at Home. The older Dietary Needs sections in this document describe dormant behavior. The client leaves stored preferences and backend functions intact. Restaurant Run It and Recently Rated Nearby are available without Pro.
+
+Recently Rated Nearby queries the existing ratings visibility boundary, verifies the rating author's profile is public, and groups by the restaurant ID. It includes up to 30 distinct restaurants from a bounded 30-day result set, showing three initially within the browsing area. Find Friends uses a fixed-body scroll lock and a centered visual-viewport sheet.
+
+For isolated backend verification, apply the idempotent MyPlate import and the updated v4 function in one transaction. The import now includes Tasty Chicken and Veggie Packets and Lentil Minestrone. The matcher distinguishes potato flour, potato starch and sweet potato from plain potatoes.
+
+```sh
+psql "$TABLEREC_STAGING_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f supabase/pro/pantry-myplate.sql -f supabase/pro/pantry-ranking-v4.sql
+```
+
+Stage the updated Happy Hour function under `discover-happy-hours-staging` with JWT verification enabled. The area cache version changes because website-backed candidates now appear earlier. Provider calls and request limits are unchanged. Only complete published specials get map pins. The seven-city fixtures verify 9 cold and 0 warm provider calls per map area. The fixture counts and millisecond timings are synthetic. The available staging logs contain a single version 11 HTTP 200 at 2,651 ms. They cannot establish time to first special or live venue coverage. Use the founder diagnostic during the next authenticated staging checks.
+
+### Regression pantry sample
+
+The following are actual v4 SQL and client results from an isolated database seeded with a title-selected read-only sample of the deployed catalog and the MyPlate import. Everyday Favorites and staples were enabled. This sample cannot establish the complete production result set.
+
+Database sample: 89 source records. SQL candidates: 32. Client displayed: 14.
+
+| Recipe | Missing ingredients | Published recipe |
+|---|---|---|
+| Basic Scrambled Eggs | Complete | [Source](https://en.wikibooks.org/wiki/Cookbook:Basic_Scrambled_Eggs) |
+| Mashed Potatoes | Complete | [Source](https://en.wikibooks.org/wiki/Cookbook:Mashed_Potatoes) |
+| Potato Omelet | 1 teaspoon white granulated sugar | [Source](https://en.wikibooks.org/wiki/Cookbook:Potato_Omelet) |
+| Hash Browns | Cooking oil (canola is good—see smoke point information) | [Source](https://en.wikibooks.org/wiki/Cookbook:Hash_Browns) |
+| Spanish Potato Omelette | 500 ml olive oil | [Source](https://en.wikibooks.org/wiki/Cookbook:Spanish_Potato_Omelette) |
+| Macaroni and Cheese (Microwaved) | Cheese, grated, Chives, chopped | [Source](https://en.wikibooks.org/wiki/Cookbook:Macaroni_and_Cheese_(Microwaved)) |
+| Scalloped Potatoes | 2 tablespoons margarine, 3 tablespoons flour | [Source](https://myplate.food/recipes/scalloped-potatoes) |
+| Nigerian Egg Fried Rice | Stock cube, Thyme, Groundnut oil | [Source](https://en.wikibooks.org/wiki/Cookbook:Nigerian_Egg_Fried_Rice) |
+| Macaroni and Cheese II | 8 oz elbow macaroni, ½ cup cheese (of the chef's preference), grated, dash of dried parsley and oregano | [Source](https://en.wikibooks.org/wiki/Cookbook:Macaroni_and_Cheese_II) |
+| Potato Pancakes | 2 tablespoons Matzo meal, corn meal, or flour, 2 tablespoons vegetable oil, Applesauce and/or sour cream | [Source](https://en.wikibooks.org/wiki/Cookbook:Potato_Pancakes) |
+| Chicken Alfredo Pizza | Pizza dough (e.g. Basic Pizza Crust or a pre-packaged dough for convenience), 1 large jar of Alfredo sauce, 1 package of pepperoni | [Source](https://en.wikibooks.org/wiki/Cookbook:Chicken_Alfredo_Pizza) |
+| Spaghetti Aglio e Olio | 100–150 g spaghetti, Olive oil, Italian parsley, chopped | [Source](https://en.wikibooks.org/wiki/Cookbook:Spaghetti_Aglio_e_Olio) |
+| Cabbage Fried Rice | Carrot, grated, Vegetable oil, Green cabbage, chopped | [Source](https://en.wikibooks.org/wiki/Cookbook:Cabbage_Fried_Rice) |
+| Pineapple Fried Rice | 5 tbsp sunflower oil, 2 red chilli, cut in 1 cm pieces, 2 bok choy, cut in 1 cm pieces, 200 g pineapple flesh, diced | [Source](https://en.wikibooks.org/wiki/Cookbook:Pineapple_Fried_Rice) |

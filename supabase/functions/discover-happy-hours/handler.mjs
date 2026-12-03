@@ -48,7 +48,7 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   }
   if(!await limit('happy-discovery-user',user.id,60,60))return reply(429,{error:'Please wait a minute before checking more venues'});
   const center={latitude:Math.round(latitude*10000)/10000,longitude:Math.round(longitude*10000)/10000};
-  const areaKey=await hash('hh-discovery-v13:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
+  const areaKey=await hash('hh-discovery-v14:'+JSON.stringify({...center,radius,bounds}));let cached=await rpc('get_edge_cache',{p_cache_key:areaKey}),venues=cached?.venues,failedSections=cached?.failed_sections||0;
   if(!venues){
    if(pendingAreas.has(areaKey)){await pendingAreas.get(areaKey);cached=await rpc('get_edge_cache',{p_cache_key:areaKey});venues=cached?.venues;failedSections=cached?.failed_sections||0;if(!venues)return reply(503,{error:'Discovery is temporarily unavailable'});}
   }
@@ -94,7 +94,9 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
    if(!groups.length)return reply(502,{error:'Happy Hour search is temporarily unavailable. Please try again; this does not mean the area has no specials.'});
    // Interleave sections so dense neighborhoods cannot crowd out the rest of the map.
    const seen=new Set();venues=[];for(let i=0;i<40;i++)for(const group of groups){const p=group?.[i];if(p&&!seen.has(p.id)&&venues.length<cap){seen.add(p.id);venues.push(p);}}
-   await rpc('set_edge_cache',{p_cache_key:areaKey,p_payload:{venues,failed_sections:failedSections},p_ttl_seconds:failedSections?30:600});
+   // Preserve section order within each group, but check inspectable listings first.
+   venues.sort((a,b)=>Number(!!b.websiteUri)-Number(!!a.websiteUri));
+   await rpc('set_edge_cache',{p_cache_key:areaKey,p_payload:{venues,failed_sections:failedSections},p_ttl_seconds:failedSections?90:600});
    }finally{pendingAreas.delete(areaKey);release();}
   }
   const results=(await Promise.all(venues.slice(cursor,cursor+4).map(async p=>{try{

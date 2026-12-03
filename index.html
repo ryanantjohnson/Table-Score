@@ -2350,7 +2350,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #discoverQuickActions small{font-size:12px!important;line-height:1.3!important;font-weight:500!important;color:var(--muted,#75695e)!important}
 #discoverQuickActions .pr-feature-icon,#discoverQuickActions .tr-quick-icon{width:36px!important;height:36px!important;min-width:36px!important;display:grid!important;place-items:center!important;color:#d65012!important;background:transparent!important;border:0!important;transform:none!important}
 #discoverQuickActions .tr-quick-cta,#discoverQuickActions .pr-feature-cta{font-size:12px!important;color:#d65012!important;font-weight:700!important;margin-top:auto!important}
-</style></head>
+</style><style>
+#peopleFinderModal{top:var(--people-top,0px);height:var(--people-height,100dvh);bottom:auto;box-sizing:border-box;place-items:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));overflow:hidden;overscroll-behavior:contain}
+#peopleFinderModal .sheet{max-height:100%;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#recentNearby .row{width:100%;text-align:left;color:var(--ink);background:var(--card);font:inherit}
+</style>
+</head>
 <body class="booting">
 <div id="trLaunch" aria-label="TableRec opening screen">
   <div class="tr-launch-food" aria-hidden="true"><span>&#127828;</span><span>&#127829;</span><span>&#127790;</span><span>&#127843;</span><span>&#127836;</span><span>&#127839;</span><span>&#127846;</span><span>&#9749;</span><span>&#127849;</span><span>&#129374;</span><span>&#127837;</span><span>&#127830;</span></div>
@@ -2411,14 +2416,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div id="newNearby" class="list"></div>
     </div>
 
-    <div id="discoverPeopleCard" class="card">
-      <div class="section-head"><div class="section-title">Find your people</div><button class="secondary" style="width:auto" onclick="openPeopleFinder()">Find People</button></div>
-      <p class="muted">Discover diners and invite friends to your table.</p>
-      <button class="primary" onclick="trInviteContact()">Invite a Friend from Contacts</button>
-      <p class="muted" style="font-size:12px">Optional. Choose one contact to invite. Your address book is not uploaded or synced.</p>
-      <button class="secondary" onclick="trShareInvite()">Share an Invitation</button>
-      <div id="discoverPeopleSuggestionsWrap" style="margin-top:18px"><div class="section-title" style="font-size:18px">Suggested People</div><div id="discoverPeopleSuggestions" class="list" style="margin-top:10px"></div></div>
-    </div>
+    <section class="card" aria-labelledby="recentNearbyTitle">
+      <div class="section-head"><h2 id="recentNearbyTitle" class="section-title">Recently Rated Nearby</h2><button id="recentNearbyAll" class="linkbtn hidden" onclick="toggleRecentNearby()">See All ›</button></div>
+      <div id="recentNearby" class="list" aria-live="polite"></div>
+    </section>
     <button class="primary" onclick="startRating()">+ Rate a Restaurant</button>
   </section>
 
@@ -3382,10 +3383,12 @@ let trDiggersRequest=0,trDiggersRating=null,trDiggersOffset=0,trDiggersBusy=fals
 let currentUser=null;
 let trAccountStateUserId=null;
 let trAccountStateEpoch=0;
+let recentNearbyRequest=0,recentNearbyRows=[],recentNearbyExpanded=false;
 function trSyncAccountState(user=currentUser){
   const id=user?.id||null;
   if(id===trAccountStateUserId)return trAccountStateEpoch;
   trAccountStateUserId=id;trAccountStateEpoch++;
+  recentNearbyRequest++;recentNearbyRows=[];recentNearbyExpanded=false;renderRecentNearby();
   homeFeedMode=id?"following":"forYou";
   syncHomeFeedTabs();
   if(typeof trCloseDiggers==="function")trCloseDiggers();
@@ -3720,7 +3723,7 @@ function showScreen(id,options={}){
 
   if(id==="saved") renderSaved();
   if(id==="profile") renderProfile();
-  if(id==="discover"){loadRestaurantStats();void loadPeopleSuggestions(true);}
+  if(id==="discover")loadRestaurantStats();
   if(id==="explore"){
     renderExplore();
     setTimeout(()=>initExploreDiscoveryMap(),80);
@@ -3890,8 +3893,60 @@ function setExploreFilter(filter){
   renderExplore();
 }
 
+function renderRecentNearby(message="No recent public ratings in this area yet."){
+  const list=document.getElementById("recentNearby"),toggle=document.getElementById("recentNearbyAll");
+  if(!list||!toggle)return;
+  toggle.classList.toggle("hidden",recentNearbyRows.length<=3);
+  toggle.textContent=recentNearbyExpanded?"Show Less":"See All ›";
+  toggle.setAttribute("aria-expanded",String(recentNearbyExpanded));
+  list.replaceChildren();
+  for(const {rating,place,distance} of recentNearbyRows.slice(0,recentNearbyExpanded?30:3)){
+    const row=document.createElement("button");row.type="button";row.className="row";
+    const meta=[place.cuisine,distance==null?null:distance.toFixed(1)+" mi",timeAgo(rating.created_at)].filter(Boolean).join(" · ");
+    row.innerHTML='<span><span class="row-name">'+esc(place.name)+'</span><br><span class="row-meta">'+esc(meta)+'</span></span><span class="row-score">'+Number(rating.overall_score).toFixed(1)+'</span>';
+    row.addEventListener("click",()=>openRestaurantById(place.id));
+    list.append(row);
+  }
+  if(!recentNearbyRows.length){const empty=document.createElement("p");empty.className="muted";empty.textContent=message;list.append(empty);}
+}
+function toggleRecentNearby(){recentNearbyExpanded=!recentNearbyExpanded;renderRecentNearby();}
+async function loadRecentNearby(){
+  const request=++recentNearbyRequest,epoch=trAccountStateEpoch,id=currentUser?.id||null;
+  const coords=currentTableScoreCoords(),city=currentCity(),areaAtStart=area;
+  const valid=()=>request===recentNearbyRequest&&trAccountRequestCurrent(id,epoch)&&area===areaAtStart;
+  recentNearbyRows=[];recentNearbyExpanded=false;
+  if(!coords&&!city){renderRecentNearby("Choose a browsing area to see recent local ratings.");return;}
+  renderRecentNearby("Loading recent local ratings…");
+  try{
+    let query=db.from("ratings").select("id,user_id,overall_score,created_at,restaurants!inner(id,name,cuisine,city,state_region,latitude,longitude)");
+    if(coords){
+      const dy=15/69,dx=dy/Math.max(.05,Math.cos(coords.latitude*Math.PI/180));
+      query=query.gte("restaurants.latitude",coords.latitude-dy).lte("restaurants.latitude",coords.latitude+dy)
+        .gte("restaurants.longitude",coords.longitude-dx).lte("restaurants.longitude",coords.longitude+dx);
+    }else query=query.ilike("restaurants.city",city);
+    const cutoff=new Date(Date.now()-30*86400000).toISOString();
+    const {data,error}=await query.gte("created_at",cutoff).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(75);
+    if(!valid())return;
+    if(error)throw error;
+    const rows=(data||[]).filter(r=>r.restaurants&&isLocalRestaurant(r.restaurants)&&r.overall_score!=null&&Number.isFinite(Number(r.overall_score)));
+    const people=await getPublicProfilesSafe(rows.map(r=>r.user_id));
+    if(!valid())return;
+    const publicIds=new Set(people.filter(p=>p.is_private===false).map(p=>p.id));
+    const seen=new Set();
+    for(const rating of rows){
+      const place=rating.restaurants;
+      if(!publicIds.has(rating.user_id)||seen.has(place.id))continue;
+      seen.add(place.id);
+      const distance=coords?tableRecMilesBetween(coords.latitude,coords.longitude,place.latitude,place.longitude):null;
+      recentNearbyRows.push({rating,place,distance});
+    }
+    renderRecentNearby();
+  }catch{if(valid())renderRecentNearby("Recent local ratings are temporarily unavailable.");}
+}
+
 function renderHomeRankings(){
   const local=restaurantStats.filter(isLocalRestaurant);
+  if(tableRecActiveScreenId()==="discover")void loadRecentNearby();
 
   // TOP RATED: must have enough total history AND enough unique diners.
   const eligible=local
@@ -10140,23 +10195,32 @@ function openHomePeopleSearch(){
   if(input){input.value=q;queuePeopleSearch();}
 }
 let peopleFinderOrigin=null;
+function syncPeopleFinderViewport(){
+  const modal=document.getElementById("peopleFinderModal"),viewport=window.visualViewport;
+  if(!modal||modal.classList.contains("hidden"))return;
+  modal.style.setProperty("--people-height",(viewport?.height||window.innerHeight)+"px");
+  modal.style.setProperty("--people-top",(viewport?.offsetTop||0)+"px");
+}
+window.visualViewport?.addEventListener("resize",syncPeopleFinderViewport);
+window.visualViewport?.addEventListener("scroll",syncPeopleFinderViewport);
+window.addEventListener("resize",syncPeopleFinderViewport);
 function openPeopleFinder(){
   const modal=document.getElementById("peopleFinderModal");
-  if(!modal)return;
-  if(modal.classList.contains("hidden"))peopleFinderOrigin={screen:tableRecActiveScreenId(),x:window.scrollX,y:window.scrollY};
+  if(!modal?.classList.contains("hidden"))return;
+  const ownLock=document.body.dataset.tsScrollLocked!=="1";
+  peopleFinderOrigin={ownLock,focus:document.activeElement};
+  if(ownLock)lockPageScroll();
   modal.classList.remove("hidden");
+  syncPeopleFinderViewport();
+  modal.querySelector(".tr-close-control")?.focus({preventScroll:true});
   void loadPeopleSuggestions();
 }
 function closePeopleFinder(){
-  const origin=peopleFinderOrigin;
-  peopleFinderOrigin=null;
+  const origin=peopleFinderOrigin;peopleFinderOrigin=null;
   document.getElementById("peopleSearch")?.blur();
   document.getElementById("peopleFinderModal")?.classList.add("hidden");
-  if(origin&&tableRecActiveScreenId()===origin.screen){
-    const restore=()=>{if(tableRecActiveScreenId()===origin.screen&&document.getElementById("peopleFinderModal")?.classList.contains("hidden"))window.scrollTo(origin.x,origin.y);};
-    requestAnimationFrame(restore);
-    setTimeout(restore,250);
-  }
+  if(origin?.ownLock)unlockPageScroll();
+  if(origin?.focus?.isConnected)origin.focus.focus({preventScroll:true});
 }
 
 let peopleSearchTimer=null;
@@ -12304,7 +12368,7 @@ if(document.readyState==="loading"){
 </div>
 
 <div id="peopleFinderModal" class="modal hidden" onclick="if(event.target===this)closePeopleFinder()">
-  <div id="socialCard" class="sheet">
+  <div id="socialCard" class="sheet" role="dialog" aria-modal="true" aria-label="Find Friends">
     <div class="section-head">
       <div>
         <div class="kicker">TableRec Social</div>
@@ -12317,6 +12381,7 @@ if(document.readyState==="loading"){
       <input id="peopleSearch" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Search name or @username" oninput="queuePeopleSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();searchPeople(true)}">
       <button class="primary" style="width:auto;padding:0 16px" onclick="searchPeople()">Search</button>
     </div>
+    <div class="section-head"><button class="linkbtn" onclick="trInviteContact()">Invite from Contacts</button><button class="linkbtn" onclick="trShareInvite()">Share Invitation</button></div>
     <div id="peopleResults" class="list" style="margin-top:10px"></div>
     <div id="peopleSuggestionsWrap" style="margin-top:16px">
       <div class="section-head" style="margin-bottom:7px">

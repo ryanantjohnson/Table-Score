@@ -18,11 +18,11 @@ begin
  ), ingredient_lines as materialized (
   select r.id,r.record,r.line,r.ord,
    r.line ~* '\moptional\M' as optional,
-   (public.pro_ingredient_line_matches(r.normalized,available) or ('black pepper'=any(available) and r.normalized ~ '^(?:[0-9¼½¾⅛⅓⅔⅜⅝⅞. /-]+ )?(?:(?:teaspoon|tablespoon|tsp|tbsp|pinch|dash)s? (?:of )?)?(?:ground |freshly ground )?pepper(?: to taste)?$')) and not (
+   (public.pro_ingredient_line_matches(replace(replace(replace(r.normalized,'potato starch','potato-starch'),'potato flour','potato-flour'),'sweet potato','sweet-potato'),array(select replace(replace(replace(a,'potato starch','potato-starch'),'potato flour','potato-flour'),'sweet potato','sweet-potato') from unnest(available) a)) or ('black pepper'=any(available) and r.normalized ~ '^(?:[0-9¼½¾⅛⅓⅔⅜⅝⅞. /-]+ )?(?:(?:teaspoon|tablespoon|tsp|tbsp|pinch|dash)s? (?:of )?)?(?:ground |freshly ground )?pepper(?: to taste)?$')) and not (
     r.normalized ~ '\mcream of\M' and
     not exists(select 1 from unnest(available) a where a ~ '\mcream of\M' and public.pro_ingredient_name_matches(r.normalized,a))
    ) as matched,
-   array(select p from unnest(pantry) p where public.pro_ingredient_name_matches(r.normalized,p) or (p='black pepper' and r.normalized ~ '^(?:[0-9¼½¾⅛⅓⅔⅜⅝⅞. /-]+ )?(?:(?:teaspoon|tablespoon|tsp|tbsp|pinch|dash)s? (?:of )?)?(?:ground |freshly ground )?pepper(?: to taste)?$')) as provided
+   array(select p from unnest(pantry) p where public.pro_ingredient_name_matches(replace(replace(replace(r.normalized,'potato starch','potato-starch'),'potato flour','potato-flour'),'sweet potato','sweet-potato'),replace(replace(replace(p,'potato starch','potato-starch'),'potato flour','potato-flour'),'sweet potato','sweet-potato')) or (p='black pepper' and r.normalized ~ '^(?:[0-9¼½¾⅛⅓⅔⅜⅝⅞. /-]+ )?(?:(?:teaspoon|tablespoon|tsp|tbsp|pinch|dash)s? (?:of )?)?(?:ground |freshly ground )?pepper(?: to taste)?$')) as provided
   from raw_lines r
  ), scored as (
   select id,record,count(*) filter(where not optional)::int as total,

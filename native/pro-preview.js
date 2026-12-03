@@ -61,7 +61,7 @@ function note(text){return '<p class="pr-note">'+esc(text)+'</p>';}
 function heading(text,sub){return '<div class="pr-heading"><h2>'+esc(text)+'</h2>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div>';}
 function field(label,id,html){return '<div class="field"><label for="'+id+'">'+esc(label)+'</label>'+html+'</div>';}
 function select(id,items,value){return '<select id="'+id+'">'+items.map(x=>'<option value="'+esc(x)+'"'+(String(x)===String(value)?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select>';}
-const supportedViews=new Set(['home','needs','edit','venue','happy','happyDetail','recipes','recipe','about']);
+const supportedViews=new Set(['home','happy','happyDetail','recipes','recipe','about']);
 function go(next,id){if(!user())return;invalidateRecipeRound();if(!supportedViews.has(next))next='home';feature=next;view=next;detail=id||null;render();root.scrollTo(0,0);screen.scrollTop=0;syncProViewport();screen.querySelector('h1')?.focus({preventScroll:true});}
 function open(next='home'){
  invalidateRecipeRound();
@@ -111,8 +111,8 @@ function render(){
  screen.querySelectorAll('#prPantry,#prCategory,#prStaples,[data-pro-action="findRecipes"],[data-pro-action="spinRecipes"]').forEach(el=>{el.disabled=recipeRunning||state.recipeSearching;});
 }
 function homeView(){
- return '<div class="pr-membership"><div class="pr-member-top">'+badge(access?'PRO ACCESS ACTIVE':'TABLEREC PRO','pr-orange')+button('Membership details','go','about','linkbtn')+'</div><h2>More ways to find your favorite.</h2><p>Your dining needs live in Profile. Find Happy Hours in Discover and Cook at Home in Run It.</p></div><div class="pr-group">'+
- row('Dining Needs','Private preferences and restaurant evidence','go','needs')+row('Happy Hours','Nearby specials with sources and schedules','go','happy')+row('Cook at home','Recipes matched to what’s in your kitchen','go','recipes')+'</div>'+note('Run It stays free and unlimited. No payments are collected in this build.');
+ return '<div class="pr-membership"><div class="pr-member-top">'+badge(access?'PRO ACCESS ACTIVE':'TABLEREC PRO','pr-orange')+button('Membership details','go','about','linkbtn')+'</div><h2>More ways to find your favorite.</h2><p>Find Happy Hour Locator in Discover and Cook at Home in Run It.</p></div><div class="pr-group">'+
+ row('Happy Hour Locator','Nearby specials with sources and schedules','go','happy')+row('Cook at home','Recipes matched to what’s in your kitchen','go','recipes')+'</div>'+note('Run It stays free and unlimited. No payments are collected in this build.');
 }
 function needsSummary(){const n=activeNeeds();return '<div class="pr-needs-summary"><span class="pr-eyebrow">YOUR SAVED DINING NEEDS</span><h2>'+esc(n.length?n.map(x=>x.replace(' (manual review)','')).join(' · '):state.dietNotes?'Additional needs saved':'Let’s make this your table')+'</h2>'+(state.dietNotes?note('Additional notes saved. These need individual review and are not automatically matched.'):'')+button(n.length||state.dietNotes?'Edit my needs':'Set my dining needs','go','edit','linkbtn')+'</div>';}
 function diningOptions(v){return dishesFor(v).map(d=>({dish:d,e:dishEvaluation(d,v)}));}
@@ -237,7 +237,7 @@ function happyCards(){const deals=filteredHappyDeals();return deals.map((d,i)=>'
 function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).map(a=>'<p class="pr-note">'+esc(a.provider||'')+' <a href="'+safeUrl(a.providerUri)+'" target="_blank" rel="noopener noreferrer">Data provider ↗</a></p>').join('');}
 function happySearchView(){return button(state.happyDiscoveryBusy?'Checking venues…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Checking nearby venue websites…':'Move the map and stop to automatically search.'))+'</p>';}
 function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
-function happyDiscoveryView(){const r=state.happyDiscovery;return '<section class="card"><h2>Discover in this area</h2>'+note('One search checks up to 180 candidate venues across the visible city or metro area. Published website details are needed to show a Happy Hour pin.')+(r?.next_cursor!=null?button('Check more nearby venues','moreHappy','','secondary'):'')+'<p class="pr-note" role="status">'+esc(r?.error||r?.message||'This map area has not been checked in this session.')+'</p>'+(r?.counts?'<p class="pr-note">Website checks: '+r.counts.checked+' · Published specials: '+r.counts.published+' · Hours only: '+r.counts.hours_only+' · Unconfirmed: '+r.counts.unconfirmed+'</p>':'')+(r?.other?.length?'<details><summary>Other checked venues — unconfirmed ('+r.other.length+')</summary>'+r.other.map(p=>'<div class="pr-detail"><strong>'+esc(p.name)+'</strong><p>'+esc(p.address)+'</p>'+happyProviders(p.attributions)+note(p.reason||({location_unconfirmed:'Happy Hour text found, but the page could not be tied to this exact location.',mentioned:'Happy Hour mentioned; hours and deals could not both be extracted.'}[p.status])||'No complete published offer found in the pages checked.')+(p.source_url?'<a href="'+safeUrl(p.source_url)+'" target="_blank" rel="noopener noreferrer">Website evidence ↗</a>':'')+'</div>').join('')+'</details>':'')+note('Venue information: Google Maps. Website failures and missing evidence do not establish that a venue has no specials.')+'</section>';}
+function happyDiscoveryView(){const r=state.happyDiscovery;return '<section class="card"><h2>Discover in this area</h2>'+note('One search checks up to 180 candidate venues across the visible city or metro area. Published website details are needed to show a Happy Hour pin.')+(r?.next_cursor!=null?button('Check more nearby venues','moreHappy','','secondary'):'')+'<p class="pr-note" role="status">'+esc(r?.error||r?.message||'This map area has not been checked in this session.')+'</p>'+(r?.counts?'<p class="pr-note">Website checks: '+r.counts.checked+' · Published specials: '+r.counts.published+' · Hours only: '+r.counts.hours_only+' · Unconfirmed: '+r.counts.unconfirmed+'</p>':'')+(r?.other?.length?'<details><summary>Other checked venues — unconfirmed ('+r.other.length+')</summary>'+r.other.map(p=>'<div class="pr-detail"><strong>'+esc(p.name)+'</strong><p>'+esc(p.address)+'</p>'+happyProviders(p.attributions)+note(p.reason||({location_unconfirmed:'Happy Hour text found, but the page could not be tied to this exact location.',mentioned:'Happy Hour mentioned; hours and deals could not both be extracted.',hours_only:'Published hours found without a food or drink special.'}[p.status])||'No complete published offer found in the pages checked.')+(p.source_url?'<a href="'+safeUrl(p.source_url)+'" target="_blank" rel="noopener noreferrer">Website evidence ↗</a>':'')+'</div>').join('')+'</details>':'')+note('Venue information: Google Maps. Website failures and missing evidence do not establish that a venue has no specials.')+'</section>';}
 async function discoverHappy(more){
  if(!access||state.happyDiscoveryBusy||view!=='happy')return;
  if(Date.now()<happyRatePauseUntil){toast('Discovery is temporarily paused to protect request limits.');return;}
@@ -271,10 +271,12 @@ async function discoverHappy(more){
   counts.checked=byPlace.size;counts.published=0;counts.hours_only=0;counts.unconfirmed=0;
   for(const p of byPlace.values()){if(p.status==='published')counts.published++;else if(p.status==='hours_only')counts.hours_only++;else counts.unconfirmed++;}
   for(const p of data.results){
-   if(!['published','hours_only'].includes(p.status)||!locationPoint(p)||typeof p.excerpt!=='string'||!p.source_url?.startsWith('https://'))continue;
-   const duplicate=DEALS.some(d=>!d.discovered&&locationPoint(d)&&norm(d.name).includes(norm(p.name).split(' ').slice(0,2).join(' '))&&miles(d.latitude,d.longitude,p.latitude,p.longitude)<.1);
+   if(p.status!=='published'||!locationPoint(p)||typeof p.excerpt!=='string'||!p.source_url?.startsWith('https://'))continue;
+   const duplicate=DEALS.some(d=>d.id!=='discovered:'+p.place_id&&locationPoint(d)&&
+    miles(d.latitude,d.longitude,p.latitude,p.longitude)<.1&&
+    (norm(d.name)===norm(p.name)||(!d.discovered&&norm(p.address)&&norm(d.address)===norm(p.address)&&norm(d.name).includes(norm(p.name).split(' ').slice(0,2).join(' ')))));
    if(duplicate)continue;
-   const report={id:'discovered:'+p.place_id,name:p.name,address:p.address,latitude:p.latitude,longitude:p.longitude,active:true,schedule:[],offer:(p.status==='hours_only'?'Published hours only; deal details could not be extracted. ':'')+p.excerpt,source_url:p.source_url,checked_on:p.checked_at.slice(0,10),expires_on:p.valid_until.slice(0,10),valid_until:p.valid_until,discovered:true,attributions:p.attributions};
+   const report={id:'discovered:'+p.place_id,name:p.name,address:p.address,latitude:p.latitude,longitude:p.longitude,active:true,schedule:[],offer:p.excerpt,source_url:p.source_url,checked_on:p.checked_at.slice(0,10),expires_on:p.valid_until.slice(0,10),valid_until:p.valid_until,discovered:true,attributions:p.attributions};
    DEALS=DEALS.filter(d=>d.id!==report.id);DEALS.push(report);
    if(diagnostic&&p.status==='published')publishedCards.add(report.id);
   }
@@ -283,7 +285,7 @@ async function discoverHappy(more){
    diagnostic.candidates??=data.venues_found??null;
    Object.assign(diagnostic,{checked:counts.checked,published:counts.published,hoursOnly:counts.hours_only,unconfirmed:counts.unconfirmed});
   }
-  const other=[...byPlace.values()].filter(p=>!['published','hours_only'].includes(p.status));
+  const other=[...byPlace.values()].filter(p=>p.status!=='published');
   state.happyDiscovery={next_cursor:data.next_cursor,other,counts,byPlace,partial:!!(state.happyDiscovery?.partial||data.partial),message:'Checking venue websites across this map… '+(data.partial?'Some map sections could not be searched. ':'')+'Website reports are unconfirmed until you verify with the venue.'};
   queueHappyPaint();
  };
@@ -328,7 +330,7 @@ async function discoverHappy(more){
   if(happyAbort===controller)happyAbort=null;if(current()){state.happyDiscoveryBusy=false;paint();}}
 }
 function happyView(){return '<p class="pr-note">Move the map to explore. The list and published happy hour pins refresh automatically when you stop. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Move the map to explore</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
- '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="muted">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div><div class="pr-coverage">'+badge('CENTRAL TEXAS')+'<span>'+DEALS.length+' source-linked locations · coverage is growing</span></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling. Specials are not matched to dietary needs.');}
+ '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="muted">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling.');}
 function happyDetailView(){const d=DEALS.find(d=>d.id===detail);if(!d)return happyView();if(d.discovered)return '<div class="pr-eyebrow">AUTOMATIC WEBSITE REPORT · CONFIRM WITH VENUE</div>'+heading(d.name,d.address)+'<div class="card"><h3>Published hours & specials</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+note('Website text found '+d.checked_on+'. This is not a confirmation that the offer is available today. Check dates, restrictions and the exact location before traveling.')+button('Get directions','directions',d.id,'secondary')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>'+happyProviders(d.attributions)+note('Venue information: Google Maps. Automatically found reports are temporary and cannot yet be saved.');return '<div class="pr-eyebrow">HAPPY HOUR · RESTAURANT DETAILS</div>'+heading(d.name,d.address)+'<div class="card"><h3 class="pr-label">Happy Hour times</h3>'+d.schedule.map(s=>'<div class="pr-detail"><strong>'+esc(s.days.map(n=>DAY[n-1]).join(' · '))+'</strong><p>'+clock(s.start)+'–'+clock(s.end)+'</p></div>').join('')+note('Local restaurant time · '+d.timezone)+'</div><div class="card"><h3 class="pr-label">Specials & restrictions</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+button(state.savedDeals.includes(d.id)?'Saved special':'Save special','deal',d.id,'primary')+button('Get directions','directions',d.id,'secondary')+note('Source checked '+d.checked_on+'. Schedules, availability and prices can change; confirm with the restaurant.')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>';}
 let happySnapshotTrigger=null,happySnapshotOverflow=null;
 function openHappySnapshot(id){
@@ -444,6 +446,40 @@ function libraryRecipesView(){
  '</div><section id="prRecipeMatches" tabindex="-1" aria-label="Recipe search results">'+(state.recipeSearching?'<div class="pr-empty" role="status"><h2>Finding recipes that match your ingredients…</h2><p>Looking through published recipes for your kitchen.</p></div>':'')+(state.recipeResultsReady?'<div class="pr-match-heading" role="status"><h2>We found '+matches.length+' matching recipe'+(matches.length===1?'':'s')+'</h2><p>'+esc(state.recipeCollectionFallback?'All recipes — expanded search':state.recipeCollection==='everyday'?'Everyday favorites':'All recipes')+' · '+esc(state.pantryText)+'</p>'+button('Change ingredients or collection','editPantry','','secondary')+'</div>'+(state.recipeCollectionFallback?note('No everyday favorites fit this search. These options come from All Recipes and still use your ingredients.'): '')+(matches.some(m=>m.matched_count/m.required_count<0.5)?note('A few things to buy: some options use part of your pantry and need up to three more ingredients. Each card lists exactly what is missing.'): '')+recipeRoundView()+matches.map(m=>'<button type="button" class="card pr-recipe-match" data-pro-action="matchedRecipe" data-value="'+esc(m.recipe.id)+'"><span class="pr-eyebrow">'+(m.matched_count/m.required_count<0.5?'A FEW THINGS TO BUY · YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':m.missing.length?'YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':'YOU HAVE EVERYTHING')+'</span><strong>'+esc(m.recipe.name)+'</strong><span>'+esc(m.recipe.category)+'</span><span class="pr-have">Have: '+esc(m.used.join(', '))+'</span><span class="pr-missing">'+(m.missing.length?'Missing '+m.missing.length+': '+esc(m.missing.join(' · ')):'You have everything listed—check quantities.')+'</span>'+(m.unused.length?'<small>Not used: '+esc(m.unused.join(', '))+'</small>':'')+'<b>See recipe ↗</b></button>').join('')+(!matches.length?'<div class="pr-empty"><h3>No close matches yet.</h3><p>No published recipes fit yet, including options needing up to three more ingredients. Add kitchen ingredients, try another category, or try All recipes.</p></div>':''):'')+
  '</section>'+ (state.savedRecipes.length?'<h3 class="pr-label">Your saved recipes</h3><div class="pr-group">'+state.savedRecipes.map(r=>row(r.name,r.category,'recipe',r.id)).join('')+'</div>':'');
 }
+function diverseRecipeMatches(matches){
+ const eligible=matches.filter(m=>m.recipe&&Array.isArray(m.missing)&&m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||m.missing.length<=3));
+ eligible.sort((a,b)=>a.missing.length-b.missing.length||b.matched_count-a.matched_count);
+ const families=[
+  ['scrambled eggs',/scrambl.*eggs?|eggs?.*scrambl/],['omelet',/omelett?e?|frittata/],
+  ['pancakes',/pancakes?|crepes?/],['fried rice',/fried rice/],['chicken and rice',/arroz con pollo|chicken.*rice|rice.*chicken/],
+  ['macaroni and cheese',/macaroni.*cheese|mac and cheese/],['creamy pasta',/alfredo|carbonara|creamy.*pasta/],
+  ['pasta with tomato',/spaghetti|bolognese|marinara/],['baked potato',/baked potato|potato gratin|scalloped potato/],
+  ['potato skillet',/hash brown|potato hash/],['mashed potato',/mashed potato/],
+  ['roast chicken',/roast chicken|roasted chicken|baked chicken/],['fried chicken',/fried chicken|chicken tender/]
+ ];
+ const ids=new Set(),titles=new Set(),sources=new Set(),limitedFamilies=new Map(),tiers=new Map();
+ for(const match of eligible){
+  const r=match.recipe,title=norm(r.name);
+  let source='';try{const u=new URL(r.original_source_url||r.source_url);source=u.hostname+u.pathname.replace(/\/$/,'');}catch{}
+  if(ids.has(r.id)||titles.has(title)||(source&&sources.has(source)))continue;
+  const family=families.find(([,pattern])=>pattern.test(title))?.[0]||norm(r.category)||'other';
+  const count=limitedFamilies.get(family)||0;
+  if((family==='scrambled eggs'&&count>=1)||(family==='omelet'&&count>=2))continue;
+  limitedFamilies.set(family,count+1);ids.add(r.id);titles.add(title);if(source)sources.add(source);
+  const tier=match.missing.length;
+  if(!tiers.has(tier))tiers.set(tier,new Map());
+  const group=tiers.get(tier);
+  if(!group.has(family))group.set(family,[]);
+  group.get(family).push(match);
+ }
+ const ordered=[];
+ for(const groups of tiers.values()){
+  while([...groups.values()].some(queue=>queue.length)){
+   for(const queue of groups.values())if(queue.length)ordered.push(queue.shift());
+  }
+ }
+ return ordered.slice(0,30);
+}
 async function findPantryRecipes(){
  if(!access||state.recipeSearching)return;const input=screen.querySelector('#prPantry');if(input)state.pantryText=input.value;
  const parsed=pantryParsed(state.pantryText),pantry=parsed.ingredients;
@@ -453,16 +489,25 @@ async function findPantryRecipes(){
  try{
   const r=await client().rpc('match_pro_pantry_recipes_v4',{p_collection:state.recipeCollection,p_pantry:pantry,p_require_all:false,p_assume_staples:state.assumeStaples,p_category:state.category==='All'?null:state.category,p_limit:30});
   if(e!==epoch||id!==user()?.id||request!==state.recipeRequest)return;if(r.error)throw Error('Recipe matching is unavailable. Your ingredients are still here—please try again.');
-  state.recipeMatches=Array.isArray(r.data?.matches)?r.data.matches.filter(m=>m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||(Array.isArray(m.missing)&&m.missing.length<=3))):[];state.recipeMatches.sort((a,b)=>(a.missing?.length??Infinity)-(b.missing?.length??Infinity)||b.matched_count-a.matched_count);// Keep complete matches first, then alternate dish categories within each missing-count tier.
-  const diversified=[];const tiers=new Map();for(const m of state.recipeMatches){const n=m.missing?.length??Infinity;if(!tiers.has(n))tiers.set(n,new Map());const groups=tiers.get(n);const name=(m.recipe?.name||'').toLowerCase();const family=/scrambled|omelet|omelette|frittata|tortilla espa/.test(name)?'eggs':/french fries|hash brown|baked potato|mashed potato/.test(name)?'potatoes':/chicken/.test(name)?'chicken':/pasta|spaghetti|alfredo|macaroni/.test(name)?'pasta':m.recipe?.category||'other';if(!groups.has(family))groups.set(family,[]);groups.get(family).push(m);}for(const groups of tiers.values()){while([...groups.values()].some(g=>g.length)){for(const g of groups.values())if(g.length)diversified.push(g.shift());}}state.recipeMatches=diversified.slice(0,30);state.recipeCollectionFallback=!!r.data?.collection_fallback;state.recipeMatchCount=Number(r.data?.count)||0;state.recipeResultsReady=true;
+  state.recipeMatches=diverseRecipeMatches(Array.isArray(r.data?.matches)?r.data.matches:[]);
+ state.recipeCollectionFallback=!!r.data?.collection_fallback;state.recipeMatchCount=Number(r.data?.count)||0;state.recipeResultsReady=true;
  }catch(err){if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeError=err.message;}}
  finally{if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeSearching=false;if(view==='recipes'){render();if(state.recipeError){toast(state.recipeError);}screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});}}}
 }
+function recipeSource(r){
+ const source=safeUrl(r.source_url);
+ const original=safeUrl(r.original_source_url||r.source_url);
+ if(source==='#'&&original==='#')return note('The source link is unavailable for this saved recipe.');
+ return '<p class="pr-note">'+esc(r.attribution||'Wikibooks Cookbook contributors')+
+  (original!=='#'?' · <a href="'+original+'" target="_blank" rel="noopener noreferrer">Original recipe</a>':'')+
+  (source!=='#'&&source!==original?' · <a href="'+source+'" target="_blank" rel="noopener noreferrer">Archived recipe</a>':'')+
+  (r.source_kind==='public_recipe_reference'?'':' · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>')+'</p>';
+}
 function recipeView(){
  const r=state.recipe?.id===detail?state.recipe:state.savedRecipes.find(x=>x.id===detail);if(!r)return recipesView();
- return '<div class="pr-eyebrow">'+esc(r.category)+' · '+esc(r.time_text||'See recipe for timing')+'</div>'+heading(r.name,r.servings_text?'Serves '+r.servings_text:'Review quantities before cooking')+note('Check suitability for your own needs before cooking. Matches compare ingredient names, not quantities or prepared forms.')+(r.pantry_match?'<div class="card"><h3>From your kitchen</h3><p>Matched '+r.pantry_match.matched_count+' of '+r.pantry_match.required_count+' required ingredient names.</p><p>'+esc(r.pantry_match.missing.length?'Still needed: '+r.pantry_match.missing.join(' · '):'Check that you have the listed amounts and prepared forms.')+'</p>'+note('Optional ingredients are listed in the full recipe below.')+'</div>':'')+'<h3 class="pr-label">Ingredients</h3><div class="pr-group">'+(r.ingredients||[]).map(x=>'<div class="pr-detail">'+esc(x)+'</div>').join('')+'</div><h3 class="pr-label">Method</h3><div class="pr-group">'+(r.steps||[]).map((x,i)=>'<div class="pr-method"><b>'+(i+1)+'</b><p>'+esc(x)+'</p></div>').join('')+'</div>'+(r.notes?.length?note(r.notes.join(' ')):'')+button(r.generated?'Back to pantry ideas':'Back to ingredient matches','again','','primary')+button(state.savedRecipes.some(x=>x.id===r.id)?'Saved to your recipes':'Save recipe','saveRecipe',r.id,'primary')+(r.generated?'<p class="pr-note">AI-generated recipe idea. Review amounts, prepared forms and cooking instructions. Saved dietary needs have not been applied.</p>':'<p class="pr-note">'+esc(r.attribution||'Wikibooks Cookbook contributors')+' · <a href="'+safeUrl(r.source_url)+'" target="_blank" rel="noopener noreferrer">'+(r.original_source_url?'Archived USDA recipe':'Original recipe')+'</a>'+(r.source_kind==='public_recipe_reference'?'':' · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>')+'</p>');
+ return '<div class="pr-eyebrow">'+esc(r.category)+' · '+esc(r.time_text||'See recipe for timing')+'</div>'+heading(r.name,r.servings_text?'Serves '+r.servings_text:'Review quantities before cooking')+recipeSource(r)+note('Check suitability for your own needs before cooking. Matches compare ingredient names, not quantities or prepared forms.')+(r.pantry_match?'<div class="card"><h3>From your kitchen</h3><p>Matched '+r.pantry_match.matched_count+' of '+r.pantry_match.required_count+' required ingredient names.</p><p>'+esc(r.pantry_match.missing.length?'Still needed: '+r.pantry_match.missing.join(' · '):'Check that you have the listed amounts and prepared forms.')+'</p>'+note('Optional ingredients are listed in the full recipe below.')+'</div>':'')+'<h3 class="pr-label">Ingredients</h3><div class="pr-group">'+(r.ingredients||[]).map(x=>'<div class="pr-detail">'+esc(x)+'</div>').join('')+'</div><h3 class="pr-label">Method</h3><div class="pr-group">'+(r.steps||[]).map((x,i)=>'<div class="pr-method"><b>'+(i+1)+'</b><p>'+esc(x)+'</p></div>').join('')+'</div>'+(r.notes?.length?note(r.notes.join(' ')):'')+button(r.generated?'Back to pantry ideas':'Back to ingredient matches','again','','primary')+button(state.savedRecipes.some(x=>x.id===r.id)?'Saved to your recipes':'Save recipe','saveRecipe',r.id,'primary');
 }
-function aboutView(){return note('Pro testing revision: happy-discovery-9 · '+DISHES.length+' dish/order records · '+(root.tableRecBuild?'Build '+root.tableRecBuild.number:'Web preview'))+heading(access?'Your Pro access is active':'A little more TableRec.','No payment is collected in this build.')+'<div class="pr-group"><div class="pr-detail"><strong>Built around your dining life</strong><p>Happy Hours in Discover. Dining Needs in Profile. Cook at home in Run It.</p></div><div class="pr-detail"><strong>Real coverage, clear limits</strong><p>Recipes link to published Wikibooks and USDA Team Nutrition references. Happy Hour discovery checks the current map area. Official restaurant menu claims and their limits appear on the restaurant’s details.</p></div><div class="pr-detail"><strong>Your private account</strong><p>Preferences, saved recipes, and saved specials use private account storage. No purchase flow is active. Run It stays free and unlimited.</p></div></div>';}
+function aboutView(){return heading(access?'Your Pro access is active':'TableRec Pro','Happy Hour Locator and Cook at Home')+note('$2.99 per month. First Round members receive complimentary Pro access. Restaurant Run It remains free. Membership purchases are currently closed.');}
 function lockedView(){return '<div class="pr-empty">'+icon('needs')+'<h2>A little more with Pro.</h2><p>Discover specials and find your next home-cooked favorite. Membership purchases are not open yet. You have not been charged.</p>'+button('Membership details','go','about','primary')+'</div>';}
 function safeUrl(url){try{const u=new URL(url);return ['https:','http:'].includes(u.protocol)?esc(u.href):'#';}catch{return '#';}}
 function browseCoords(){try{return typeof currentTableScoreCoords==='function'?currentTableScoreCoords():null;}catch{return null;}}
@@ -486,17 +531,16 @@ async function loadAccount(force=false){
  const id=user()?.id,e=epoch;if(!id)return;loading=true;errorText='';render();
  loadPromise=(async()=>{try{
  const c=client();if(!c)throw Error('Please sign in again.');
- const [status,prefs]=await Promise.all([c.rpc('has_tablerec_pro'),c.from('user_dining_preferences').select('needs,notes').eq('user_id',id).maybeSingle()]);
- if(epoch!==e||user()?.id!==id)return;if(status.error||prefs.error)throw Error('Check your connection and try again.');
- access=status.data===true;state.needs=prefs.data?.needs||[];state.dietNotes=prefs.data?.notes||'';
+ const status=await c.rpc('has_tablerec_pro');
+ if(epoch!==e||user()?.id!==id)return;if(status.error)throw Error('Check your connection and try again.');
+ access=status.data===true;
  if(access){const results=await Promise.all([
  c.from('pro_notebooks').select('document,revision').eq('user_id',id).maybeSingle(),c.rpc('pro_recipe_summary'),
- c.from('happy_hour_offers').select('*').eq('active',true).gte('expires_on',new Date().toISOString().slice(0,10)),
- c.from('restaurants').select('id,name,cuisine,city,address').order('name').limit(500)]);
+ c.from('happy_hour_offers').select('*').eq('active',true).gte('expires_on',new Date().toISOString().slice(0,10))]);
  if(epoch!==e||user()?.id!==id)return;if(results.some(r=>r.error))throw Error('Some account data could not load. Try again.');
- const [book,summary,deals,places]=results;const doc=book.data?.document||{};revision=book.data?.revision||0;saveConflict=false;
+ const [book,summary,deals]=results;const doc=book.data?.document||{};revision=book.data?.revision||0;saveConflict=false;
  state.savedDeals=Array.isArray(doc.savedDeals)?doc.savedDeals:[];state.savedRecipes=Array.isArray(doc.savedRecipes)?doc.savedRecipes:[];state.trip=doc.trip||state.trip;state.journal=Array.isArray(doc.journal)?doc.journal:[];
- state.recipeSummary=summary.data||{count:0,categories:[]};DEALS=deals.data||[];VENUES=(places.data||[]).map(v=>({...v,area:v.city||v.address||'Location not listed',cuisine:v.cuisine||'Restaurant',price:0,data:{}}));
+ state.recipeSummary=summary.data||{count:0,categories:[]};DEALS=deals.data||[];
  }loaded=true;updateEntries();
  }catch(err){if(epoch===e)errorText=err.message;}finally{if(epoch===e){loading=false;loadPromise=null;render();}}})();return loadPromise;
 }
@@ -557,11 +601,12 @@ function bind(){
   if(t.id==='prBudget'){state.budget=+t.value;render();}
  });
 }
-function entry(title,sub,next,ico){if(next==='happy'){const n=document.createElement('div');n.className='tr-happy-compact';n.dataset.trProEntry=next;n.innerHTML='<button type="button" class="secondary tr-discover-friends"><span class="tr-quick-icon" aria-hidden="true">'+icon('happy')+'</span><span class="tr-compact-pro">PRO</span><strong>Happy Hour</strong><small>Find nearby deals.</small><span class="tr-quick-cta">Explore deals ›</span></button>';n.querySelector('button').addEventListener('click',()=>open(next));return n;}const n=document.createElement('div');n.className='card pr-profile-entry';n.dataset.trProEntry=next;n.innerHTML='<button type="button"><span class="pr-feature-icon">'+icon(ico||next)+'</span><span class="pr-row-text"><span class="pr-feature-kicker">A LITTLE MORE WITH PRO</span><strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small><span class="pr-feature-cta">'+(next==='happy'?'Find your next happy hour':next==='recipes'?'Cook with what you have':'Make it personal')+' ↗</span></span>'+icon('arrow')+'</button>';n.querySelector('button').addEventListener('click',()=>open(next));return n;}
+function entry(title,sub,next,ico){if(next==='happy'){const n=document.createElement('div');n.className='tr-happy-compact';n.dataset.trProEntry=next;n.innerHTML='<button type="button" class="secondary tr-discover-friends"><span class="tr-quick-icon" aria-hidden="true">'+icon('happy')+'</span><span class="tr-compact-pro">PRO</span><strong>Happy Hour Locator</strong><small>Find nearby deals.</small><span class="tr-quick-cta">Explore deals ›</span></button>';n.querySelector('button').addEventListener('click',()=>open(next));return n;}const n=document.createElement('div');n.className='card pr-profile-entry';n.dataset.trProEntry=next;n.innerHTML='<button type="button"><span class="pr-feature-icon">'+icon(ico||next)+'</span><span class="pr-row-text"><span class="pr-feature-kicker">A LITTLE MORE WITH PRO</span><strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small><span class="pr-feature-cta">'+(next==='happy'?'Find your next happy hour':next==='recipes'?'Cook with what you have':'Explore Pro')+' ↗</span></span>'+icon('arrow')+'</button>';n.querySelector('button').addEventListener('click',()=>open(next));return n;}
 function updateEntries(){document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>{const k=n.dataset.trProEntry;const b=n.querySelector('.pr-badge');if(b)b.textContent=loaded?(access?'PRO':'PRO · LOCKED'):'PRO';const kkr=n.querySelector('.pr-feature-kicker');if(kkr)kkr.textContent=loaded&&!access?'UNLOCK WITH TABLEREC PRO':'A LITTLE MORE WITH PRO';if(k==='needs'&&loaded){const small=n.querySelector('small');if(small)small.textContent=state.needs.length?state.needs.length+' private dining needs saved':'Allergies, medical needs, and dietary preferences';}});}
 function mountEntries(){
  const add=(parent,title,sub,next,ico,anchor)=>{if(!parent||parent.querySelector('[data-tr-pro-entry="'+next+'"]'))return;const n=entry(title,sub,next,ico);if(anchor?.parentNode===parent)parent.insertBefore(n,anchor);else parent.append(n);};
- const p=document.getElementById('profile');add(p,'Your Dining Needs','Allergies, medical needs, and dietary preferences','needs','needs',document.getElementById('profileBadgeFolderCard'));
+ const profilePanel=document.getElementById('profile');
+ add(profilePanel,'TableRec Pro','Happy Hour Locator and Cook at Home','home','happy',document.getElementById('profileBadgeFolderCard'));
  const discover=document.getElementById('discoverHappyEntry')||document.getElementById('discover');add(discover,'Happy Hours','Good food. Better timing. Find nearby deals worth heading out for.','happy','happy',document.getElementById('locationCard'));
  const run=document.querySelector('#whereToEatModal .tr-modal-scroll');add(run,'Cook at home','What’s in your kitchen? Find recipes and see what’s missing.','recipes','recipes',run?.firstElementChild);
  updateEntries();

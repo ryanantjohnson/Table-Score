@@ -20,10 +20,14 @@ const assert=require('node:assert/strict');const {EventEmitter}=require('node:ev
  let r=await inspectWebsite(place,{read:async u=>({...pages[u],url:u})});assert.equal(r.status,'published');assert(r.source_url.endsWith('/happy-hour'));assert(!r.excerpt.includes('bad()'));
  r=await inspectWebsite({...place,formattedAddress:'999 Other Road, Elsewhere, TX 78628'},{read:async u=>({...pages[u],url:u})});assert.equal(r.status,'location_unconfirmed');
  r=await inspectWebsite(place,{read:async()=>({text:'User-agent: *\nDisallow: /'})});assert.equal(r.status,'blocked');
- const {createHandler,withinRadius,validBounds,searchSections}=await import('../supabase/functions/discover-happy-hours/handler.mjs');const cache=new Map();let pro=true,allowed=true,googleCalls=0,checks=0,providerFailures=0,secondPages=false,reservations=0,reservationCeiling=Infinity;const calls=[];
- const handler=createHandler({env:k=>({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'server-key',GOOGLE_PLACES_API_KEY:'google-key'})[k],inspect:async p=>{checks++;return {status:p.id==='p0'?'published':'not_found',source_url:'https://venue.example.com/happy-hour',excerpt:'Happy Hour weekdays 3pm–6pm, $5 beer.'};},fetcher:async(url,options)=>{
+ const {createHandler,withinRadius,validBounds,searchSections}=await import('../supabase/functions/discover-happy-hours/handler.mjs');const cache=new Map();let pro=true,allowed=true,googleCalls=0,checks=0,providerFailures=0,secondPages=false,reservations=0,reservationCeiling=Infinity,metroFixture=null;const calls=[];
+ const handler=createHandler({env:k=>({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'server-key',GOOGLE_PLACES_API_KEY:'google-key'})[k],inspect:async p=>{checks++;return {status:(metroFixture?Number(p.id.slice(metroFixture.name.length))<metroFixture.published:p.id==='p0')?'published':'not_found',source_url:'https://venue.example.com/happy-hour',excerpt:'Happy Hour weekdays 3pm–6pm, $5 beer.'};},fetcher:async(url,options)=>{
   calls.push({url,options});const json=x=>new Response(JSON.stringify(x));if(url.endsWith('/auth/v1/user'))return json({id:'tester'});if(url.endsWith('/has_tablerec_pro')){assert.equal(options.headers.Authorization,'Bearer user');return json(pro);}if(url.includes('/rpc/')){const body=JSON.parse(options.body);if(url.endsWith('/reserve_happy_staging_monthly_request'))return json(allowed&&++reservations<=reservationCeiling);if(url.endsWith('/consume_edge_rate_limit'))return json([{allowed}]);if(url.endsWith('/get_edge_cache'))return json(cache.get(body.p_cache_key)||null);if(url.endsWith('/set_edge_cache')){cache.set(body.p_cache_key,body.p_payload);return new Response(null,{status:204});}}
-  googleCalls++;if(providerFailures>0){providerFailures--;return new Response('{}',{status:500});}const body=JSON.parse(options.body);if(body.locationRestriction){assert(body.locationRestriction.rectangle.low);assert(body.locationRestriction.rectangle.high);}else assert.equal(body.locationBias.circle.center.latitude,42.3314);assert(['happy hour','drink specials','bar happy hour'].includes(body.textQuery));assert(url.endsWith('places:searchText'));assert(withinRadius({latitude:42.3314,longitude:-83.0458},{latitude:42.3314,longitude:-83.0458},5000));assert(!withinRadius({latitude:30,longitude:-97},{latitude:42.3314,longitude:-83.0458},5000));assert(!JSON.stringify(body).includes('Austin'));assert(options.signal);return json({...(secondPages&&!body.pageToken?{nextPageToken:'second-page'}:{}),places:Array.from({length:7},(_,i)=>({id:'p'+i,displayName:{text:'Venue '+i},formattedAddress:'12 Main Street Detroit MI 48226',location:{latitude:42.3314,longitude:-83.0458},businessStatus:'OPERATIONAL',websiteUri:'https://venue.example.com/'}))});
+  googleCalls++;if(providerFailures>0){providerFailures--;return new Response('{}',{status:500});}const body=JSON.parse(options.body);if(body.locationRestriction){assert(body.locationRestriction.rectangle.low);assert(body.locationRestriction.rectangle.high);}else assert.equal(body.locationBias.circle.center.latitude,42.3314);assert(['happy hour','drink specials','bar happy hour'].includes(body.textQuery));assert(url.endsWith('places:searchText'));assert(withinRadius({latitude:42.3314,longitude:-83.0458},{latitude:42.3314,longitude:-83.0458},5000));assert(!withinRadius({latitude:30,longitude:-97},{latitude:42.3314,longitude:-83.0458},5000));assert(!JSON.stringify(body).includes('Austin'));assert(options.signal);
+  if(metroFixture)return json({places:Array.from({length:metroFixture.candidates},(_,i)=>({id:metroFixture.name+i,
+   displayName:{text:'Fixture venue '+i},formattedAddress:'12 Main Street',
+   location:{latitude:metroFixture.latitude,longitude:metroFixture.longitude},businessStatus:'OPERATIONAL',websiteUri:'https://venue.example.com/'}))});
+  return json({...(secondPages&&!body.pageToken?{nextPageToken:'second-page'}:{}),places:Array.from({length:7},(_,i)=>({id:'p'+i,displayName:{text:'Venue '+i},formattedAddress:'12 Main Street Detroit MI 48226',location:{latitude:42.3314,longitude:-83.0458},businessStatus:'OPERATIONAL',websiteUri:'https://venue.example.com/'}))});
  }});
  const req=body=>new Request('https://function.test',{method:'POST',headers:{Authorization:'Bearer user',Origin:'capacitor://localhost'},body:JSON.stringify(body)}),area={latitude:42.3314,longitude:-83.0458,radius:5000};
  r=await handler(req(area));assert.equal(r.status,200);let data=await r.json();assert.equal(data.results.length,4);assert.equal(data.next_cursor,4);assert.equal(data.results[0].status,'published');assert.equal(googleCalls,1);assert.equal(checks,4);
@@ -43,5 +47,29 @@ const assert=require('node:assert/strict');const {EventEmitter}=require('node:ev
  begin=reservations;reservationCeiling=begin+9;const guarded=googleCalls;
  r=await handler(req({...area,bounds:{...bounds,north:42.54}}));assert.equal(r.status,200);assert.equal((await r.json()).partial,true);
  assert.equal(googleCalls-guarded,9,'Denied second pages do not reach the provider');
+ secondPages=false;reservationCeiling=Infinity;
+ for(const [name,latitude,longitude,candidates,published] of [
+  ['Austin',30.2672,-97.7431,16,6],['Houston',29.7604,-95.3698,20,7],
+  ['DFW',32.85,-97.04,20,8],['San Antonio',29.4241,-98.4936,18,6],
+  ['Waco',31.5493,-97.1467,8,3],['Temple',31.0982,-97.3428,6,2],['Denver',39.7392,-104.9903,18,5]
+ ]){
+  metroFixture={name,latitude,longitude,candidates,published};
+  const bounds={north:latitude+.2,south:latitude-.2,east:longitude+.2,west:longitude-.2},input={latitude,longitude,bounds};
+  async function measure(){
+   const start=performance.now();let cursor=0,first=null,found=0,checks=0,candidateCount=0;
+   do{
+    const res=await handler(req({...input,cursor}));assert.equal(res.status,200);
+    const page=await res.json();candidateCount=page.venues_found;
+    const hits=page.results.filter(row=>row.status==='published').length;
+    if(hits&&first===null)first=performance.now()-start;
+    checks+=page.results.length;found+=hits;cursor=page.next_cursor;
+   }while(cursor!==null);
+   assert.equal(candidateCount,candidates);assert.equal(checks,candidates);assert.equal(found,published);
+   return [Math.round(first),Math.round(performance.now()-start)];
+  }
+  const coldStart=googleCalls,cold=await measure(),beforeWarm=googleCalls,warm=await measure();
+  assert.equal(googleCalls,beforeWarm,'Warm map reuses the candidate list');
+  console.log(`FIXTURE ${name}: ${candidates} candidates, ${published} published, ${beforeWarm-coldStart}/0 cold/warm provider calls, first/full ms ${cold.join('/')}, ${warm.join('/')}`);
+ }
  assert(!JSON.stringify(data).includes('server-key'));console.log('PASS: nationwide coordinates, bounded discovery, batch continuation, cache, auth/budgets, robots, local identity, pinned public DNS, URL and content guards.');
 })().catch(e=>{console.error(e);process.exit(1);});
