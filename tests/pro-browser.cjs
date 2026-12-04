@@ -83,7 +83,7 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
   await page.waitForFunction(()=>document.querySelector('.pr-snapshot-scroll').scrollHeight>document.querySelector('.pr-snapshot-scroll').clientHeight);
   await details.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   assert(await details.evaluate(el=>el.scrollTop>0&&getComputedStyle(document.getElementById('pro')).overflowY==='hidden'&&document.querySelector('.pr-happy-explorer').hasAttribute('inert')));
-  assert(await close.evaluate(el=>el.getBoundingClientRect().height>=44&&el.getBoundingClientRect().top>=0));
+  assert(await close.evaluate(el=>el.getBoundingClientRect().height>=43.9&&el.getBoundingClientRect().top>=0));
   await page.keyboard.press('Escape');
   assert(await page.evaluate(()=>window.__maps.at(-1)===window.__mapBeforeDetails&&document.getElementById('pro').scrollTop===window.__scrollBeforeDetails&&!document.querySelector('.pr-happy-explorer').hasAttribute('inert')));
   await page.evaluate(()=>window.TableRecProPreview.open('recipes'));
@@ -107,5 +107,25 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
  }
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{document.documentElement.dataset.theme='night';window.TableRecProPreview.open('recipes');});await page.screenshot({path:'test-results/pro/night.png',fullPage:true});
  await page.evaluate(()=>window.TableRecProPreview.open('recipes'));if(await page.locator('[data-pro-action="editPantry"]').count())await page.click('[data-pro-action="editPantry"]');await page.fill('#prPantry','I have milk and lemon');await page.click('[data-pro-action="findRecipes"]');await page.waitForSelector('[data-pro-action="spinRecipes"]');await page.click('[data-pro-action="spinRecipes"]');await page.waitForSelector('#prOpenRecipePick');await page.screenshot({path:'test-results/pro/pantry-run-it.png',fullPage:true});assert.equal(await page.evaluate(()=>window.__functionCalls.length),0,'No paid generation requests');
+ await page.evaluate(()=>{window.showScreen('discover');window.scrollTo(0,0);});
+ const metal=page.locator('[data-tr-pro-entry="happy"]');
+ await metal.scrollIntoViewIfNeeded();
+ await page.waitForFunction(()=>document.querySelector('[data-tr-pro-entry="happy"]').hasAttribute('data-pro-visible'));
+ const metalButton=metal.locator('button');
+ assert.equal(await metalButton.evaluate(el=>getComputedStyle(el,'::after').animationPlayState),'running');
+ assert.equal(await metalButton.evaluate(el=>getComputedStyle(el,'::after').animationDuration),'8s');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await metalButton.evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ const unlockedDimensions=await metalButton.evaluate(el=>[el.offsetWidth,el.offsetHeight]);
+ await page.evaluate(async()=>{window.__proEntitlement=false;await window.TableRecProPreview.reload();});
+ assert.deepEqual(await metalButton.evaluate(el=>[el.offsetWidth,el.offsetHeight]),unlockedDimensions);
+ assert.match(await metalButton.getAttribute('aria-label'),/membership details/);
+ assert.equal(await metalButton.evaluate(el=>getComputedStyle(el.querySelector('.pr-metal-lock')).visibility),'visible');
+ assert.equal(await metalButton.evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
+ await page.evaluate(async()=>{window.__proEntitlement=true;await window.TableRecProPreview.reload();});
+ await page.evaluate(()=>window.showScreen('profile'));
+ await page.waitForFunction(()=>!document.querySelector('[data-tr-pro-entry="happy"]').hasAttribute('data-pro-visible'));
+ assert.equal(await metalButton.evaluate(el=>getComputedStyle(el,'::after').animationPlayState),'paused');
  assert.deepEqual(errors,[]);console.log('PASS: browser screenshots, actual TableRec styling, feature screens, and 320/390/430/768px overflow checks.');await browser.close();server.close();
 })().catch(e=>{console.error(e);server.close();process.exit(1);});

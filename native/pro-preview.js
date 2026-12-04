@@ -62,22 +62,55 @@ function heading(text,sub){return '<div class="pr-heading"><h2>'+esc(text)+'</h2
 function field(label,id,html){return '<div class="field"><label for="'+id+'">'+esc(label)+'</label>'+html+'</div>';}
 function select(id,items,value){return '<select id="'+id+'">'+items.map(x=>'<option value="'+esc(x)+'"'+(String(x)===String(value)?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select>';}
 const supportedViews=new Set(['home','happy','happyDetail','recipes','recipe','about']);
-let recipeReturn=null,happyFromDiscover=false;
-function go(next,id){if(!user())return;
+let recipeReturn=null,proOrigin=null,proParents=[],openedFromEntry=false,entitlementKnown=false;
+function go(next,id,{returning=false}={}){
+ if(!user())return;
+ if(!supportedViews.has(next))next='home';
  const restore=view==='recipe'&&next==='recipes'?recipeReturn:null;
  if(view==='recipes'&&next==='recipe')recipeReturn={scroll:screen.scrollTop,pick:state.recipeRoundPick};
- invalidateRecipeRound();if(restore)state.recipeRoundPick=restore.pick;if(!supportedViews.has(next))next='home';feature=next;view=next;detail=id||null;render();root.scrollTo(0,0);screen.scrollTop=restore?.scroll||0;syncProViewport();screen.querySelector('h1')?.focus({preventScroll:true});}
-function open(next='home'){
+ if(!returning&&next!==view){
+  if(proParents.at(-1)?.view===next)proParents.pop();
+  else proParents.push({view,detail});
+ }
+ invalidateRecipeRound();if(restore)state.recipeRoundPick=restore.pick;
+ view=next;detail=id||null;render();root.scrollTo(0,0);screen.scrollTop=restore?.scroll||0;
+ syncProViewport();screen.querySelector('h1')?.focus({preventScroll:true});
+}
+function open(next='home',fromEntry=false){
  invalidateRecipeRound();
  if(!supportedViews.has(next))next='home';
- sync();if(!user()||!screen){root.openAccount?.();return;}
- happyFromDiscover=next==='happy'&&document.getElementById('discover')?.classList.contains('active');
- feature=next;view=next;detail=null;
- const settings=document.getElementById('settingsModal');if(settings&&!settings.classList.contains('hidden'))root.closeSettings?.();
- if(typeof root.closeWhereToEat==='function')root.closeWhereToEat();
- root.showScreen('pro');render();screen.scrollTop=0;syncProViewport();void loadAccount();
+ sync();if(!user()||!screen){root.openAccount?.(()=>open(next,fromEntry));return;}
+ const run=document.getElementById('whereToEatModal');
+ const fromRun=!!run&&!run.classList.contains('hidden');
+ const active=document.querySelector('.screen.active');
+ if(active!==screen){
+  proOrigin={screen:active?.id||'profile',run:fromRun,scroll:root.scrollY||0,focus:document.activeElement,
+   runScroll:run?.querySelector('.tr-modal-scroll')?.scrollTop||0};
+ }
+ openedFromEntry=fromEntry;proParents=[];recipeReturn=null;
+ feature=next;view=fromEntry&&entitlementKnown&&!access?'about':next;detail=null;
+ const settings=document.getElementById('settingsModal');
+ if(settings&&!settings.classList.contains('hidden'))root.closeSettings?.();
+ if(fromRun){root.closeWhereToEat?.();if(proOrigin)proOrigin.scroll=root.scrollY||0;}
+ root.showScreen('pro',{restore:true});render();screen.scrollTop=0;syncProViewport();void loadAccount();
 }
-function back(){if(state.happySelected){closeHappySnapshot();return;}const parent={edit:'needs',venue:'needs',happyDetail:'happy',recipe:'recipes'}[view];if(parent)return go(parent);if(view==='happy'&&happyFromDiscover){happyFromDiscover=false;disposeHappyMap();return root.tableRecBack?.({discoverTop:true});}if(view!=='home'&&view!==feature)return go('home');if(!root.tableRecBack?.())root.showScreen('profile');}
+function back(){
+ if(state.happySelected){closeHappySnapshot();return true;}
+ const parent=proParents.pop();
+ if(parent){go(parent.view,parent.detail,{returning:true});return true;}
+ if(!screen?.classList.contains('active'))return false;
+ const origin=proOrigin;proOrigin=null;openedFromEntry=false;disposeHappyMap();
+ const destination=origin?.screen||'profile';
+ root.showScreen(destination,{restore:true});
+ root.scrollTo(0,destination==='discover'&&feature==='happy'&&!origin?.run?0:origin?.scroll||0);
+ if(origin?.run){
+  root.openWhereToEat?.({restore:true});
+  const run=document.querySelector('#whereToEatModal .tr-modal-scroll');
+  if(run)run.scrollTop=origin.runScroll;
+ }
+ if(origin?.focus?.isConnected)origin.focus.focus({preventScroll:true});
+ return true;
+}
 let proIdleViewportHeight=0;
 function syncProViewport(){
  const active=!!screen?.classList.contains('active'),body=document.body;
@@ -101,9 +134,9 @@ root.addEventListener('resize',syncProViewport);
 document.addEventListener('focusin',syncProViewport);
 document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
 function clear(){
- clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;happyFromDiscover=false;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
  const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
- document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>n.remove());clearing=false;
+ document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>{entryObserver?.unobserve(n);n.remove();});clearing=false;
 }
 function render(){
  if(!screen)return;closeHappySnapshot(false);disposeHappyMap();
@@ -596,7 +629,8 @@ async function loadAccount(force=false){
  const c=client();if(!c)throw Error('Please sign in again.');
  const status=await c.rpc('has_tablerec_pro');
  if(epoch!==e||user()?.id!==id)return;if(status.error)throw Error('Check your connection and try again.');
- access=status.data===true;
+ access=status.data===true;entitlementKnown=true;updateEntries();
+ if(!access&&openedFromEntry&&screen?.classList.contains('active')){view='about';detail=null;}
  if(access){const results=await Promise.all([
  c.from('pro_notebooks').select('document,revision').eq('user_id',id).maybeSingle(),c.rpc('pro_recipe_summary'),
  c.from('happy_hour_offers').select('*').eq('active',true).gte('expires_on',new Date().toISOString().slice(0,10))]);
@@ -664,14 +698,38 @@ function bind(){
   if(t.id==='prBudget'){state.budget=+t.value;render();}
  });
 }
-function entry(title,sub,next,ico){if(next==='happy'){const n=document.createElement('div');n.className='tr-happy-compact';n.dataset.trProEntry=next;n.innerHTML='<button type="button" class="secondary tr-discover-friends"><span class="tr-quick-icon" aria-hidden="true">'+icon('happy')+'</span><span class="tr-compact-pro">PRO</span><strong>Happy Hour Locator</strong><small>Find nearby deals.</small><span class="tr-quick-cta">Explore deals ›</span></button>';n.querySelector('button').addEventListener('click',()=>open(next));return n;}const n=document.createElement('div');n.className='card pr-profile-entry';n.dataset.trProEntry=next;n.innerHTML='<button type="button"><span class="pr-feature-icon">'+icon(ico||next)+'</span><span class="pr-row-text"><span class="pr-feature-kicker">A LITTLE MORE WITH PRO</span><strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small><span class="pr-feature-cta">'+(next==='happy'?'Find your next happy hour':next==='recipes'?'Cook with what you have':'Explore Pro')+' ↗</span></span>'+icon('arrow')+'</button>';n.querySelector('button').addEventListener('click',()=>open(next));return n;}
-function updateEntries(){document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>{const k=n.dataset.trProEntry;const b=n.querySelector('.pr-badge');if(b)b.textContent=loaded?(access?'PRO':'PRO · LOCKED'):'PRO';const kkr=n.querySelector('.pr-feature-kicker');if(kkr)kkr.textContent=loaded&&!access?'UNLOCK WITH TABLEREC PRO':'A LITTLE MORE WITH PRO';if(k==='needs'&&loaded){const small=n.querySelector('small');if(small)small.textContent=state.needs.length?state.needs.length+' private dining needs saved':'Allergies, medical needs, and dietary preferences';}});}
+const entryObserver=typeof root.IntersectionObserver==='function'?new root.IntersectionObserver(entries=>{
+ for(const item of entries)item.target.toggleAttribute('data-pro-visible',item.isIntersecting);
+}):null;
+const lockIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
+function entry(title,sub,next,ico){
+ const n=document.createElement('div');
+ n.className='pr-metal-entry'+(next==='happy'?' tr-happy-compact':'');
+ n.dataset.trProEntry=next;
+ const cta=next==='happy'?'Explore deals':next==='recipes'?'Cook with what you have':'Explore Pro';
+ n.innerHTML='<button type="button" class="pr-metal-button"><span class="pr-metal-top"><span class="pr-metal-icon" aria-hidden="true">'+icon(ico)+'</span><span class="pr-metal-emblem"><span class="pr-metal-lock">'+lockIcon+'</span>PRO</span></span>'+
+  '<strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small><span class="pr-metal-cta">'+cta+' ↗</span></button>';
+ n.querySelector('button').addEventListener('click',()=>open(next,true));
+ entryObserver?.observe(n);
+ return n;
+}
+function updateEntries(){
+ const unlocked=entitlementKnown&&access;
+ const locked=entitlementKnown&&!access||!user();
+ for(const n of document.querySelectorAll('.pr-metal-entry')){
+  const state=unlocked?'unlocked':locked?'locked':'unconfirmed';
+  if(n.dataset.proAccess===state)continue;
+  n.dataset.proAccess=state;
+  const title=n.querySelector('strong').textContent;
+  n.querySelector('button').setAttribute('aria-label',locked?title+' — Pro membership details':title);
+ }
+}
 function mountEntries(){
  const add=(parent,title,sub,next,ico,anchor)=>{if(!parent||parent.querySelector('[data-tr-pro-entry="'+next+'"]'))return;const n=entry(title,sub,next,ico);if(anchor?.parentNode===parent)parent.insertBefore(n,anchor);else parent.append(n);};
  const profilePanel=document.getElementById('profile');
  add(profilePanel,'TableRec Pro','Happy Hour Locator and Cook at Home','home','happy',document.getElementById('profileBadgeFolderCard'));
- const discover=document.getElementById('discoverHappyEntry')||document.getElementById('discover');add(discover,'Happy Hours','Good food. Better timing. Find nearby deals worth heading out for.','happy','happy',document.getElementById('locationCard'));
- const run=document.querySelector('#whereToEatModal .tr-modal-scroll');add(run,'Cook at home','What’s in your kitchen? Find recipes and see what’s missing.','recipes','recipes',run?.firstElementChild);
+ const discover=document.getElementById('discoverHappyEntry')||document.getElementById('discover');add(discover,'Happy Hour Locator','Find nearby deals.','happy','happy',document.getElementById('locationCard'));
+ const run=document.querySelector('#whereToEatModal .tr-modal-scroll');add(run,'Cook at Home','Find recipes with what you have.','recipes','recipes',run?.firstElementChild);
  updateEntries();
 }
 // Founder controls: database RLS is the authorization boundary.
@@ -798,7 +856,10 @@ proLandingStyles.textContent=`
 #pro :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){#pro .pr-feature-button{transition:none}}
 `;document.head.append(proLandingStyles);
-const origBack=root.tableRecBack;if(typeof origBack==='function')root.tableRecBack=function(){if(state.happySelected){closeHappySnapshot();return true;}const parent=({edit:'needs',venue:'needs',happyDetail:'happy',recipe:'recipes'})[view];if(screen?.classList.contains('active')&&parent){go(parent);return true;}if(screen?.classList.contains('active')&&view==='happy'&&happyFromDiscover){happyFromDiscover=false;disposeHappyMap();return origBack.call(this,{discoverTop:true});}return origBack.apply(this,arguments);};
+const origBack=root.tableRecBack;
+if(typeof origBack==='function')root.tableRecBack=function(){
+ return screen?.classList.contains('active')?back():origBack.apply(this,arguments);
+};
 root.TableRecProPreview={open,close:back,sync,reload:()=>loadAccount(true)};
 setInterval(sync,1000);sync();
 })(window);
@@ -856,7 +917,7 @@ proToolStyles.textContent=`
   background:var(--pro-tool-bg);color:var(--pro-tool-ink);border-radius:13px;
   padding:7px 8px 7px 13px;margin-bottom:12px
 }
-#pro .pr-snapshot-top button{min-width:44px;width:44px!important;min-height:44px;background:#fff0d7;color:#29211c;border-color:#fff0d7}
+#pro .pr-snapshot-top button{min-width:44px;width:44px!important;min-height:44px;height:44px;box-sizing:border-box;background:#fff0d7;color:#29211c;border-color:#fff0d7}
 #pro .pr-snapshot-scroll{overscroll-behavior:contain;touch-action:pan-y}
 #pro .pr-offer-panel,#pro .pr-schedule-panel{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--card)}
 #pro .pr-offer-panel .pr-preserve{font-size:16px;line-height:1.65;font-variant-numeric:tabular-nums}
@@ -882,3 +943,58 @@ proToolStyles.textContent=`
 }
 `;
 document.head.append(proToolStyles);
+
+const proEntryStyles=document.createElement('style');
+document.addEventListener('visibilitychange',()=>document.documentElement.toggleAttribute('data-pro-motion-hidden',document.hidden));
+proEntryStyles.textContent=`
+.pr-metal-entry{width:100%;min-width:0;margin:12px 0}
+.pr-metal-entry[data-tr-pro-entry="happy"]{margin:0;height:100%}
+.pr-metal-entry .pr-metal-button{
+  appearance:none;position:relative;isolation:isolate;overflow:hidden;display:grid;
+  grid-template-rows:auto auto 1fr auto;align-content:start;gap:6px;width:100%;margin:0;
+  min-height:132px;padding:12px 14px;text-align:start;white-space:normal;cursor:pointer;
+  border:1px solid #797577;border-radius:18px;background:linear-gradient(115deg,#504c4d,#282628 42%,#191819 69%,#3d393a);
+  color:#fff0db;box-shadow:inset 0 1px rgba(255,244,229,.14),0 3px 8px rgba(24,17,15,.18);
+  font-family:inherit;touch-action:manipulation
+}
+.pr-metal-entry[data-tr-pro-entry="happy"] .pr-metal-button{height:100%;min-height:150px}
+.pr-metal-button::before,.pr-metal-button::after{content:"";position:absolute;inset:0;pointer-events:none}
+.pr-metal-button::before{
+  z-index:-2;opacity:0;background:linear-gradient(115deg,#654332,#2c1d18 43%,#18110f 70%,#58301e)
+}
+.pr-metal-button::after{
+  z-index:-1;opacity:0;transform:translateX(-120%);
+  background:linear-gradient(112deg,transparent 22%,rgba(255,204,155,.19) 48%,rgba(255,231,202,.28) 50%,transparent 71%)
+}
+.pr-metal-entry[data-pro-access="unlocked"] .pr-metal-button{border-color:#b57e5b}
+.pr-metal-entry[data-pro-access="unlocked"] .pr-metal-button::before{opacity:1}
+.pr-metal-button .pr-metal-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pr-metal-icon{display:inline-grid;place-items:center;color:#e8d7c6}
+.pr-metal-icon svg,.pr-metal-lock svg{width:20px;height:20px;display:block}
+.pr-metal-button strong{font-size:17px;line-height:1.2;font-weight:900;letter-spacing:-.02em;color:inherit}
+.pr-metal-button small{display:block;font-size:12px;line-height:1.4;color:#f1dfcc}
+.pr-metal-emblem{
+  display:inline-flex;align-items:center;gap:4px;min-height:24px;border:1px solid #aaa4a5;border-radius:7px;
+  padding:2px 6px;background:rgba(16,13,13,.45);color:#f1e4df;font-size:10px;line-height:1;letter-spacing:.11em;font-weight:900
+}
+.pr-metal-lock{display:inline-grid;width:14px;place-items:center;color:#d8d6d7}
+.pr-metal-lock svg{width:13px;height:13px}
+.pr-metal-entry:not([data-pro-access="locked"]) .pr-metal-lock{visibility:hidden}
+.pr-metal-button .pr-metal-cta{color:#eee4df;font-weight:850;font-size:12px;line-height:1.35}
+.pr-metal-entry[data-pro-access="unlocked"] :is(.pr-metal-cta,.pr-metal-icon,.pr-metal-emblem){color:#ffbd8c}
+.pr-metal-entry[data-pro-access="unlocked"] .pr-metal-emblem{border-color:#b57e5b}
+.pr-metal-entry .pr-metal-button:focus-visible{outline:2px solid var(--ink,#35261e);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+  .pr-metal-button{transition:border-color .3s ease}
+  .pr-metal-button::before{transition:opacity .35s ease}
+  .pr-metal-entry[data-pro-access="unlocked"] .pr-metal-button::after{animation:pr-metal-sweep 8s ease-in-out infinite paused}
+  .pr-metal-entry[data-pro-access="unlocked"][data-pro-visible] .pr-metal-button::after{animation-play-state:running}
+  [data-pro-motion-hidden] .pr-metal-entry[data-pro-access="unlocked"][data-pro-visible] .pr-metal-button::after{animation-play-state:paused}
+  @keyframes pr-metal-sweep{
+    0%,78%{transform:translateX(-120%);opacity:0}
+    81%{opacity:1}
+    94%,100%{transform:translateX(120%);opacity:0}
+  }
+}
+`;
+document.head.append(proEntryStyles);

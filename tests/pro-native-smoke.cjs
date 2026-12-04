@@ -18,13 +18,13 @@ function setup({enabled=true,active=true,delay=0,native=false,offers=fixture.off
  w.currentTableScoreCoords=()=>({latitude:30.53,longitude:-97.69});
  w.showScreen=id=>{const prev=w.document.querySelector('.screen.active')?.id;if(prev!==id)stack.push(prev);w.document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));if(id==='profile')w.renderProfile();};
  w.tableRecBack=()=>{const prev=stack.pop()||'profile';w.document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===prev));return true;};
- w.signOut=async()=>{w.currentUser=null;};w.closeSettings=()=>{};w.closeWhereToEat=()=>{};w.openWhereToEat=()=>{w.__restaurantOpened=true;};
+ w.signOut=async()=>{w.currentUser=null;};w.closeSettings=()=>{};w.closeWhereToEat=()=>{w.__closeRunCalls=(w.__closeRunCalls||0)+1;w.document.getElementById('whereToEatModal').classList.add('hidden');if(w.__staleRunOrigin)w.showScreen(w.__staleRunOrigin);};w.openWhereToEat=options=>{w.__restaurantOpened=true;w.__runOptions=options;w.document.getElementById('whereToEatModal').classList.remove('hidden');};
  w.__restaurantSearch=[];w.tableRecInvokeRestaurant=async(name,args)=>{w.__restaurantSearch.push(args);if(w.__diningFailure)throw Error('offline');if(w.__delayDining)await new Promise(r=>setTimeout(r,50));return {data:{restaurants:[{google_place_id:'test-chipotle',name:'Chipotle Mexican Grill',address:'Georgetown, TX 78628',latitude:30.531,longitude:-97.691,country:'United States'},{place_id:'unrelated-cava',name:'Cava Mezze',address:'Washington, DC',latitude:38.9,longitude:-77,country:'United States'},{place_id:'no-coordinates',name:'Unknown Cafe',address:'Georgetown, TX 78628'},{place_id:'test-cava',name:'CAVA',address:'Round Rock, TX 78664',latitude:30.532,longitude:-97.692,country:'United States'}]},error:null};};
  w.__books={};w.__prefs={};w.__writes=[];w.__error=false;w.__conflict=false;
  const result=async data=>{if(delay)await new Promise(r=>setTimeout(r,delay));return w.__error?{error:{code:'offline'}}:{data,error:null};};
  w.__functionCalls=[];w.db={functions:{invoke:async(name,args)=>{if(name==='discover-happy-hours-staging'&&args.body.mode==='dining'){w.__localMenuArgs=args.body;return {data:{place_id:args.body.place_id,status:'published',checked_at:new Date().toISOString(),dishes:[{name:'Published dish',claims:['Vegan'],disclosures:[{label:'May contain',value:'Sesame'}],source_url:'https://menu.example.com'}]}};}if(name==='discover-happy-hours-staging'){w.__discoveryArgs=args;w.__discoveryCursors=(w.__discoveryCursors||[]).concat(args.body.cursor);if(w.__discoveryDelay)await new Promise(r=>setTimeout(r,w.__discoveryDelay));return (w.__discoveryReplies?.length?w.__discoveryReplies.shift():w.__discoveryReply)||{error:{message:'offline'}};}if(name==='restaurant-contact'){w.__contactCalls=(w.__contactCalls||[]).concat([args]);if(w.__contactDelay)await new Promise(r=>setTimeout(r,50));return w.__contactError?{error:{message:'offline'}}:{data:{place_id:args.body.place_id,phone:w.__noPhone?null:'+1 512-555-0123',attributions:[]}};}w.__functionCalls.push(name);throw Error('Cook at Home must not call a paid generation service');}},rpc:async(name,args)=>{
   const id=w.currentUser?.id;
-  if(name==='has_tablerec_pro')return result(active);
+  if(name==='has_tablerec_pro'){w.__entitlementChecks=(w.__entitlementChecks||0)+1;return result(w.__proEntitlement??active);}
   if(name==='pro_recipe_summary')return result(fixture.summary);
   if(name==='match_pro_pantry_recipes_v4'){w.__matchArgs=args;if(w.__matchError)return {error:{message:'offline'}};return result({collection_fallback:!!w.__collectionFallback,count:w.__matchEmpty?0:1,matches:w.__matchEmpty?[]:[{recipe,matched_count:w.__lowMatch?1:w.__fullMatch?5:3,required_count:5,percent:60,have:recipe.ingredients.slice(0,3),missing:w.__fullMatch?[]:recipe.ingredients.slice(3),optional:[],used:['lemon','milk'],unused:[]}]});}
   if(name==='save_pro_notebook'){
@@ -133,6 +133,25 @@ const flush=()=>new Promise(r=>setTimeout(r,30));
  idleMap.receive({event:'state',requestId:'sync',center:{lat:home.lat+.001,lng:home.lng},zoom:11});
  await new Promise(r=>setTimeout(r,750));
  assert.deepEqual(Array.from(w.__discoveryCursors),[0],'Overlapping native viewport reuses the completed search, including empty results');
+ w.close();
+ d=setup({active:false});w=d.window;
+ const entry=next=>w.document.querySelector('[data-tr-pro-entry="'+next+'"] button');
+ w.__staleRunOrigin='rate';entry('home').click();await flush();
+ assert.match(w.document.querySelector('#pro').textContent,/\$2\.99/);
+ assert.equal(entry('home').parentElement.dataset.proAccess,'locked');
+ assert.match(entry('home').getAttribute('aria-label'),/membership details/);
+ w.tableRecBack();assert(w.document.getElementById('profile').classList.contains('active'));
+ assert.equal(w.__closeRunCalls,undefined,'Closed Run It never changes Profile origin');
+ // First Round grants reach the client through the same server entitlement boolean.
+ w.__proEntitlement=true;await w.TableRecProPreview.reload();
+ for(const feature of ['home','happy','recipes'])assert.equal(entry(feature).parentElement.dataset.proAccess,'unlocked');
+ w.showScreen('discover');entry('happy').click();await flush();w.tableRecBack();
+ assert(w.document.getElementById('discover').classList.contains('active'));
+ delete w.__staleRunOrigin;w.openWhereToEat();entry('recipes').click();await flush();
+ assert(w.document.getElementById('whereToEatModal').classList.contains('hidden'));
+ w.tableRecBack();assert(!w.document.getElementById('whereToEatModal').classList.contains('hidden'));
+ assert(w.__runOptions.restore);
+ assert.equal(w.__entitlementChecks,2,'Entry appearance never adds entitlement requests');
  w.close();
  console.log('PASS: Pro placement, server access, real recipe collection, attributed recipes, consent/private preferences, honest unknowns, source-linked specials, persistent saves, conflicts, and account isolation.');
 })().catch(e=>{console.error(e);process.exit(1);});

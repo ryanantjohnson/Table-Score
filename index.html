@@ -11367,19 +11367,21 @@ const WHERE_RECENT_KEY="ts_where_recent_v1";
 const WHERE_RECENT_CONCEPT_KEY="ts_where_recent_concepts_v1";
 
 let whereOriginScreen=null;
-function openWhereToEat(){
+function openWhereToEat({restore=false}={}){
   whereOriginScreen=document.querySelector('section.screen.active')?.id||'home';
   const runScroller=document.querySelector(".where-eat-sheet .tr-modal-scroll");
-  if(runScroller){runScroller.style.paddingBottom="";runScroller.scrollTop=0;}
-  document.querySelector(".where-eat-sheet")?.classList.remove("where-result-focus");
+  if(runScroller&&!restore){runScroller.style.paddingBottom="";runScroller.scrollTop=0;}
+  if(!restore)document.querySelector(".where-eat-sheet")?.classList.remove("where-result-focus");
   document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.s==="runit"));
   const grid=document.getElementById("whereCuisineGrid");
   if(grid&&!grid.innerHTML){
     grid.innerHTML=WHERE_EAT_CUISINES.map(([label,key],i)=>`<button class="${i===0?"active":""}" data-cuisine="${key}" onclick="setWhereEatCuisine('${key}')">${label}</button>`).join("");
   }
-  document.getElementById("whereEatResult").innerHTML="";
-  document.getElementById("whereEatStatus").textContent="Choose your options, then let TableRec decide.";
-  document.getElementById("whereEatSpinBtn").textContent="RUN IT";
+  if(!restore){
+    document.getElementById("whereEatResult").innerHTML="";
+    document.getElementById("whereEatStatus").textContent="Choose your options, then let TableRec decide.";
+    document.getElementById("whereEatSpinBtn").textContent="RUN IT";
+  }
   lockBackgroundScroll();
   document.getElementById("whereToEatModal").classList.remove("hidden");
 }
