@@ -72,6 +72,20 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
  await page.evaluate(()=>{Object.defineProperty(window,'visualViewport',{configurable:true,value:undefined});document.activeElement.blur();window.TableRecProPreview.sync();});
  for(const width of [320,430,768,1200]){await page.setViewportSize({width,height:844});for(const view of ['happy','recipes','home']){await page.evaluate(v=>window.TableRecProPreview.open(v),view);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Overflow '+width+' '+view);assert(await page.evaluate(()=>{const p=document.getElementById('pro').getBoundingClientRect(),h=document.querySelector('.topbar').getBoundingClientRect();return p.top>=h.bottom-1&&p.bottom<=innerHeight+1;}),'Pro panel fits below header at '+width);if(view==='happy')assert(await page.evaluate(()=>document.querySelector('#prHappyResults').getBoundingClientRect().top>=document.querySelector('#prHappyMap').getBoundingClientRect().bottom),'List stays below map at '+width);}}
  await page.setViewportSize({width:1200,height:900});await page.evaluate(()=>window.TableRecProPreview.open('happy'));await page.screenshot({path:'test-results/pro/happy-desktop.png',fullPage:true});assert(await page.evaluate(()=>document.querySelector('#prHappyResults').getBoundingClientRect().top>=document.querySelector('#prHappyMap').getBoundingClientRect().bottom),'Full-width map above list');
+ await page.setViewportSize({width:320,height:568});
+ for(const theme of ['warm','night']){
+  await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;window.TableRecProPreview.open('home');},theme);
+  const going=page.locator('.pr-feature-going'),staying=page.locator('.pr-feature-staying');
+  assert.equal(await going.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(41, 33, 28)');
+  assert.equal(await going.locator('button').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 111, 33)');
+  assert.equal(await staying.locator('button').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(36, 22, 14)');
+  const footer=page.locator('.pr-landing footer');
+  await footer.scrollIntoViewIfNeeded();
+  assert(await footer.evaluate(el=>{
+   const footer=el.getBoundingClientRect(),panel=document.getElementById('pro').getBoundingClientRect();
+   return footer.bottom<=Math.min(panel.bottom,document.querySelector('.nav').getBoundingClientRect().top)+1&&footer.top>=panel.top;
+  }),theme+' footer is fully reachable above navigation');
+ }
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{document.documentElement.dataset.theme='night';window.TableRecProPreview.open('recipes');});await page.screenshot({path:'test-results/pro/night.png',fullPage:true});
  await page.evaluate(()=>window.TableRecProPreview.open('recipes'));if(await page.locator('[data-pro-action="editPantry"]').count())await page.click('[data-pro-action="editPantry"]');await page.fill('#prPantry','I have milk and lemon');await page.click('[data-pro-action="findRecipes"]');await page.waitForSelector('[data-pro-action="spinRecipes"]');await page.click('[data-pro-action="spinRecipes"]');await page.waitForSelector('#prOpenRecipePick');await page.screenshot({path:'test-results/pro/pantry-run-it.png',fullPage:true});assert.equal(await page.evaluate(()=>window.__functionCalls.length),0,'No paid generation requests');
  assert.deepEqual(errors,[]);console.log('PASS: browser screenshots, actual TableRec styling, feature screens, and 320/390/430/768px overflow checks.');await browser.close();server.close();

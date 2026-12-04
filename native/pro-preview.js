@@ -760,23 +760,27 @@ const origSignOut=root.signOut;if(typeof origSignOut==='function')root.signOut=a
 const proLandingStyles=document.createElement('style');
 proLandingStyles.textContent=`
 #pro .pr-landing-head{padding:22px 4px 20px}
-#pro .pr-landing-head h1{font-size:22px;margin:0 0 12px;font-weight:900}
-#pro .pr-landing-head h1 span{font-size:13px;border:1px solid currentColor;border-radius:5px;padding:3px 6px;vertical-align:middle}
+#pro .pr-landing-head h1{display:inline-flex;align-items:center;gap:9px;font-size:clamp(25px,7vw,32px);line-height:1.1;letter-spacing:-.055em;margin:0 0 14px;font-weight:950}
+#pro .pr-landing-head h1 span{font-size:11px;line-height:1;letter-spacing:.13em;background:#29211c;color:#fff0d7;border:1px solid var(--tr-orange,#f36f21);border-radius:6px;padding:6px 8px;font-weight:900}
 #pro .pr-landing-head h2{font-size:clamp(28px,8vw,42px);letter-spacing:-.04em;line-height:1.02;margin:0}
 #pro .pr-landing-head p,#pro .pr-landing footer p{margin:8px 0;color:var(--muted)}
 #pro .pr-feature-grid{display:grid;gap:12px}
 #pro .pr-feature-grid section{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);overflow:hidden;border:1px solid var(--line);border-radius:20px}
 #pro .pr-feature-grid img{width:100%;height:100%;min-height:186px;object-fit:cover}
 #pro .pr-feature-grid section>div{padding:16px 12px;align-self:center}
-#pro .pr-feature-going{color:#20110a;background:#ff914f}
+#pro .pr-feature-going{color:#fff0d7;background:#29211c;border-color:#6b5040}
 #pro .pr-feature-staying{color:#24190f;background:#fff0d7}
 [data-theme="night"] #pro .pr-feature-staying{color:#fff1d7;background:#35291f;border-color:#655343}
 #pro .pr-feature-context{font-size:11px;letter-spacing:.11em;text-transform:uppercase;font-weight:900}
 #pro .pr-feature-grid h3{color:inherit;font-size:clamp(17px,4.6vw,24px);margin:3px 0}
 #pro .pr-feature-grid p{margin:3px 0 9px;line-height:1.4}
 #pro .pr-feature-button{background:#24160e;color:#fff9ee;border:1px solid #24160e;min-height:44px;border-radius:12px;padding:8px 10px;font-weight:800;transition:transform .16s ease}
+#pro .pr-feature-going .pr-feature-context{color:#ffad79}
+#pro .pr-feature-going .pr-feature-button{background:var(--tr-orange,#f36f21);border-color:var(--tr-orange,#f36f21);color:#24160e}
+#pro .pr-feature-going .pr-feature-button:focus-visible{outline-color:#fff0d7}
 #pro .pr-feature-button:active{transform:translateY(2px)}
-#pro .pr-landing footer{text-align:center;padding:15px 0 0}
+#pro .pr-landing footer{text-align:center;padding:16px 4px 12px;scroll-margin-bottom:16px}
+#pro .pr-landing footer button{min-height:44px}
 #pro .pr-recipe-source{border:1px solid var(--line);background:var(--card);border-radius:15px;padding:12px;margin:12px 0}
 #pro .pr-recipe-source .primary{display:block;text-align:center;text-decoration:underline;text-underline-offset:3px;padding:12px}
 #pro :is(button,a,input,select,textarea):focus:not(:focus-visible),#pro h1:focus,#pro [tabindex="-1"]:focus{outline:none}
