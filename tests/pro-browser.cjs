@@ -74,6 +74,25 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
  await page.setViewportSize({width:1200,height:900});await page.evaluate(()=>window.TableRecProPreview.open('happy'));await page.screenshot({path:'test-results/pro/happy-desktop.png',fullPage:true});assert(await page.evaluate(()=>document.querySelector('#prHappyResults').getBoundingClientRect().top>=document.querySelector('#prHappyMap').getBoundingClientRect().bottom),'Full-width map above list');
  await page.setViewportSize({width:320,height:568});
  for(const theme of ['warm','night']){
+  await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;window.TableRecProPreview.open('happy');},theme);
+  const card=page.locator('[data-pro-action="happyDetail"]').first();
+  await card.scrollIntoViewIfNeeded();
+  await page.evaluate(()=>{window.__mapBeforeDetails=window.__maps.at(-1);window.__scrollBeforeDetails=document.getElementById('pro').scrollTop;});
+  await card.click();
+  const details=page.locator('.pr-snapshot-scroll'),close=page.getByRole('button',{name:'Close Happy Hour details'});
+  await page.waitForFunction(()=>document.querySelector('.pr-snapshot-scroll').scrollHeight>document.querySelector('.pr-snapshot-scroll').clientHeight);
+  await details.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  assert(await details.evaluate(el=>el.scrollTop>0&&getComputedStyle(document.getElementById('pro')).overflowY==='hidden'&&document.querySelector('.pr-happy-explorer').hasAttribute('inert')));
+  assert(await close.evaluate(el=>el.getBoundingClientRect().height>=44&&el.getBoundingClientRect().top>=0));
+  await page.keyboard.press('Escape');
+  assert(await page.evaluate(()=>window.__maps.at(-1)===window.__mapBeforeDetails&&document.getElementById('pro').scrollTop===window.__scrollBeforeDetails&&!document.querySelector('.pr-happy-explorer').hasAttribute('inert')));
+  await page.evaluate(()=>window.TableRecProPreview.open('recipes'));
+  const pantry=page.locator('.pr-pantry-form');
+  if(await pantry.isHidden())await page.click('[data-pro-action="editPantry"]');
+  assert.equal(await pantry.evaluate(el=>getComputedStyle(el).backgroundColor),theme==='night'?'rgb(53, 41, 31)':'rgb(255, 240, 215)');
+ }
+ await page.setViewportSize({width:320,height:568});
+ for(const theme of ['warm','night']){
   await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;window.TableRecProPreview.open('home');},theme);
   const going=page.locator('.pr-feature-going'),staying=page.locator('.pr-feature-staying');
   assert.equal(await going.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(41, 33, 28)');

@@ -107,6 +107,7 @@ function clear(){
 }
 function render(){
  if(!screen)return;closeHappySnapshot(false);disposeHappyMap();
+ screen.dataset.proView=view;
  const body=loading?'<div class="pr-empty"><h2>Getting your table ready…</h2><p>Loading your private account.</p></div>':errorText?'<div class="pr-empty"><h2>We couldn’t load this right now.</h2><p>'+esc(errorText)+'</p>'+button('Try again','retry','','primary')+'</div>':(!access&&!['home','about','edit','needs'].includes(view))?lockedView():{home:homeView,needs:needsView,edit:editView,venue:venueView,happy:happyView,happyDetail:happyDetailView,recipes:recipesView,recipe:recipeView,about:aboutView}[view]();
  screen.innerHTML='<div class="backline pr-backline">'+button(icon('back'),'back','','backbtn')+'<span class="muted">'+(view==='home'?'Profile':'TableRec Pro')+'</span></div>'+(view==='home'&&!loading&&!errorText?'':'<div class="pr-title"><h1 class="page-title" tabindex="-1">'+titles[view]+'</h1>'+(view==='home'?badge('PRO','pr-orange'):'')+'</div>')+body+'<div class="pr-feedback" role="status" aria-live="polite"></div>';
  if(view==='happy'&&access&&!loading&&!errorText)void mountHappyMap();
@@ -368,10 +369,10 @@ async function discoverHappy(more,manual=false){
    if(Date.now()<happyRatePauseUntil&&Number.isFinite(happyRatePauseUntil))queueHappyAutoDiscovery(happyMapVersion);
   }}
 }
-function happyView(){return '<p class="pr-note">Move the map to explore. The list and published happy hour pins refresh automatically when you stop. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Move the map to explore</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
- '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="muted">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling.');}
-function happyDetailView(){const d=DEALS.find(d=>d.id===detail);if(!d)return happyView();if(d.discovered)return '<div class="pr-eyebrow">AUTOMATIC WEBSITE REPORT · CONFIRM WITH VENUE</div>'+heading(d.name,d.address)+'<div class="card"><h3>Published hours & specials</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+note('Website text found '+d.checked_on+'. This is not a confirmation that the offer is available today. Check dates, restrictions and the exact location before traveling.')+button('Get directions','directions',d.id,'secondary')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>'+happyProviders(d.attributions)+note('Venue information: Google Maps. Automatically found reports are temporary and cannot yet be saved.');return '<div class="pr-eyebrow">HAPPY HOUR · RESTAURANT DETAILS</div>'+heading(d.name,d.address)+'<div class="card"><h3 class="pr-label">Happy Hour times</h3>'+d.schedule.map(s=>'<div class="pr-detail"><strong>'+esc(s.days.map(n=>DAY[n-1]).join(' · '))+'</strong><p>'+clock(s.start)+'–'+clock(s.end)+'</p></div>').join('')+note('Local restaurant time · '+d.timezone)+'</div><div class="card"><h3 class="pr-label">Specials & restrictions</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+button(state.savedDeals.includes(d.id)?'Saved special':'Save special','deal',d.id,'primary')+button('Get directions','directions',d.id,'secondary')+note('Source checked '+d.checked_on+'. Schedules, availability and prices can change; confirm with the restaurant.')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>';}
-let happySnapshotTrigger=null,happySnapshotOverflow=null;
+function happyView(){return '<p class="pr-note">Move the map to explore. The list and published happy hour pins refresh automatically when you stop. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Map controls</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
+ '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="pr-map-loading" role="status">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling.');}
+function happyDetailView(){const d=DEALS.find(d=>d.id===detail);if(!d)return happyView();if(d.discovered)return '<div class="pr-eyebrow">AUTOMATIC WEBSITE REPORT · CONFIRM WITH VENUE</div>'+heading(d.name,d.address)+'<div class="card pr-offer-panel"><h3>Published hours & specials</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+note('Website text found '+d.checked_on+'. This is not a confirmation that the offer is available today. Check dates, restrictions and the exact location before traveling.')+button('Get directions','directions',d.id,'secondary')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>'+happyProviders(d.attributions)+note('Venue information: Google Maps. Automatically found reports are temporary and cannot yet be saved.');return '<div class="pr-eyebrow">HAPPY HOUR · RESTAURANT DETAILS</div>'+heading(d.name,d.address)+'<div class="card pr-schedule-panel"><h3 class="pr-label">Happy Hour times</h3>'+d.schedule.map(s=>'<div class="pr-detail"><strong>'+esc(s.days.map(n=>DAY[n-1]).join(' · '))+'</strong><p>'+clock(s.start)+'–'+clock(s.end)+'</p></div>').join('')+note('Local restaurant time · '+d.timezone)+'</div><div class="card pr-offer-panel"><h3 class="pr-label">Specials & restrictions</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+button(state.savedDeals.includes(d.id)?'Saved special':'Save special','deal',d.id,'primary')+button('Get directions','directions',d.id,'secondary')+note('Source checked '+d.checked_on+'. Schedules, availability and prices can change; confirm with the restaurant.')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>';}
+let happySnapshotTrigger=null,happySnapshotOverflow=null,happySnapshotBackground=[];
 function openHappySnapshot(id){
  if(!access||view!=='happy'||!DEALS.some(d=>d.id===id))return;
  if(!state.happySelected){happySnapshotTrigger=document.activeElement;happySnapshotOverflow=document.body.style.overflow;}
@@ -379,17 +380,27 @@ function openHappySnapshot(id){
 }
 function renderHappySnapshot(){
  const d=DEALS.find(d=>d.id===state.happySelected);if(!d)return;
- let host=screen.querySelector('#prHappySnapshot');if(!host){host=document.createElement('div');host.id='prHappySnapshot';screen.append(host);}
+ let host=screen.querySelector('#prHappySnapshot');if(!host){
+  host=document.createElement('div');host.id='prHappySnapshot';
+  happySnapshotBackground=[...screen.children].filter(el=>!el.hasAttribute('inert'));
+  for(const el of happySnapshotBackground)el.setAttribute('inert','');
+  screen.append(host);
+ }
+ const snapshotScroll=host.querySelector('.pr-snapshot-scroll')?.scrollTop||0;
+ const savedFocus=host.contains(document.activeElement)&&document.activeElement.dataset.proAction==='deal';
  const oldDetail=detail;detail=d.id;const content=happyDetailView().replace('<h2>','<h2 id="prSnapshotTitle">');detail=oldDetail;
  host.innerHTML='<div class="pr-snapshot-backdrop"><section class="pr-snapshot" role="dialog" aria-modal="true" aria-labelledby="prSnapshotTitle" tabindex="-1"><div class="pr-snapshot-top"><strong>'+esc(d.name)+'</strong><button type="button" class="secondary" data-pro-action="closeHappy" aria-label="Close Happy Hour details">✕</button></div><div class="pr-snapshot-scroll">'+content+(canDiagnoseHappy()&&happyDiagnostic?button('Record venue confirmation','confirmHappySpecial',d.id):'')+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div></div></section></div>';
- host.querySelector('.pr-snapshot').focus();
+ host.querySelector('.pr-snapshot-scroll').scrollTop=snapshotScroll;
+ host.querySelector(savedFocus?'[data-pro-action="deal"]':'[data-pro-action="closeHappy"]')?.focus({preventScroll:true});
  screen.querySelectorAll('.pr-deal-card').forEach(b=>b.classList.toggle('pr-selected',b.dataset.value===d.id));
 }
 function closeHappySnapshot(restore=true){
  if(!state.happySelected)return;state.happySelected=null;screen?.querySelector('#prHappySnapshot')?.remove();
  document.body.style.overflow=happySnapshotOverflow??'';happySnapshotOverflow=null;
+ for(const el of happySnapshotBackground)el.removeAttribute('inert');
+ happySnapshotBackground=[];
  screen?.querySelectorAll('.pr-selected').forEach(b=>b.classList.remove('pr-selected'));
- if(restore){const target=happySnapshotTrigger?.isConnected?happySnapshotTrigger:screen?.querySelector('#prHappyMap');target?.focus?.();}happySnapshotTrigger=null;
+ if(restore){const target=happySnapshotTrigger?.isConnected?happySnapshotTrigger:screen?.querySelector('#prHappyMap');target?.focus?.({preventScroll:true});}happySnapshotTrigger=null;
 }
 function disposeHappyMap(){if(happyAbort){happyAbort.abort();happyAbort=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;}happyMapVersion++;clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=null;happyDiscoveryTimer=null;happyMapListener?.remove?.();happyMapListener=null;for(const marker of happyMarkers)marker.setMap?.(null);happyMarkers=[];happyMarkerKey='';happyMap?.dispose?.();happyMap=null;}
 function happyBoundsFromMap(map,host){
@@ -798,3 +809,76 @@ const trCompactStyle=document.createElement('style');trCompactStyle.textContent=
 const trEqualCards=document.createElement('style');trEqualCards.textContent=`#discoverQuickActions>#discoverHappyEntry{width:100%!important;min-width:0!important;justify-self:stretch!important;display:block!important}#discoverQuickActions .tr-happy-compact{display:block!important;width:100%!important;height:100%!important}#discoverQuickActions .tr-happy-compact>button{width:100%!important;height:100%!important}`;document.head.append(trEqualCards);
 
 ;(()=>{const style=document.createElement('style');style.textContent=`.pr-contact #prDiningContact{display:block;margin:12px 0}.pr-contact #prDiningContact a.primary{display:block;position:static;color:#fff!important;text-align:center;margin:0 0 12px}.pr-contact>a.linkbtn{display:block;position:static;margin:12px 0}.pr-contact{margin-bottom:32px;padding-bottom:16px}`;document.head.append(style)})();
+
+const proToolStyles=document.createElement('style');
+proToolStyles.textContent=`
+#pro[data-pro-view="happy"],#pro[data-pro-view="happyDetail"]{
+  --pro-tool-bg:#29211c;--pro-tool-ink:#fff0d7;--pro-tool-line:#7c5e4a;
+  --pro-tool-action:#f36f21;--pro-tool-action-ink:#24160e
+}
+#pro[data-pro-view="recipes"],#pro[data-pro-view="recipe"]{
+  --pro-tool-bg:#fff0d7;--pro-tool-ink:#24190f;--pro-tool-line:#c8ab85;
+  --pro-tool-action:#29211c;--pro-tool-action-ink:#fff0d7
+}
+[data-theme="night"] #pro[data-pro-view="recipes"],[data-theme="night"] #pro[data-pro-view="recipe"]{
+  --pro-tool-bg:#35291f;--pro-tool-ink:#fff0d7;--pro-tool-line:#80684e
+}
+#pro[data-pro-view="happy"] .page-title,#pro[data-pro-view="recipes"] .page-title,#pro[data-pro-view="recipe"] .pr-heading h2{
+  font-weight:950;letter-spacing:-.045em;line-height:1.08
+}
+#pro[data-pro-view="happy"] .primary,#pro[data-pro-view="recipes"] .primary,#pro[data-pro-view="recipe"] .primary{
+  background:var(--pro-tool-action);color:var(--pro-tool-action-ink);border:1px solid var(--pro-tool-action);
+  border-radius:14px;min-height:44px;font-weight:850
+}
+#pro .pr-happy-toolbar,#pro .pr-pantry-form,#pro .pr-match-heading,#pro[data-pro-view="recipe"] .pr-recipe-source{
+  background:var(--pro-tool-bg);color:var(--pro-tool-ink);border:1px solid var(--pro-tool-line);border-radius:18px;padding:14px
+}
+#pro .pr-happy-toolbar{flex-wrap:wrap;gap:6px 10px;margin:14px 0 10px;font-size:13px}
+#pro .pr-happy-toolbar span{margin-inline-end:auto;font-weight:800}
+#pro .pr-happy-toolbar .linkbtn{background:#fff0d7;color:#29211c;border-radius:11px;min-height:44px;padding:6px 11px}
+#pro #prHappySearch .primary{width:100%}
+#pro .pr-happy-map{border-color:var(--pro-tool-line);border-radius:18px;background:var(--pro-tool-bg)}
+#pro .pr-map-loading{color:var(--pro-tool-ink);padding:16px 18px;font-weight:800}
+#pro #prMapStatus{font-size:12px;margin:8px 2px;color:var(--muted)}
+#pro .pr-deal-card,#pro .pr-recipe-match{
+  text-align:start;line-height:1.45;background:var(--card);color:var(--ink);
+  border:1px solid var(--line);border-radius:18px;box-shadow:none
+}
+#pro .pr-deal-card{border-inline-start:4px solid #f36f21}
+#pro .pr-deal-card.pr-selected{border-color:#f36f21}
+#pro .pr-deal-card .pr-deal-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-variant-numeric:tabular-nums}
+#pro .pr-deal-card .pr-deal-cta,#pro .pr-recipe-match b{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#pro .pr-happy-explorer .pr-empty,#pro #prRecipeMatches .pr-empty{border:1px dashed var(--line);border-radius:18px;padding:24px 16px}
+#pro.active:has(#prHappySnapshot){overflow:hidden}
+#pro .pr-snapshot-backdrop{background:rgba(22,15,11,.66)}
+#pro .pr-snapshot{border:1px solid var(--pro-tool-line);border-radius:22px;max-height:min(740px,100%)!important}
+#pro .pr-snapshot-top{
+  background:var(--pro-tool-bg);color:var(--pro-tool-ink);border-radius:13px;
+  padding:7px 8px 7px 13px;margin-bottom:12px
+}
+#pro .pr-snapshot-top button{min-width:44px;width:44px!important;min-height:44px;background:#fff0d7;color:#29211c;border-color:#fff0d7}
+#pro .pr-snapshot-scroll{overscroll-behavior:contain;touch-action:pan-y}
+#pro .pr-offer-panel,#pro .pr-schedule-panel{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--card)}
+#pro .pr-offer-panel .pr-preserve{font-size:16px;line-height:1.65;font-variant-numeric:tabular-nums}
+#pro .pr-schedule-panel .pr-detail p{font-weight:800;font-variant-numeric:tabular-nums}
+#pro .pr-recipe-intro h2,#pro .pr-recipe-intro p,#pro .pr-match-heading h2,#pro .pr-match-heading p,
+#pro .pr-pantry-form label,#pro .pr-pantry-form .pr-note,#pro .pr-pantry-form .pr-eyebrow{color:var(--pro-tool-ink)}
+#pro .pr-pantry-form :is(textarea,select){border:1px solid var(--pro-tool-line);border-radius:12px;background:var(--card);color:var(--ink)}
+#pro .pr-pantry-form select{min-height:44px}
+#pro .pr-pantry-options{margin:12px 0}
+#pro .pr-pantry-options input{accent-color:#d95a13}
+#pro .pr-recipe-match{border-inline-start:4px solid #b88d5d;padding:16px}
+#pro .pr-recipe-match .pr-have,#pro .pr-recipe-match .pr-missing{color:var(--ink);line-height:1.5}
+#pro .pr-recipe-stage{background:var(--pro-tool-bg)!important;border:1px solid var(--pro-tool-line)!important;border-radius:18px!important;box-shadow:none!important;color:var(--pro-tool-ink)}
+#pro .pr-recipe-stage :is(.where-stage-name,.where-stage-label,.where-stage-sub){color:var(--pro-tool-ink)!important}
+#pro[data-pro-view="recipe"] :is(.pr-method,.pr-detail){padding:12px 14px;line-height:1.6}
+#pro[data-pro-view="recipe"] .pr-recipe-source :is(p,a:not(.primary)){color:var(--pro-tool-ink)}
+#pro :is(.pr-happy-toolbar,.pr-pantry-form,.pr-match-heading,.pr-snapshot-top) :focus-visible{outline:2px solid var(--pro-tool-ink);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ #pro :is(.pr-deal-card,.pr-recipe-match,.pr-happy-toolbar button){transition:border-color .16s ease,background-color .16s ease}
+ #pro :is(.pr-deal-card,.pr-recipe-match):hover{border-color:var(--pro-tool-line)}
+ #pro .pr-snapshot{animation:pro-detail-in .18s ease-out}
+ @keyframes pro-detail-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+}
+`;
+document.head.append(proToolStyles);
