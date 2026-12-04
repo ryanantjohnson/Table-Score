@@ -1,0 +1,1000 @@
+/* TableRec Pro: integrated app screens. Tester flag does not grant a paid entitlement. */
+(function(root){
+'use strict';
+if(root.tableRecProPreviewEnabled!==true)return;
+var DAY=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+var CATALOG=[
+ {title:'Food allergies',items:['Peanut','Milk','Wheat','Egg','Soy','Sesame','Tree nuts','Fish','Crustacean shellfish','Molluscs','Mustard','Celery','Lupin','Sulfites']},
+ {title:'Medical dietary needs',items:['Celiac / gluten','Lactose intolerance','Alpha-gal (manual review)','Low-FODMAP (manual review)','Diabetes / carbohydrate targets (manual review)','Kidney / potassium / phosphorus limits (manual review)','Low sodium (manual review)','Other medical dietary needs (manual review)']},
+ {title:'Religious requirements',items:['Halal','Kosher','No pork','No alcohol']},
+ {title:'Personal preferences',items:['Vegan','Vegetarian','Pescatarian']}
+];
+var VENUES=[],DEALS=[],RECIPES=[];
+const SOURCES=Array.isArray(root.TableRecDiningSources)?root.TableRecDiningSources:[];
+const DISHES=Array.isArray(root.TableRecDiningDishes)?root.TableRecDiningDishes:[];
+const evidence=root.TableRecDiningEvidence;
+const norm=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const officialFor=v=>SOURCES.find(s=>(!s.city||norm(v.area).includes(s.city))&&(s.id==='cava'?norm(v.name)==='cava':s.id==='chipotle'?['chipotle','chipotle mexican grill'].includes(norm(v.name)):s.aliases.some(a=>(' '+norm(v.name)+' ').includes(' '+a+' '))));
+function sourceCard(s){const selected=activeNeeds();const stale=new Date().toISOString().slice(0,10)>s.review_due;return '<div class="card pr-source-card"><div class="pr-eyebrow">PUBLISHED DIETARY GUIDANCE'+(stale?' · REVIEW OVERDUE':'')+'</div><h2>'+esc(s.name)+'</h2><p>'+esc(s.summary)+'</p>'+s.claims.filter(c=>!selected.length||c.needs.some(n=>selected.includes(n))).map(c=>'<div class="pr-evidence"><strong>'+esc(c.needs.join(' · '))+'</strong><p>'+esc(c.note)+'</p>'+badge(stale?'Review overdue':c.status)+'</div>').join('')+'<p class="pr-note">'+esc(s.scope)+' · Checked '+esc(s.checked_on)+'</p><a class="linkbtn" href="'+safeUrl(s.source_url)+'" target="_blank" rel="noopener noreferrer">Official source ↗</a>'+s.additional_sources.map((u,i)=>' · <a href="'+safeUrl(u)+'" target="_blank" rel="noopener noreferrer">Related source '+(i+1)+'</a>').join('')+'</div>';}
+function evaluate(v,needs){
+ const rows=needs.map(need=>{const e=v.data?.[need]||{status:'unknown',note:'No reviewed evidence for this requirement.',source:'No source supplied',checked:null,scope:'Not documented'};
+ const date=Date.parse(e.checked||'');const stale=!Number.isFinite(date)||Date.now()-date>30*86400000;
+ return {need,e,stale,manual:need.includes('(manual review)')};});
+ const conflicts=rows.filter(r=>['conflict','conflicting'].includes(r.e.status)).length;
+ const gaps=rows.filter(r=>r.e.status!=='documented'||r.stale||r.manual).length;
+ return {rows,conflicts,gaps,complete:needs.length>0&&gaps===0};
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=(name)=>{const paths={needs:'M12 21s-8-5-8-12a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 7-8 12-8 12Z',happy:'M5 3h14l-7 9-7-9Zm7 9v9m-4 0h8',recipes:'M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1',trip:'M4 4h6v6H4V4Zm10 10h6v6h-6v-6ZM7 10v7h7',journal:'M5 3h14v18H5V3Zm4 5h6m-6 4h6m-6 4h4',arrow:'m9 5 7 7-7 7',back:'m15 5-7 7 7 7',plus:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6'};return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.needs).split(/(?=M)/).map(d=>'<path d="'+d+'"/>').join('')+'</svg>';};
+const initial=()=>({needs:[],dietNotes:'',group:[],groupOn:false,filter:'all',query:'',diningResults:null,diningSearching:false,diningMessage:'',diningRequest:0,diningRadius:5,diningMode:null,diningOrigin:null,diningError:false,diningShowAll:false,day:DAY[(new Date().getDay()+6)%7],budget:0,savedDeals:[],recipe:null,category:'All',recipeCollection:'everyday',recipeQuery:'',pantryText:'',assumeStaples:false,recipeMatches:[],recipeMatchCount:0,recipeCollectionFallback:false,recipeSearching:false,recipeResultsReady:false,recipeRequest:0,recipeError:'',recipeRoundPick:null,recipeRoundSerial:0,recipeHistory:[],recipeSummary:{count:0,categories:[]},radius:25,happyCenter:null,happyBounds:null,happyZoom:11,happySelected:null,happyDiscovery:null,happyDiscoveryBusy:false,happyDiscoveryRequest:0,openNow:false,savedRecipes:[],trip:{name:'My food trip',days:2,budget:150,stops:[]},journal:[]});
+let clearing=false,signingOut=false,epoch=0,loadPromise=null,loaded=false,access=false,revision=0,saveBusy=false,savePending=false,saveConflict=false,loading=false,errorText='',feature='home';
+const client=()=>{try{return typeof db!=='undefined'?db:null;}catch{return null;}};
+let happyMap=null,happyMarkers=[],happyMarkerKey='',happyMapVersion=0,happyMapTimer=null,happyDiscoveryTimer=null,happyMapListener=null;
+let lastHappyAutoArea='',lastHappyAutoAt=0;const happyCompletedAreas=new Map();let happyRatePauseUntil=0;
+let recipeRunning=false;
+const diningContacts=new Map(), localMenus=new Map();
+let happyAbort=null;
+let state=initial(),account=null,screen=null,view='home',detail=null,recipeTimer=null;
+const titles={home:'TableRec Pro',needs:'Dining Needs',edit:'Your dining needs',venue:'Restaurant details',happy:'Happy Hours',happyDetail:'Happy Hour details',recipes:'Cook at Home',recipe:'Your recipe',about:'About your access'};
+const MENU_VENUES=[
+ {id:'menu:cava',brand:'cava',name:'CAVA',country_code:'US',area:'Published US brand menu'},
+ {id:'menu:chipotle',brand:'chipotle',name:'Chipotle Mexican Grill',country_code:'US',area:'Published US brand menu'},
+ {id:'menu:chick-fil-a',brand:'chick-fil-a',name:'Chick-fil-A',country_code:'US',area:'Published US brand menu'},
+ {id:'menu:five-guys',brand:'five-guys',name:'Five Guys',country_code:'US',area:'Published US brand menu'},
+ {id:'menu:carve-barton',brand:'carve-barton',name:'CARVE American Grille · Barton Creek',country_code:'US',area:'Barton Creek, Austin only',address:'7415 SW Parkway, Austin, TX 78735',evidencePlaceId:'ChIJL1aO2dZLW4YRKsx-SrrIrcw'},
+ {id:'menu:bouldin',brand:'bouldin',name:'Bouldin Creek Cafe',country_code:'US',area:'1900 S 1st Street, Austin only',address:'1900 S 1st St, Austin, TX 78704'}
+].map(v=>Object.freeze({...v,referenceOnly:true}));
+const venue=id=>[...VENUES,...(state.diningResults||[]),...MENU_VENUES].find(v=>v.id===id);
+const DINING_BRANDS=Object.freeze({'chipotle':'chipotle','chipotle mexican grill':'chipotle','cava':'cava','chick fil a':'chick-fil-a','chickfila':'chick-fil-a','five guys':'five-guys','five guys burgers and fries':'five-guys','five guys burgers fries':'five-guys','carve american grille':'carve-barton','carve american grille barton creek':'carve-barton','bouldin creek cafe':'bouldin','seva':'seva-ann-arbor','seva restaurant':'seva-ann-arbor','more life foods':'more-life-detroit'});
+const dishesFor=v=>{const brand=v.referenceOnly?v.brand:DINING_BRANDS[norm(v.name)],placeId=String(v.evidencePlaceId||v.id||'').replace(/^lookup:/,'');return DISHES.filter(d=>d.brand===brand&&(!d.allowed_place_ids||d.allowed_place_ids.includes(placeId))&&(!d.allowed_address_prefixes||d.allowed_address_prefixes.some(a=>(' '+norm(v.address)+' ').includes(' '+a+' '))));};
+const venueCountry=v=>/^(US|USA|United States)$/i.test(String(v.country_code||v.country||''))||/\b(?:USA|United States)\s*$/i.test(v.address||'')||/\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)[,\s]+\d{5}(?:-\d{4})?\b/.test(v.address||'')?'US':'unknown';
+const rawDishEvaluation=(d,v)=>evidence?.evaluate(d,activeNeeds(),{notes:state.dietNotes,country:v?venueCountry(v):'US',locationId:v?.evidencePlaceId||v?.id||null,locationAddress:v?.address||''})||{rows:[],outcome:'unknown'};
+const dishLabels={supported:'Published ingredients fit',confirm:'Ask before ordering',conflict:'Conflicts with your needs',unknown:'More information needed',unfiltered:'Choose your dining needs'};
+function dishEvaluation(d,v){return rawDishEvaluation(d,v);}
+function dishCard(d,v){const e=dishEvaluation(d,v);return '<article class="card pr-dish"><div class="pr-eyebrow">'+esc(d.brand.toUpperCase()+' · '+d.kind)+'</div><h2>'+esc(d.name)+'</h2>'+badge(dishLabels[e.outcome],e.outcome==='conflict'?'pr-concern':'')+(d.components?'<p>'+esc(d.components.join(' · '))+'</p>':'')+'<p><strong>How to order:</strong> '+esc(d.order_notes)+'</p>'+(d.source_limits?note(d.source_limits):'')+(d.concern_details?'<div class="pr-concerns"><strong>What to ask about</strong><ul>'+Object.entries(d.concern_details).map(([need,reason])=>'<li>'+esc(need)+': '+esc(reason)+'</li>').join('')+'</ul></div>':'')+note('Allergen evidence applies to the whole listed order. The exact sauce or ingredient responsible may not be identified in the source.')+'<details><summary>Why this result?</summary>'+e.rows.map(r=>'<div class="pr-evidence"><strong>'+esc(r.need)+'</strong>'+badge({supported:'Published preference',confirm:'Confirm preparation',conflict:'Reported conflict',unknown:'Unknown'}[r.status])+'<p>'+esc(r.reason)+'</p></div>').join('')+(!e.rows.length?note('Select your needs to compare this dish.'): '')+'</details>'+note(d.scope+' · Checked '+d.checked_on)+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+(d.source_page?'#page='+d.source_page:'')+'" target="_blank" rel="noopener noreferrer">Dish evidence ↗</a></article>';}
+function user(){try{return typeof currentUser!=='undefined'?currentUser:null;}catch(_){return null;}}
+function activeNeeds(){return [...new Set([...state.needs,...(state.groupOn?state.group:[])])];}
+function button(label,act,value='',cls='secondary'){return '<button type="button" class="'+cls+'" data-pro-action="'+act+'" data-value="'+esc(value)+'">'+label+'</button>';}
+function row(title,sub,act,value='',ico='arrow'){return '<button type="button" class="pr-row" data-pro-action="'+act+'" data-value="'+esc(value)+'"><span class="pr-row-text"><strong>'+esc(title)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</span>'+icon(ico)+'</button>';}
+function badge(text,type=''){return '<span class="pr-badge '+type+'">'+esc(text)+'</span>';}
+function note(text){return '<p class="pr-note">'+esc(text)+'</p>';}
+function heading(text,sub){return '<div class="pr-heading"><h2>'+esc(text)+'</h2>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div>';}
+function field(label,id,html){return '<div class="field"><label for="'+id+'">'+esc(label)+'</label>'+html+'</div>';}
+function select(id,items,value){return '<select id="'+id+'">'+items.map(x=>'<option value="'+esc(x)+'"'+(String(x)===String(value)?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select>';}
+const supportedViews=new Set(['home','happy','happyDetail','recipes','recipe','about']);
+let recipeReturn=null,proOrigin=null,proParents=[],openedFromEntry=false,entitlementKnown=false;
+function go(next,id,{returning=false}={}){
+ if(!user())return;
+ if(!supportedViews.has(next))next='home';
+ const restore=view==='recipe'&&next==='recipes'?recipeReturn:null;
+ if(view==='recipes'&&next==='recipe')recipeReturn={scroll:screen.scrollTop,pick:state.recipeRoundPick};
+ if(!returning&&next!==view){
+  if(proParents.at(-1)?.view===next)proParents.pop();
+  else proParents.push({view,detail});
+ }
+ invalidateRecipeRound();if(restore)state.recipeRoundPick=restore.pick;
+ view=next;detail=id||null;render();root.scrollTo(0,0);screen.scrollTop=restore?.scroll||0;
+ syncProViewport();screen.querySelector('h1')?.focus({preventScroll:true});
+}
+function open(next='home',fromEntry=false){
+ invalidateRecipeRound();
+ if(!supportedViews.has(next))next='home';
+ sync();if(!user()||!screen){root.openAccount?.(()=>open(next,fromEntry));return;}
+ const run=document.getElementById('whereToEatModal');
+ const fromRun=!!run&&!run.classList.contains('hidden');
+ const active=document.querySelector('.screen.active');
+ if(active!==screen){
+  proOrigin={screen:active?.id||'profile',run:fromRun,scroll:root.scrollY||0,focus:document.activeElement,
+   runScroll:run?.querySelector('.tr-modal-scroll')?.scrollTop||0};
+ }
+ openedFromEntry=fromEntry;proParents=[];recipeReturn=null;
+ feature=next;view=fromEntry&&entitlementKnown&&!access?'about':next;detail=null;
+ const settings=document.getElementById('settingsModal');
+ if(settings&&!settings.classList.contains('hidden'))root.closeSettings?.();
+ if(fromRun){root.closeWhereToEat?.();if(proOrigin)proOrigin.scroll=root.scrollY||0;}
+ root.showScreen('pro',{restore:true});render();screen.scrollTop=0;syncProViewport();void loadAccount();
+}
+function back(){
+ if(state.happySelected){closeHappySnapshot();return true;}
+ const parent=proParents.pop();
+ if(parent){go(parent.view,parent.detail,{returning:true});return true;}
+ if(!screen?.classList.contains('active'))return false;
+ const origin=proOrigin;proOrigin=null;openedFromEntry=false;disposeHappyMap();
+ const destination=origin?.screen||'profile';
+ root.showScreen(destination,{restore:true});
+ root.scrollTo(0,destination==='discover'&&feature==='happy'&&!origin?.run?0:origin?.scroll||0);
+ if(origin?.run){
+  root.openWhereToEat?.({restore:true});
+  const run=document.querySelector('#whereToEatModal .tr-modal-scroll');
+  if(run)run.scrollTop=origin.runScroll;
+ }
+ if(origin?.focus?.isConnected)origin.focus.focus({preventScroll:true});
+ return true;
+}
+let proIdleViewportHeight=0;
+function syncProViewport(){
+ const active=!!screen?.classList.contains('active'),body=document.body;
+ if(!active){body.classList.remove('pr-keyboard-open');return;}
+ const vv=root.visualViewport,finite=(n,f)=>Number.isFinite(n)?n:f;
+ const height=Math.max(160,finite(vv?.height,root.innerHeight||800)),top=Math.max(0,finite(vv?.offsetTop,0));
+ const editing=!!document.activeElement?.matches('input,textarea,select');
+ if(!editing)proIdleViewportHeight=height;else proIdleViewportHeight=Math.max(proIdleViewportHeight,root.innerHeight||height);
+ const keyboard=editing&&height<proIdleViewportHeight-120;
+ body.classList.toggle('pr-keyboard-open',keyboard);
+ const css=document.documentElement.style;
+ css.setProperty('--pr-viewport-top',top+'px');
+ const header=document.querySelector('.app>.topbar,.app>header'),headerHeight=Math.ceil(header?.getBoundingClientRect().height||0);
+ const nav=keyboard?0:Math.ceil(document.querySelector('.nav')?.getBoundingClientRect().height||0);
+ css.setProperty('--pr-header-height',headerHeight+'px');
+ css.setProperty('--pr-panel-height',Math.max(40,height-headerHeight-nav)+'px');
+}
+root.visualViewport?.addEventListener('resize',syncProViewport);
+root.visualViewport?.addEventListener('scroll',syncProViewport);
+root.addEventListener('resize',syncProViewport);
+document.addEventListener('focusin',syncProViewport);
+document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
+function clear(){
+ clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
+ document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>{entryObserver?.unobserve(n);n.remove();});clearing=false;
+}
+function render(){
+ if(!screen)return;closeHappySnapshot(false);disposeHappyMap();
+ screen.dataset.proView=view;
+ const body=loading?'<div class="pr-empty"><h2>Getting your table ready…</h2><p>Loading your private account.</p></div>':errorText?'<div class="pr-empty"><h2>We couldn’t load this right now.</h2><p>'+esc(errorText)+'</p>'+button('Try again','retry','','primary')+'</div>':(!access&&!['home','about','edit','needs'].includes(view))?lockedView():{home:homeView,needs:needsView,edit:editView,venue:venueView,happy:happyView,happyDetail:happyDetailView,recipes:recipesView,recipe:recipeView,about:aboutView}[view]();
+ screen.innerHTML='<div class="backline pr-backline">'+button(icon('back'),'back','','backbtn')+'<span class="muted">'+(view==='home'?'Profile':'TableRec Pro')+'</span></div>'+(view==='home'&&!loading&&!errorText?'':'<div class="pr-title"><h1 class="page-title" tabindex="-1">'+titles[view]+'</h1>'+(view==='home'?badge('PRO','pr-orange'):'')+'</div>')+body+'<div class="pr-feedback" role="status" aria-live="polite"></div>';
+ if(view==='happy'&&access&&!loading&&!errorText)void mountHappyMap();
+ if(view==='venue'&&access&&!loading&&!errorText)void loadDiningContact(venue(detail));
+ syncProViewport();
+ screen.querySelectorAll('[data-pro-action="nearbyDining"],[data-pro-action="searchDining"],#prDiningRadius').forEach(el=>{el.disabled=state.diningSearching;});
+ screen.querySelectorAll('#prPantry,#prCategory,#prStaples,[data-pro-action="findRecipes"],[data-pro-action="spinRecipes"]').forEach(el=>{el.disabled=recipeRunning||state.recipeSearching;});
+}
+function homeView(){
+ return '<div class="pr-landing"><header class="pr-landing-head"><h1 tabindex="-1">TableRec <span>PRO</span></h1><h2>Good food. Better decisions.</h2><p>Going out or staying in? We’ve got you.</p></header>'+
+  '<div class="pr-feature-grid"><section class="pr-feature-going"><img src="pro-happy-hour.webp" alt="" width="620" height="820">'+
+  '<div><p class="pr-feature-context">Going out</p><h3>Happy Hour Locator</h3><p>Good drinks. Great bites. Better prices.</p>'+button('Find your happy hour','go','happy','pr-feature-button')+'</div></section>'+
+  '<section class="pr-feature-staying"><img src="pro-cook-at-home.webp" alt="" width="620" height="820">'+
+  '<div><p class="pr-feature-context">Staying in</p><h3>Cook at Home</h3><p>Your ingredients. Endless inspiration.</p>'+button('Let’s get cooking','go','recipes','pr-feature-button')+'</div></section></div>'+
+  '<footer><p>Two great tools. One delicious membership.</p>'+button('Membership details','go','about','linkbtn')+'</footer></div>';
+}
+function needsSummary(){const n=activeNeeds();return '<div class="pr-needs-summary"><span class="pr-eyebrow">YOUR SAVED DINING NEEDS</span><h2>'+esc(n.length?n.map(x=>x.replace(' (manual review)','')).join(' · '):state.dietNotes?'Additional needs saved':'Let’s make this your table')+'</h2>'+(state.dietNotes?note('Additional notes saved. These need individual review and are not automatically matched.'):'')+button(n.length||state.dietNotes?'Edit my needs':'Set my dining needs','go','edit','linkbtn')+'</div>';}
+function diningOptions(v){return dishesFor(v).map(d=>({dish:d,e:dishEvaluation(d,v)}));}
+function diningCounts(v){const rows=diningOptions(v);return {potential:rows.filter(x=>['supported','confirm'].includes(x.e.outcome)).length,conflicts:rows.filter(x=>x.e.outcome==='conflict').length,total:rows.length};}
+function diningVenueCard(v){const c=diningCounts(v);return '<button type="button" class="pr-restaurant" data-pro-action="venue" data-value="'+esc(v.id)+'"><span class="pr-restaurant-top"><strong>'+esc(v.name)+'</strong>'+icon('arrow')+'</span><span class="pr-meta">'+esc(v.area)+(v.distance==null?'':' · '+v.distance.toFixed(1)+' mi')+'</span><span class="pr-result-bottom">'+badge(c.potential?c.potential+' potential dish option'+(c.potential===1?'':'s'):c.conflicts?'Known allergen or dietary concern':'More information needed',c.potential?'pr-orange':c.conflicts?'pr-concern':'')+'</span><span class="pr-meta">'+(c.potential?'Published ingredient information suggests potential options; shared preparation must be confirmed.':c.conflicts?'Some published dishes have documented ingredient or dietary concerns. Open for evidence.':'Dish information does not establish a match for every need.')+'</span></button>';}
+function menuLibrary(){const menus=MENU_VENUES.filter(v=>diningCounts(v).total);return '<section class="pr-menu-library"><h2>Check a published menu</h2>'+note('These are menu references, not nearby restaurant recommendations. Choose a menu to compare every saved need. US brand recipes and local kitchen practices can differ.')+'<div class="pr-menu-grid">'+menus.map(v=>'<button type="button" class="pr-menu-card" data-pro-action="venue" data-value="'+v.id+'"><strong>'+esc(v.name)+'</strong><span>'+esc(v.area)+'</span><span>'+diningCounts(v).total+' published dishes / order options</span><b>Compare menu ↗</b></button>').join('')+'</div>'+note(DISHES.length+' dish/order records across '+menus.length+' brands or locations. Only restaurants with enough evidence for every selected need can have a potential match.')+'</section>';}
+function needsView(){
+ const ready=activeNeeds().length>0||!!state.dietNotes;
+ let places=state.diningResults||[];if(state.diningMode==='nearby')places=places.filter(v=>v.distance!=null&&v.distance<=state.diningRadius);
+ places=[...places].sort((a,b)=>Number(diningCounts(b).potential>0)-Number(diningCounts(a).potential>0)||(a.distance??Infinity)-(b.distance??Infinity)||a.name.localeCompare(b.name));
+ const potential=places.filter(v=>diningCounts(v).potential>0),unknown=places.filter(v=>!diningCounts(v).potential);
+ return needsSummary()+(!access?lockedView():
+ '<div class="pr-dining-start"><h2>Where could you eat?</h2><p>Find nearby restaurants and compare their published dishes with all your saved needs.</p>'+field('Distance from my TableRec browsing location','prDiningRadius','<select id="prDiningRadius">'+[1,3,5,10,15].map(n=>'<option value="'+n+'"'+(n===state.diningRadius?' selected':'')+'>'+n+' miles</option>').join('')+'</select>')+button(state.diningSearching?'Finding restaurants…':'Find restaurants for my needs','nearbyDining','','primary')+'</div>'+note('Dish evidence currently covers CAVA, Chipotle, Chick-fil-A, Five Guys and selected Austin restaurants. Coverage varies by dish and need. Nearby restaurants without sufficient evidence stay unknown. Always confirm ingredients, substitutions and shared preparation with the restaurant.')+
+ '<details class="pr-dining-manual"><summary>Looking for a particular restaurant?</summary><div class="search"><input id="prSearch" maxlength="150" aria-label="Search restaurants" placeholder="Restaurant name, city or address" value="'+esc(state.query)+'"></div>'+button('Search restaurants','searchDining','','secondary')+'</details>'+
+ '<section id="prDiningResults" tabindex="-1" aria-label="Restaurant results"><p role="status" aria-live="polite" class="pr-note">'+esc(state.diningMessage|| (ready?'Your saved needs will be applied to every dish comparison.':'Set your dining needs first to compare dishes.'))+'</p>'+(state.diningResults!==null&&!state.diningSearching?'<h2>'+potential.length+' restaurant'+(potential.length===1?'':'s')+' with potential options</h2><div class="pr-results">'+potential.map(diningVenueCard).join('')+'</div>'+(!potential.length?'<div class="pr-empty"><h3>No documented dish matches in these results yet.</h3><p>This does not mean there is nowhere you can eat. Try a wider radius or another restaurant; missing evidence stays unknown.</p></div>':'')+(unknown.length?'<section class="pr-dining-unknown"><h3>'+unknown.length+' more restaurant'+(unknown.length===1?'':'s')+' — more information needed</h3>'+note('These places are not confirmed matches. Missing menu evidence is different from a restaurant having no suitable food.')+'<div class="pr-results">'+(state.diningShowAll?unknown:unknown.slice(0,6)).map(diningVenueCard).join('')+'</div>'+(unknown.length>6?button(state.diningShowAll?'Show fewer':'Show all '+unknown.length+' restaurants','toggleDiningAll','','secondary'):'')+'</section>':''):'')+'</section>'+menuLibrary());
+}
+function locationPoint(v){const lat=v?.latitude,lng=v?.longitude;if(lat==null||lng==null||!Number.isFinite(+lat)||!Number.isFinite(+lng)||Math.abs(+lat)>90||Math.abs(+lng)>180)return null;return {latitude:+lat,longitude:+lng};}
+function diningPlace(v,i,origin){const point=locationPoint(v);return {id:'lookup:'+String(v.google_place_id||v.place_id||v.id||i),name:String(v.name||'Restaurant'),area:String(v.address||v.city||''),cuisine:String(v.cuisine||'Restaurant'),address:String(v.address||''),country_code:String(v.country_code||v.country||''),...(point||{}),distance:origin&&point?miles(origin.latitude,origin.longitude,point.latitude,point.longitude):null,data:{},lookup:true};}
+async function searchDining(nearby=false){
+ if(!access||state.diningSearching)return;
+ if(nearby&&!activeNeeds().length&&!state.dietNotes){go('edit');return;}
+ const query=state.query.trim();if(!nearby&&query.length<2){toast('Enter a restaurant name, city, or address.');return;}
+ const origin=locationPoint(browseCoords());if(nearby&&!origin){state.diningResults=null;state.diningMode=null;state.diningMessage='Set your location in TableRec, then try nearby restaurants again. You can also search a restaurant by name.';render();screen.querySelector('#prDiningResults')?.scrollIntoView?.({behavior:'smooth',block:'start'});return;}
+ const e=epoch,id=user()?.id,request=++state.diningRequest;state.diningSearching=true;state.diningResults=null;state.diningMode=nearby?'nearby':'search';state.diningOrigin=origin;state.diningError=false;state.diningMessage='Finding restaurants and comparing available dish information…';render();screen.querySelector('#prDiningResults')?.scrollIntoView?.({behavior:'smooth',block:'start'});
+ try{
+  if(typeof root.tableRecInvokeRestaurant!=='function')throw Error('Restaurant search is unavailable. Try again shortly.');
+  const bodies=nearby?[{mode:'nearby',...origin,radiusMeters:Math.min(25000,Math.round(state.diningRadius*1609.344))}]:[{mode:'search',query,...(origin||{})}];
+  // Only restaurant names and coordinates leave the app. Dietary needs stay local.
+  const responses=await Promise.allSettled(bodies.map(body=>root.tableRecInvokeRestaurant('nearby-restaurants',{body})));
+  if(epoch!==e||user()?.id!==id||request!==state.diningRequest)return;
+  let failed=0;const found=[];for(const r of responses){if(r.status!=='fulfilled'||r.value.error||r.value.data?.error){failed++;continue;}found.push(...(Array.isArray(r.value.data?.restaurants)?r.value.data.restaurants:[]));}
+  if(failed===responses.length)throw Error('Could not search restaurants. Please try again.');
+  const seen=new Set();state.diningResults=found.map((v,i)=>diningPlace(v,i,origin)).filter(v=>{const key=v.id;if(seen.has(key))return false;seen.add(key);return true;}).filter(v=>!nearby||(v.distance!=null&&v.distance<=state.diningRadius));
+  const count=state.diningResults.filter(v=>diningCounts(v).potential>0).length;
+  state.diningMessage=(nearby?'Within '+state.diningRadius+' miles of your TableRec browsing location. ':'')+state.diningResults.length+' restaurants found; '+count+' with potential dish options.'+(failed?' Some searches could not finish; these results are incomplete.':'')+' Published menu information does not verify local kitchen practices.';
+ }catch(err){if(epoch===e&&user()?.id===id&&request===state.diningRequest){state.diningResults=[];state.diningError=true;state.diningMessage=err.message;}}
+ finally{if(epoch===e&&user()?.id===id&&request===state.diningRequest){state.diningSearching=false;if(view==='needs'){render();const results=screen.querySelector('#prDiningResults');results?.scrollIntoView?.({behavior:'smooth',block:'start'});results?.focus?.({preventScroll:true});}}}
+}
+function editView(){
+ return heading('What matters at your table?','Select every need that applies. Your choices are private and never appear on your public profile.')+
+ CATALOG.map(g=>'<h3 class="pr-label">'+esc(g.title)+'</h3><div class="pr-group">'+g.items.map(n=>'<label class="pr-choice"><span>'+esc(n.replace(' (manual review)',''))+(n.includes('manual review')?'<small>Personal targets and individual review required</small>':'')+'</span><input type="checkbox" data-need="'+esc(n)+'"'+(state.needs.includes(n)?' checked':'')+'></label>').join('')+'</div>').join('')+
+ field('Other needs or specific ingredients','prDietNotes','<textarea id="prDietNotes" maxlength="1000" rows="3" placeholder="Specific tree nuts, oils, derivatives, certification needs, or personal targets…">'+esc(state.dietNotes)+'</textarea>')+
+ note('Free-text needs are a reminder for you and are not automatically matched. No catalog covers every condition. Wheat allergy and celiac disease are evaluated separately. Halal and kosher require scope-specific evidence.')+
+ '<label class="pr-consent"><input id="prDietConsent" type="checkbox"'+(state.needs.length||state.dietNotes?' checked':'')+'>I agree to store these dietary choices privately in my TableRec account. I can clear them at any time.</label>'+button('Save dining needs','saveNeeds','','primary')+button('Clear dining needs','clearNeeds','','linkbtn');
+}
+function diningContactView(v){
+ if(v.referenceOnly)return note('Choose a nearby location from restaurant results to call that business.');
+ const contact=diningContacts.get(v.id),maps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v.name+' '+v.address)+(v.lookup?'&query_place_id='+encodeURIComponent(v.id.slice(7)):'');
+ const phone=contact?.phone&&/^[+()0-9 .-]{7,40}$/.test(contact.phone)?contact.phone:null;
+ return '<section class="card pr-contact"><h3>Confirm with this location</h3><p>'+esc(v.address||v.area)+'</p><div id="prDiningContact" role="status">'+(phone?'<a class="primary linkbtn" href="tel:'+esc(phone.replace(/[^+0-9]/g,''))+'">Call '+esc(phone)+'</a>':note(contact?.loading?'Getting this location’s phone number…':contact?.error?'Phone lookup could not finish. Try again or open the location listing.':'No phone number is published for this location.'))+(contact?.error?button('Retry phone lookup','retryContact',v.id,'secondary'):'')+'</div><a class="linkbtn" href="'+esc(maps)+'" target="_blank" rel="noopener noreferrer">Location listing ↗</a>'+note('Location contact information: Google Maps. Call to confirm ingredients, substitutions and preparation.')+(contact?.attributions||[]).map(a=>'<p class="pr-note">'+esc(a.name)+' <a href="'+safeUrl(a.url)+'" target="_blank" rel="noopener noreferrer">Source ↗</a></p>').join('')+'</section>';
+}
+async function loadDiningContact(v,retry=false){
+ if(!v?.lookup||v.referenceOnly||!access)return;
+ if(diningContacts.has(v.id)&&!retry)return;
+ const e=epoch,id=user()?.id;diningContacts.set(v.id,{loading:true});
+ const host=screen?.querySelector('.pr-contact');if(host)host.outerHTML=diningContactView(v);
+ try{
+  const r=await client().functions.invoke('restaurant-contact',{body:{place_id:v.id.slice(7)}});
+  if(epoch!==e||user()?.id!==id)return;
+  if(r.error||r.data?.error||r.data?.place_id!==v.id.slice(7))throw Error('Contact unavailable');
+  diningContacts.set(v.id,{phone:r.data.phone,attributions:Array.isArray(r.data.attributions)?r.data.attributions:[]});
+ }catch{if(epoch!==e||user()?.id!==id)return;diningContacts.set(v.id,{error:true});}
+ if(view==='venue'&&detail===v.id){const host=screen?.querySelector('.pr-contact');if(host)host.outerHTML=diningContactView(v);}
+}
+function localMenuView(v){
+ if(!v.lookup)return '';
+ const cached=localMenus.get(v.id);
+ const report=cached?.checked_at&&Date.now()-Date.parse(cached.checked_at)>6*3600000?null:cached;
+ let text='Check the official website for menu claims published for this location.';
+ if(report?.loading)text='Checking this location’s published menu…';
+ else if(report?.error)text='The website check could not finish. Please try again or contact the restaurant.';
+ else if(report?.status==='blocked')text='This website disallows automated checks. Open the official website or contact the restaurant.';
+ else if(report?.status==='published')text='These are claims published by this location. Ask about ingredients, preparation and cross-contact, including shared fryers and refined oils. Check location-specific certification for halal or kosher. A gluten-free label does not establish celiac suitability.';
+ else if(report)text='No location-specific dish claims verified. Ask the restaurant for ingredient, allergen and cross-contact information.';
+ const cards=(report?.dishes||[]).map(d=>{
+  const labels={'Celiac / gluten':['gluten-free'],'Lactose intolerance':['low lactose'],'Milk':['milk-free','dairy-free'],'Tree nuts':['tree nut-free'],'Molluscs':['mollusc-free'],'Sulfites':['sulfite-free'],'No pork':['pork-free'],'No alcohol':['alcohol-free']};
+  const relevant=activeNeeds().filter(need=>(labels[need]||[need.toLowerCase(),need.toLowerCase()+'-free']).some(label=>d.claims.some(claim=>claim.toLowerCase()===label)));
+  const unknown=activeNeeds().filter(need=>!relevant.includes(need));
+  return '<article class="pr-detail"><strong>'+esc(d.name)+'</strong>'+(d.claims.length?note('Published labels: '+d.claims.join(' · ')):'')+
+   (d.disclosures||[]).map(item=>note(item.label+': '+item.value)).join('')+
+   (relevant.length?note('Labels relevant to your needs: '+relevant.join(' · ')):'')+
+   (unknown.length?note('No matching published label for: '+unknown.join(' · ')):'')+
+   '<a href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Official menu evidence ↗</a>'+
+   (d.location_url?'<a href="'+safeUrl(d.location_url)+'" target="_blank" rel="noopener noreferrer">Location source ↗</a>':'')+'</article>';
+ }).join('');
+ return '<section id="prLocalMenu" class="card"><h3>Official local menu</h3><div role="status">'+note(text)+'</div>'+
+  (!report||report.error?button('Check official menu','localMenu',v.id,'secondary'):'')+
+  (report?.checked_at?note('Checked '+report.checked_at.slice(0,10)):'')+cards+
+  (report?.website?'<a class="linkbtn" href="'+safeUrl(report.website)+'" target="_blank" rel="noopener noreferrer">Official website ↗</a>':'')+'</section>';
+}
+async function loadLocalMenu(v){
+ if(!access||!v?.lookup||localMenus.get(v.id)?.loading)return;
+ const e=epoch,id=user()?.id;
+ const paint=()=>{if(view==='venue'&&detail===v.id){const host=screen.querySelector('#prLocalMenu');if(host)host.outerHTML=localMenuView(v);}};
+ localMenus.set(v.id,{loading:true});paint();
+ try{
+  const r=await client().functions.invoke('discover-happy-hours-staging',{body:{mode:'dining',place_id:v.id.slice(7)}});
+  if(epoch!==e||user()?.id!==id)return;
+  if(r.error||r.data?.place_id!==v.id.slice(7)||!Array.isArray(r.data?.dishes))throw Error('Menu unavailable');
+  localMenus.set(v.id,r.data);
+ }catch{if(epoch!==e||user()?.id!==id)return;localMenus.set(v.id,{error:true});}
+ if(localMenus.size>40)localMenus.delete(localMenus.keys().next().value);
+ paint();
+}
+function venueView(){
+ const v=venue(detail);if(!v)return needsView();const options=diningOptions(v),potential=options.filter(x=>['supported','confirm'].includes(x.e.outcome)),other=options.filter(x=>!['supported','confirm'].includes(x.e.outcome));
+ return heading(v.name,v.area+(v.distance==null?'':' · '+v.distance.toFixed(1)+' mi'))+(v.referenceOnly?note('PUBLISHED MENU REFERENCE · This is not a nearby recommendation or confirmation of availability at your location.'):'')+needsSummary()+
+ '<section class="pr-potential-dishes"><h2>What you could order</h2>'+note('These published dishes or documented order changes have potential for every selected need. Confirm with this location; TableRec cannot promise a kitchen can make an unlisted modification.')+(potential.length?potential.sort((a,b)=>Number(a.e.outcome==='confirm')-Number(b.e.outcome==='confirm')).map(x=>dishCard(x.dish,v)).join(''):'<div class="card"><h3>No documented dish matches yet.</h3><p>We do not have enough information to recommend a dish for all your needs here. Ask the restaurant about suitable options.</p></div>')+'</section>'+localMenuView(v)+diningContactView(v)+
+ (other.length?'<details class="pr-dining-manual pr-other-dishes"><summary>Other reviewed dishes: known concerns or information gaps ('+other.length+')</summary>'+other.map(x=>dishCard(x.dish,v)).join('')+'</details>':!options.length?badge('MORE INFORMATION NEEDED'):'')+
+ (officialFor(v)?'<details class="pr-dining-manual"><summary>Official restaurant guidance & sources</summary>'+sourceCard(officialFor(v))+'</details>':'')+'<details class="pr-dining-manual"><summary>What should I ask the restaurant?</summary><div class="pr-group">'+['Confirm every ingredient, seasoning, sauce and substitution against your needs.','Ask about cooking oils, shared fryers, grills, utensils and preparation surfaces.','For halal or kosher, ask about current certification for this exact location and dish.'].map(t=>'<div class="pr-detail">'+esc(t)+'</div>').join('')+'</div></details>'+button('Back to restaurants','go','needs','primary')+(!v.lookup&&!v.referenceOnly?button('View restaurant','openRestaurant',v.id,'secondary'):'');
+}
+function filteredHappyDeals(){
+ const coords=state.happyCenter||browseCoords(),today=new Date().toISOString().slice(0,10);
+ return DEALS.filter(d=>d.active&&d.checked_on<=today&&d.expires_on>=today&&(!d.valid_until||Date.parse(d.valid_until)>Date.now())&&locationPoint(d))
+ .map(d=>({...d,distance:coords?miles(coords.latitude,coords.longitude,+d.latitude,+d.longitude):null}))
+ .filter(d=>state.happyBounds?withinHappyBounds(d,state.happyBounds):(d.distance===null||d.distance<=state.radius))
+ .sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity));
+}
+function withinHappyBounds(d,b){return d.latitude>=b.south&&d.latitude<=b.north&&(b.west<=b.east?d.longitude>=b.west&&d.longitude<=b.east:d.longitude>=b.west||d.longitude<=b.east);}
+function cleanHappyOffer(value){return String(value||'').split(/\b(?:Menu\s+Apply|Apply\s*[-–]\s*Staff|Apply\s*[-–]\s*Managers|Careers|Catering\s*&\s*Parties)\b/i)[0].trim();}
+function happyCards(){const deals=filteredHappyDeals();return deals.map((d,i)=>'<button type="button" id="prDeal-'+esc(d.id)+'" class="card pr-deal pr-deal-card" data-pro-action="happyDetail" data-value="'+esc(d.id)+'"><span class="pr-eyebrow">'+(i+1)+(d.discovered?' · WEBSITE REPORT':' · HAPPY HOUR')+(d.distance===null?'':' · '+d.distance.toFixed(1)+' MI')+'</span><strong class="pr-deal-name">'+esc(d.name)+'</strong><span class="pr-deal-summary">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</span><small class="pr-deal-address">'+esc(d.address)+'</small><b class="pr-deal-cta">See times & specials ↗</b></button>').join('')+(!deals.length?'<div class="pr-empty"><h2>No sourced specials loaded here yet.</h2><p>'+(state.happyDiscoveryBusy?'Searching nearby websites. Results will appear here as they are found.':state.happyDiscovery?'No published Happy Hour details matched this area in the venues checked. This does not mean there are no Happy Hours here.':'Zoom into a city and stop moving the map to discover published Happy Hour details.')+'</p></div>':'');}
+function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).map(a=>'<p class="pr-note">'+esc(a.provider||'')+' <a href="'+safeUrl(a.providerUri)+'" target="_blank" rel="noopener noreferrer">Data provider ↗</a></p>').join('');}
+function happySearchView(){return button(state.happyDiscoveryBusy?'Checking venues…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Checking nearby venue websites…':'Move the map and stop to automatically search.'))+'</p>';}
+function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
+function happyDiscoveryView(){const r=state.happyDiscovery;return '<section class="card"><h2>Discover in this area</h2>'+note('One search checks up to 180 candidate venues across the visible city or metro area. Published website details are needed to show a Happy Hour pin.')+(r?.next_cursor!=null?button('Check more nearby venues','moreHappy','','secondary'):'')+'<p class="pr-note" role="status">'+esc(r?.error||r?.message||'This map area has not been checked in this session.')+'</p>'+(r?.counts?'<p class="pr-note">Website checks: '+r.counts.checked+' · Published specials: '+r.counts.published+' · Hours only: '+r.counts.hours_only+' · Unconfirmed: '+r.counts.unconfirmed+'</p>':'')+(r?.other?.length?'<details><summary>Other checked venues — unconfirmed ('+r.other.length+')</summary>'+r.other.map(p=>'<div class="pr-detail"><strong>'+esc(p.name)+'</strong><p>'+esc(p.address)+'</p>'+happyProviders(p.attributions)+note(p.reason||({location_unconfirmed:'Happy Hour text found, but the page could not be tied to this exact location.',mentioned:'Happy Hour mentioned; hours and deals could not both be extracted.',hours_only:'Published hours found without a food or drink special.'}[p.status])||'No complete published offer found in the pages checked.')+(p.source_url?'<a href="'+safeUrl(p.source_url)+'" target="_blank" rel="noopener noreferrer">Website evidence ↗</a>':'')+'</div>').join('')+'</details>':'')+note('Venue information: Google Maps. Website failures and missing evidence do not establish that a venue has no specials.')+'</section>';}
+let activeHappyBounds=null,happyPauseMessage='',happyManualRetryAt=0;
+function happyOverlap(cached,current){
+ if(!cached||!current)return 0;
+ const width=current.east-current.west,height=current.north-current.south;
+ if(width<=0||height<=0)return 0;
+ const x=Math.max(0,Math.min(current.east,cached.east)-Math.max(current.west,cached.west));
+ const y=Math.max(0,Math.min(current.north,cached.north)-Math.max(current.south,cached.south));
+ return x*y/(width*height);
+}
+function pauseHappySearch(message,retry){
+ happyPauseMessage=message;happyManualRetryAt=Date.now()+60000;
+ happyRatePauseUntil=retry===null?Infinity:Date.now()+1000*Math.min(3600,Math.max(1,retry||60));
+}
+async function discoverHappy(more,manual=false){
+ if(!access||state.happyDiscoveryBusy||view!=='happy')return;
+ if(Date.now()<happyRatePauseUntil){
+  if(!manual||Number.isFinite(happyRatePauseUntil)||Date.now()<happyManualRetryAt){toast(happyPauseMessage||'Discovery is temporarily paused.');return;}
+  happyRatePauseUntil=0;
+ }
+ const center=state.happyCenter||browseCoords();if(!locationPoint(center)){toast('Set your location or move the map first.');return;}
+ const startCursor=more?state.happyDiscovery?.next_cursor:0;if(startCursor==null)return;
+ const bounds=state.happyBounds?{...state.happyBounds}:null;
+ const controller=new AbortController();happyAbort=controller;activeHappyBounds=bounds;
+ const diagnostic=diagnosticSearch(more),started=performance.now();
+ const elapsed=()=>Math.round(performance.now()-started);
+ const e=epoch,id=user()?.id,request=++state.happyDiscoveryRequest;
+ const current=()=>epoch===e&&user()?.id===id&&request===state.happyDiscoveryRequest&&view==='happy';
+ state.happyDiscoveryBusy=true;
+ if(!more)state.happyDiscovery={counts:{checked:0,published:0,hours_only:0,unconfirmed:0},other:[]};
+ const paint=()=>{paintHappySearch();const host=screen?.querySelector('#prHappyDiscovery');if(host){host.innerHTML=happyDiscoveryView();host.querySelectorAll('button').forEach(b=>b.disabled=state.happyDiscoveryBusy);}};
+ let paintQueued=false;
+ const publishedCards=new Set();
+ const queueHappyPaint=()=>{
+  if(paintQueued)return;paintQueued=true;
+  root.requestAnimationFrame(()=>{
+   paintQueued=false;
+   if(!current())return;
+   updateHappyViewport();
+   if(diagnostic&&diagnostic.firstPublishedMs===null&&[...(screen?.querySelectorAll('#prHappyResults .pr-deal-card')||[])].some(card=>publishedCards.has(card.dataset.value)))diagnostic.firstPublishedMs=elapsed();
+  });
+ };
+ const ingest=data=>{
+  if(!current())return;
+  const byPlace=new Map(state.happyDiscovery?.byPlace||[]);
+  const counts=state.happyDiscovery?.counts||{checked:0,published:0,hours_only:0,unconfirmed:0};
+  for(const p of data.results)byPlace.set(p.place_id,p);
+  counts.checked=byPlace.size;counts.published=0;counts.hours_only=0;counts.unconfirmed=0;
+  for(const p of byPlace.values()){if(p.status==='published')counts.published++;else if(p.status==='hours_only')counts.hours_only++;else counts.unconfirmed++;}
+  for(const p of data.results){
+   if(p.status!=='published'||!locationPoint(p)||typeof p.excerpt!=='string'||!p.source_url?.startsWith('https://'))continue;
+   const duplicate=DEALS.some(d=>d.id!=='discovered:'+p.place_id&&locationPoint(d)&&
+    miles(d.latitude,d.longitude,p.latitude,p.longitude)<.1&&
+    (norm(d.name)===norm(p.name)||(!d.discovered&&norm(p.address)&&norm(d.address)===norm(p.address)&&norm(d.name).includes(norm(p.name).split(' ').slice(0,2).join(' ')))));
+   if(duplicate)continue;
+   const report={id:'discovered:'+p.place_id,name:p.name,address:p.address,latitude:p.latitude,longitude:p.longitude,active:true,schedule:[],offer:p.excerpt,source_url:p.source_url,checked_on:p.checked_at.slice(0,10),expires_on:p.valid_until.slice(0,10),valid_until:p.valid_until,discovered:true,attributions:p.attributions};
+   DEALS=DEALS.filter(d=>d.id!==report.id);DEALS.push(report);
+   if(diagnostic&&p.status==='published')publishedCards.add(report.id);
+  }
+  if(diagnostic){
+   diagnostic.firstResponseMs??=elapsed();
+   diagnostic.candidates??=data.venues_found??null;
+   Object.assign(diagnostic,{checked:counts.checked,published:counts.published,hoursOnly:counts.hours_only,unconfirmed:counts.unconfirmed});
+  }
+  const other=[...byPlace.values()].filter(p=>p.status!=='published');
+  state.happyDiscovery={next_cursor:data.next_cursor,other,counts,byPlace,partial:!!(state.happyDiscovery?.partial||data.partial),message:'Checking venue websites across this map… '+(data.partial?'Some map sections could not be searched. ':'')+'Website reports are unconfirmed until you verify with the venue.'};
+  queueHappyPaint();
+ };
+ const fetchPage=async cursor=>{
+  const r=await client().functions.invoke('discover-happy-hours-staging',{signal:controller.signal,body:{latitude:center.latitude,longitude:center.longitude,radius:5000,cursor,...(bounds?{bounds}:{})}});
+  if(!current())return null;
+  if(r.error||r.data?.error||!Array.isArray(r.data?.results)){const response=r.error?.context;let errorData=r.data;
+  try{if(response?.clone)errorData=await response.clone().json();}catch{}
+  const err=Error(errorData?.error||'Discovery could not finish. Existing specials are still available.');
+  err.status=response?.status;err.retry=errorData?.retry_after_seconds;
+  err.code=errorData?.code;throw err;}
+  return r.data;
+ };
+ paint();
+ try{
+  // First request discovers/caches the venue pool. Remaining website inspections
+  // can be fetched in parallel and painted as each batch finishes.
+  const first=await fetchPage(startCursor);if(!first)return;
+  ingest(first);
+  if(first.search_pause)pauseHappySearch(first.search_pause.error,first.search_pause.retry_after_seconds??null);
+  const max=Math.min(180,first.venues_found||0);
+  const cursors=[];for(let cursor=startCursor+4;cursor<max;cursor+=4)cursors.push(cursor);
+  let nextIndex=0,paused=false;
+  const failedCursors=[];
+  const worker=async()=>{
+   while(nextIndex<cursors.length&&current()&&!paused){
+    const cursor=cursors[nextIndex++];
+    try{const data=await fetchPage(cursor);if(!data)return;ingest(data);}
+    catch(err){if(!current())return;failedCursors.push(cursor);if(err.status===429){paused=true;pauseHappySearch(err.message,err.retry??60);}}
+    if(paused)break;
+    if(current()){state.happyDiscovery={...state.happyDiscovery,message:'Checked '+state.happyDiscovery.counts.checked+' of '+max+' candidate venues. '+(failedCursors.length?'Some checks failed. ':'')+'Only sourced website reports appear as pins.'};paint();}
+   }
+  };
+  // Keep the map responsive while checking independent website batches concurrently.
+  await Promise.all(Array.from({length:Math.min(3,cursors.length)},()=>worker()));
+  if(current()){
+   const partial=state.happyDiscovery.partial||failedCursors.length>0;
+   if(diagnostic)diagnostic.outcome=paused?'rate_limited':partial?'partial':'complete';
+   state.happyDiscovery={...state.happyDiscovery,partial,next_cursor:failedCursors.length?Math.min(...failedCursors):null,
+    message:'Checked '+state.happyDiscovery.counts.checked+' of '+max+' candidate venues. '+
+     (paused||first.search_pause?happyPauseMessage+' ':partial?'Search was incomplete. You can retry this area. ':'')+
+     'Only source-linked reports appear as pins.'};
+  }
+ }catch(err){if(diagnostic&&current())diagnostic.outcome=err.status===429?'rate_limited':'error';if(current()){if(err.status===429)pauseHappySearch(err.message,err.retry??(['provider_monthly_limit','discovery_disabled'].includes(err.code)?null:60));state.happyDiscovery={...state.happyDiscovery,error:err.message};}}
+ finally{
+  if(diagnostic){diagnostic.durationMs=elapsed();if(diagnostic.outcome==='running')diagnostic.outcome='cancelled';}
+  if(happyAbort===controller){happyAbort=null;activeHappyBounds=null;}if(current()){
+   state.happyDiscoveryBusy=false;
+   const r=state.happyDiscovery;
+   if(bounds&&r&&!r.error&&!r.partial&&r.next_cursor==null){
+    happyCompletedAreas.set(JSON.stringify(bounds),{bounds,at:Date.now()});
+    if(happyCompletedAreas.size>30)happyCompletedAreas.delete(happyCompletedAreas.keys().next().value);
+   }
+   paint();
+   if(Date.now()<happyRatePauseUntil&&Number.isFinite(happyRatePauseUntil))queueHappyAutoDiscovery(happyMapVersion);
+  }}
+}
+function happyView(){return '<p class="pr-note">Move the map to explore. The list and published happy hour pins refresh automatically when you stop. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Map controls</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
+ '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="pr-map-loading" role="status">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling.');}
+function happyDetailView(){const d=DEALS.find(d=>d.id===detail);if(!d)return happyView();if(d.discovered)return '<div class="pr-eyebrow">AUTOMATIC WEBSITE REPORT · CONFIRM WITH VENUE</div>'+heading(d.name,d.address)+'<div class="card pr-offer-panel"><h3>Published hours & specials</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+note('Website text found '+d.checked_on+'. This is not a confirmation that the offer is available today. Check dates, restrictions and the exact location before traveling.')+button('Get directions','directions',d.id,'secondary')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>'+happyProviders(d.attributions)+note('Venue information: Google Maps. Automatically found reports are temporary and cannot yet be saved.');return '<div class="pr-eyebrow">HAPPY HOUR · RESTAURANT DETAILS</div>'+heading(d.name,d.address)+'<div class="card pr-schedule-panel"><h3 class="pr-label">Happy Hour times</h3>'+d.schedule.map(s=>'<div class="pr-detail"><strong>'+esc(s.days.map(n=>DAY[n-1]).join(' · '))+'</strong><p>'+clock(s.start)+'–'+clock(s.end)+'</p></div>').join('')+note('Local restaurant time · '+d.timezone)+'</div><div class="card pr-offer-panel"><h3 class="pr-label">Specials & restrictions</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+button(state.savedDeals.includes(d.id)?'Saved special':'Save special','deal',d.id,'primary')+button('Get directions','directions',d.id,'secondary')+note('Source checked '+d.checked_on+'. Schedules, availability and prices can change; confirm with the restaurant.')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>';}
+let happySnapshotTrigger=null,happySnapshotOverflow=null,happySnapshotBackground=[];
+function openHappySnapshot(id){
+ if(!access||view!=='happy'||!DEALS.some(d=>d.id===id))return;
+ if(!state.happySelected){happySnapshotTrigger=document.activeElement;happySnapshotOverflow=document.body.style.overflow;}
+ state.happySelected=id;document.body.style.overflow='hidden';renderHappySnapshot();
+}
+function renderHappySnapshot(){
+ const d=DEALS.find(d=>d.id===state.happySelected);if(!d)return;
+ let host=screen.querySelector('#prHappySnapshot');if(!host){
+  host=document.createElement('div');host.id='prHappySnapshot';
+  happySnapshotBackground=[...screen.children].filter(el=>!el.hasAttribute('inert'));
+  for(const el of happySnapshotBackground)el.setAttribute('inert','');
+  screen.append(host);
+ }
+ const snapshotScroll=host.querySelector('.pr-snapshot-scroll')?.scrollTop||0;
+ const savedFocus=host.contains(document.activeElement)&&document.activeElement.dataset.proAction==='deal';
+ const oldDetail=detail;detail=d.id;const content=happyDetailView().replace('<h2>','<h2 id="prSnapshotTitle">');detail=oldDetail;
+ host.innerHTML='<div class="pr-snapshot-backdrop"><section class="pr-snapshot" role="dialog" aria-modal="true" aria-labelledby="prSnapshotTitle" tabindex="-1"><div class="pr-snapshot-top"><strong>'+esc(d.name)+'</strong><button type="button" class="secondary" data-pro-action="closeHappy" aria-label="Close Happy Hour details">✕</button></div><div class="pr-snapshot-scroll">'+content+(canDiagnoseHappy()&&happyDiagnostic?button('Record venue confirmation','confirmHappySpecial',d.id):'')+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div></div></section></div>';
+ host.querySelector('.pr-snapshot-scroll').scrollTop=snapshotScroll;
+ host.querySelector(savedFocus?'[data-pro-action="deal"]':'[data-pro-action="closeHappy"]')?.focus({preventScroll:true});
+ screen.querySelectorAll('.pr-deal-card').forEach(b=>b.classList.toggle('pr-selected',b.dataset.value===d.id));
+}
+function closeHappySnapshot(restore=true){
+ if(!state.happySelected)return;state.happySelected=null;screen?.querySelector('#prHappySnapshot')?.remove();
+ document.body.style.overflow=happySnapshotOverflow??'';happySnapshotOverflow=null;
+ for(const el of happySnapshotBackground)el.removeAttribute('inert');
+ happySnapshotBackground=[];
+ screen?.querySelectorAll('.pr-selected').forEach(b=>b.classList.remove('pr-selected'));
+ if(restore){const target=happySnapshotTrigger?.isConnected?happySnapshotTrigger:screen?.querySelector('#prHappyMap');target?.focus?.({preventScroll:true});}happySnapshotTrigger=null;
+}
+function disposeHappyMap(){if(happyAbort){happyAbort.abort();happyAbort=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;}happyMapVersion++;clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=null;happyDiscoveryTimer=null;happyMapListener?.remove?.();happyMapListener=null;for(const marker of happyMarkers)marker.setMap?.(null);happyMarkers=[];happyMarkerKey='';happyMap?.dispose?.();happyMap=null;}
+function happyBoundsFromMap(map,host){
+ const b=map.getBounds?.();if(b){const ne=b.getNorthEast(),sw=b.getSouthWest();return {north:ne.lat(),east:ne.lng(),south:sw.lat(),west:sw.lng()};}
+ // The existing native HTTPS bridge publishes idle center/zoom. Its flat north-up
+ // map uses the same Mercator viewport; no deployment of the shared map page is required.
+ const c=map.getCenter(),z=map.getZoom?.()||11,w=256*2**z;
+ const x=(c.lng()+180)/360*w,lat=Math.max(-85.05112878,Math.min(85.05112878,c.lat()))*Math.PI/180;
+ const y=(.5-Math.log((1+Math.sin(lat))/(1-Math.sin(lat)))/(4*Math.PI))*w;
+ const width=host.clientWidth||400,height=host.clientHeight||300;
+ const lng=n=>((n/w*360)%360+360)%360-180;
+ const latitude=n=>Math.atan(Math.sinh(Math.PI*(1-2*n/w)))*180/Math.PI;
+ return {north:latitude(y-height/2),south:latitude(y+height/2),west:width>=w?-180:lng(x-width/2),east:width>=w?180:lng(x+width/2)};
+}
+function updateHappyViewport(version=happyMapVersion){
+ const host=screen?.querySelector('#prHappyMap'),map=happyMap;if(version!==happyMapVersion||!map||!host||view!=='happy')return;
+ const c=map.getCenter();if(!Number.isFinite(c.lat())||!Number.isFinite(c.lng()))return;
+ const nextBounds=happyBoundsFromMap(map,host);
+ const prior=state.happyCenter;if(prior&&(Math.abs(prior.latitude-c.lat())>.0001||Math.abs(prior.longitude-c.lng())>.0001||state.happyZoom!==(map.getZoom?.()||11))&&happyOverlap(activeHappyBounds,nextBounds)<.85){happyAbort?.abort();happyAbort=null;activeHappyBounds=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;state.happyDiscovery=null;}
+ state.happyCenter={latitude:c.lat(),longitude:c.lng()};state.happyZoom=map.getZoom?.()||11;state.happyBounds=nextBounds;
+ paintHappySearch();const list=screen.querySelector('#prHappyResults');if(list)list.innerHTML=happyCards();const discovery=screen.querySelector('#prHappyDiscovery');if(discovery){discovery.innerHTML=happyDiscoveryView();discovery.querySelectorAll('button').forEach(button=>button.disabled=state.happyDiscoveryBusy);}
+ const visible=filteredHappyDeals();const markerKey=visible.map(d=>[d.id,d.latitude,d.longitude,d.name].join(':')).join('|');
+ if(markerKey!==happyMarkerKey){happyMarkerKey=markerKey;
+ for(const marker of happyMarkers)marker.setMap?.(null);happyMarkers=[];
+ for(const [i,d] of visible.entries()){
+  const m=new root.google.maps.Marker({map,position:{lat:+d.latitude,lng:+d.longitude},title:d.name,label:String(i+1)});happyMarkers.push(m);m.addListener('click',()=>{if(version===happyMapVersion)openHappySnapshot(d.id);});
+ }}
+ const status=screen.querySelector('#prMapStatus');if(status)status.textContent=filteredHappyDeals().length+' sourced specials in this map area. List updates after you stop moving the map.';
+}
+function queueHappyViewport(version){clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=setTimeout(()=>{updateHappyViewport(version);queueHappyAutoDiscovery(version);},180);}
+function queueHappyAutoDiscovery(version){
+ clearTimeout(happyDiscoveryTimer);
+ happyDiscoveryTimer=setTimeout(()=>{
+  if(version!==happyMapVersion||view!=='happy'||!access||!happyMap)return;
+  if(state.happyDiscoveryBusy){happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),1000);return;}
+  const b=state.happyBounds,c=state.happyCenter;
+  if(!b||!c||!Number.isFinite(b.north)||!Number.isFinite(b.south)||!Number.isFinite(b.east)||!Number.isFinite(b.west))return;
+  if(b.north-b.south>2||b.east-b.west>3||b.east<=b.west){const status=screen?.querySelector('#prMapStatus');if(status)status.textContent='Zoom into a city to automatically discover specials.';return;}
+  // Coarse grid key prevents duplicate paid searches from tiny map movements.
+  const key=[c.latitude,c.longitude,b.north-b.south,b.east-b.west].map(n=>Math.round(n*100)/100).join(':');
+  if(Date.now()<happyRatePauseUntil){
+   const status=screen?.querySelector('#prMapStatus');if(status)status.textContent=happyPauseMessage;
+   if(Number.isFinite(happyRatePauseUntil))happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),happyRatePauseUntil-Date.now());
+   return;
+  }
+  for(const [k,a] of happyCompletedAreas){
+   if(Date.now()-a.at>600000){happyCompletedAreas.delete(k);continue;}
+   if(happyOverlap(a.bounds,b)>=.85)return;
+  }
+  const delay=lastHappyAutoArea===key?15000:5000;
+  if(Date.now()-lastHappyAutoAt<delay){happyDiscoveryTimer=setTimeout(()=>queueHappyAutoDiscovery(version),delay-(Date.now()-lastHappyAutoAt));return;}
+  lastHappyAutoArea=key;lastHappyAutoAt=Date.now();
+  void discoverHappy(false);
+ },450);
+}
+async function mountHappyMap(){
+ const host=document.getElementById('prHappyMap'),version=happyMapVersion;if(!host)return;
+ try{
+  if(typeof root.loadGoogleMaps!=='function')throw Error('Map unavailable');await root.loadGoogleMaps();if(version!==happyMapVersion||!host.isConnected)return;
+  const center=state.happyCenter||browseCoords()||{latitude:30.508,longitude:-97.75};
+  happyMap=new root.google.maps.Map(host,{center:{lat:+center.latitude,lng:+center.longitude},zoom:state.happyZoom||11,tilt:0,heading:0,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,clickableIcons:false,gestureHandling:'greedy'});
+  const map=happyMap;
+  if(root.google.maps.tableRecNativeBridge&&typeof map.receive==='function'){
+   const receive=map.receive.bind(map);map.receive=msg=>{receive(msg);if(msg.event==='state'&&msg.center)queueHappyViewport(version);};
+  }else happyMapListener=map.addListener?.('idle',()=>queueHappyViewport(version));
+  await map.ready;if(version!==happyMapVersion)return;updateHappyViewport(version);queueHappyAutoDiscovery(version);
+ }catch{if(host.isConnected&&version===happyMapVersion){host.innerHTML='<div class="pr-empty"><h3>Map unavailable right now</h3><p>You can still open specials from the list.</p></div>';const status=screen.querySelector('#prMapStatus');if(status)status.textContent='Showing saved browsing-area results.';}}
+}
+function recipesView(){return libraryRecipesView();}
+function pantryParsed(text){return root.TableRecPantryInput?.parse(text)||{ingredients:[],unknown:[],unavailable:true};}
+function pantryItems(text){return pantryParsed(text).ingredients;}
+function pantryPreview(){const p=pantryParsed(state.pantryText);return p.ingredients.length?'<strong>We read '+p.ingredients.length+' ingredient'+(p.ingredients.length===1?'':'s')+'</strong><div class="pr-pantry-chips">'+p.ingredients.map(i=>'<span>'+esc(i)+'</span>').join('')+'</div>'+(p.unknown.length?note('Please review: '+p.unknown.join(' · ')+'. Use commas around unfamiliar or longer ingredient names if these do not look right.'):''):note('Ingredient names appear here as you type.');}
+function invalidateRecipeRound(){state.recipeRoundSerial++;recipeRunning=false;state.recipeRoundPick=null;}
+function openMatchedRecipe(id){const m=state.recipeMatches.find(m=>m.recipe.id===id);if(m){state.recipe={...m.recipe,pantry_match:{matched_count:m.matched_count,required_count:m.required_count,missing:m.missing,have:m.have}};go('recipe',id);}}
+async function spinPantryRecipes(){
+ if(!access||recipeRunning||state.recipeSearching||!state.recipeResultsReady||!state.recipeMatches.length)return;
+ const e=epoch,id=user()?.id,serial=++state.recipeRoundSerial;
+ // Prefer recipes with everything available, then the closest displayed matches.
+ const complete=state.recipeMatches.filter(m=>m.missing.length===0),fewest=Math.min(...state.recipeMatches.map(m=>m.missing.length)),pool=complete.length?complete:state.recipeMatches.filter(m=>m.missing.length===fewest);
+ const fresh=pool.filter(m=>!state.recipeHistory.includes(m.recipe.id)),options=fresh.length?fresh:pool;
+ const pick=options[Math.floor(Math.random()*options.length)];recipeRunning=true;state.recipeRoundPick=null;render();
+ const stage=screen.querySelector('#prRecipeStage');stage?.scrollIntoView?.({behavior:'smooth',block:'center'});
+ const delays=root.matchMedia?.('(prefers-reduced-motion: reduce)').matches?[]:[85,90,100,115,135,160,195,245,315,400];
+ for(const delay of delays){
+  if(e!==epoch||id!==user()?.id||serial!==state.recipeRoundSerial||view!=='recipes'||!screen?.classList.contains('active')){if(e===epoch&&serial===state.recipeRoundSerial)recipeRunning=false;return;}
+  const name=screen.querySelector('#prRecipeStageName');if(name)name.textContent=pool[Math.floor(Math.random()*pool.length)].recipe.name;
+  await new Promise(resolve=>setTimeout(resolve,delay));
+ }
+ if(e!==epoch||id!==user()?.id||serial!==state.recipeRoundSerial||view!=='recipes'||!screen?.classList.contains('active')){if(e===epoch&&serial===state.recipeRoundSerial)recipeRunning=false;return;}
+ state.recipeRoundPick=pick.recipe.id;state.recipeHistory=[...state.recipeHistory.filter(x=>x!==pick.recipe.id),pick.recipe.id].slice(-12);recipeRunning=false;render();
+ screen.querySelector('#prRecipeStage')?.scrollIntoView?.({behavior:'smooth',block:'center'});screen.querySelector('#prOpenRecipePick')?.focus({preventScroll:true});
+}
+function recipeRoundView(){
+ if(!state.recipeMatches.length)return '';
+ const pick=state.recipeMatches.find(m=>m.recipe.id===state.recipeRoundPick);
+ if(!pick&&!recipeRunning)return '<section class="card"><h3>Let TableRec choose dinner</h3><p>Randomly select one of your best matching recipes.</p>'+button('RUN IT — RANDOM RECIPE','spinRecipes','','primary')+'</section>';
+ return '<div id="prRecipeStage" class="card where-stage pr-recipe-stage '+(recipeRunning?'running':'')+'" aria-busy="'+recipeRunning+'"><div class="where-stage-label">'+(recipeRunning?'SHUFFLING YOUR MATCHES':pick?'TONIGHT, YOU’RE COOKING…':'LET TABLEREC CHOOSE')+'</div><div id="prRecipeStageName" class="where-stage-name">'+esc(pick?pick.recipe.name:recipeRunning?'RUNNING IT…':'What’s cooking?')+'</div><p class="where-stage-sub" role="status">'+(recipeRunning?'Choosing from recipes matched to your kitchen.':pick?(pick.missing.length?'Missing '+pick.missing.length+' ingredient'+(pick.missing.length===1?'':'s')+' — check before cooking.':'You have every required ingredient listed. Check quantities.'):'Your ingredients. A little help choosing.')+'</p>'+(pick?'<button type="button" id="prOpenRecipePick" class="primary" data-pro-action="matchedRecipe" data-value="'+esc(pick.recipe.id)+'">OPEN RECIPE</button>':'')+'</div><div class="pr-spin-footer">'+button(recipeRunning?'RUNNING…':pick?'RUN IT AGAIN':'RUN IT','spinRecipes','','primary')+'</div>';
+}
+function libraryRecipesView(){
+ const matches=state.recipeMatches,cats=['All',...state.recipeSummary.categories];
+ return (state.recipeError?'<p role="alert" class="pr-feedback">'+esc(state.recipeError)+'</p>':'')+'<div class="pr-pantry-form"'+(state.recipeResultsReady||state.recipeSearching?' hidden':'')+'><div class="pr-recipe-intro"><span class="pr-eyebrow">COOK AT HOME</span><h2>Your ingredients.<br>Tonight’s dinner.</h2><p>What’s in your kitchen? List your ingredients and we’ll find published recipes that fit.</p></div>'+field('Tell us what you have','prPantry','<textarea id="prPantry" rows="4" maxlength="2500" aria-describedby="prPantryHelp" placeholder="I have chicken, rice, broccoli, cheddar, milk and butter…">'+esc(state.pantryText)+'</textarea>')+'<p id="prPantryHelp" class="pr-note">Type ingredient names naturally, or separate them with commas or new lines. Review the names below before searching. Up to 40 names; check quantities and preparation.</p><div id="prPantryParsed" class="pr-pantry-parsed" role="status" aria-live="polite">'+pantryPreview()+'</div>'+'<div class="pr-pantry-options"><label><input id="prStaples" type="checkbox"'+(state.assumeStaples?' checked':'')+'>I also have water, salt and black pepper</label></div>'+field('Recipe collection','prRecipeCollection','<select id="prRecipeCollection"><option value="everyday"'+(state.recipeCollection==='everyday'?' selected':'')+'>Everyday favorites</option><option value="all"'+(state.recipeCollection==='all'?' selected':'')+'>All recipes</option></select>')+field('Recipe category','prCategory',select('prCategory',cats,state.category))+button(state.recipeSearching?'Finding your recipes…':'FIND MY RECIPES','findRecipes','','primary')+button('Choose a restaurant instead','restaurants','','linkbtn')+note('Recipes are not allergy- or medical-diet screened. Check every ingredient and preparation step yourself.')+
+ '</div><section id="prRecipeMatches" tabindex="-1" aria-label="Recipe search results">'+(state.recipeSearching?'<div class="pr-empty" role="status"><h2>Finding recipes that match your ingredients…</h2><p>Looking through published recipes for your kitchen.</p></div>':'')+(state.recipeResultsReady?'<div class="pr-match-heading" role="status"><h2>We found '+matches.length+' matching recipe'+(matches.length===1?'':'s')+'</h2><p>'+esc(state.recipeCollectionFallback?'All recipes — expanded search':state.recipeCollection==='everyday'?'Everyday favorites':'All recipes')+' · '+esc(state.pantryText)+'</p>'+button('Change ingredients or collection','editPantry','','secondary')+'</div>'+(state.recipeCollectionFallback?note('No everyday favorites fit this search. These options come from All Recipes and still use your ingredients.'): '')+(matches.some(m=>m.matched_count/m.required_count<0.5)?note('A few things to buy: some options use part of your pantry and need up to three more ingredients. Each card lists exactly what is missing.'): '')+recipeRoundView()+matches.map(m=>'<button type="button" class="card pr-recipe-match" data-pro-action="matchedRecipe" data-value="'+esc(m.recipe.id)+'"><span class="pr-eyebrow">'+(m.matched_count/m.required_count<0.5?'A FEW THINGS TO BUY · YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':m.missing.length?'YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':'YOU HAVE EVERYTHING')+'</span><strong>'+esc(m.recipe.name)+'</strong><span>'+esc(m.recipe.category)+'</span><span class="pr-have">Have: '+esc(m.used.join(', '))+'</span><span class="pr-missing">'+(m.missing.length?'Missing '+m.missing.length+': '+esc(m.missing.join(' · ')):'You have everything listed—check quantities.')+'</span>'+(m.unused.length?'<small>Not used: '+esc(m.unused.join(', '))+'</small>':'')+'<b>See recipe ↗</b></button>').join('')+(!matches.length?'<div class="pr-empty"><h3>No close matches yet.</h3><p>No published recipes fit yet, including options needing up to three more ingredients. Add kitchen ingredients, try another category, or try All recipes.</p></div>':''):'')+
+ '</section>'+ (state.savedRecipes.length?'<h3 class="pr-label">Your saved recipes</h3><div class="pr-group">'+state.savedRecipes.map(r=>row(r.name,r.category,'recipe',r.id)).join('')+'</div>':'');
+}
+function isStandaloneRecipe(recipe){
+ return /^(sauce|condiment|dressing|marinade|spice mix|seasoning|spread|dip|syrup)s?$/.test(norm(recipe.category))||
+   /(?:^| )(?:pizza sauce|pasta sauce|salad dressing)(?: from scratch)?$/.test(norm(recipe.name));
+}
+function diverseRecipeMatches(matches,everyday=false){
+ const eligible=matches.filter(m=>m.recipe&&(!everyday||!isStandaloneRecipe(m.recipe))&&Array.isArray(m.missing)&&m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||m.missing.length<=3));
+ eligible.sort((a,b)=>a.missing.length-b.missing.length||b.matched_count-a.matched_count);
+ const families=[
+  ['scrambled eggs',/scrambl.*eggs?|eggs?.*scrambl/],['omelet',/omelett?e?|frittata/],
+  ['pancakes',/pancakes?|crepes?/],['fried rice',/fried rice/],['chicken and rice',/arroz con pollo|chicken.*rice|rice.*chicken/],
+  ['macaroni and cheese',/macaroni.*cheese|mac and cheese/],['creamy pasta',/alfredo|carbonara|creamy.*pasta/],
+  ['pasta with tomato',/spaghetti|bolognese|marinara/],['baked potato',/baked potato|potato gratin|scalloped potato/],
+  ['potato skillet',/hash brown|potato hash/],['mashed potato',/mashed potato/],
+  ['roast chicken',/roast chicken|roasted chicken|baked chicken/],['fried chicken',/fried chicken|chicken tender/]
+ ];
+ const ids=new Set(),titles=new Set(),sources=new Set(),limitedFamilies=new Map(),tiers=new Map();
+ for(const match of eligible){
+  const r=match.recipe,title=norm(r.name);
+  let source='';try{const u=new URL(r.original_source_url||r.source_url);source=u.hostname+u.pathname.replace(/\/$/,'');}catch{}
+  if(ids.has(r.id)||titles.has(title)||(source&&sources.has(source)))continue;
+  const family=families.find(([,pattern])=>pattern.test(title))?.[0]||norm(r.category)||'other';
+  const count=limitedFamilies.get(family)||0;
+  if((family==='scrambled eggs'&&count>=1)||(family==='omelet'&&count>=2))continue;
+  limitedFamilies.set(family,count+1);ids.add(r.id);titles.add(title);if(source)sources.add(source);
+  const tier=match.missing.length;
+  if(!tiers.has(tier))tiers.set(tier,new Map());
+  const group=tiers.get(tier);
+  if(!group.has(family))group.set(family,[]);
+  group.get(family).push(match);
+ }
+ const ordered=[];
+ for(const groups of tiers.values()){
+  while([...groups.values()].some(queue=>queue.length)){
+   for(const queue of groups.values())if(queue.length)ordered.push(queue.shift());
+  }
+ }
+ return ordered.slice(0,30);
+}
+async function findPantryRecipes(){
+ if(!access||state.recipeSearching)return;const input=screen.querySelector('#prPantry');if(input)state.pantryText=input.value;
+ const parsed=pantryParsed(state.pantryText),pantry=parsed.ingredients;
+ if(parsed.unavailable){toast('Ingredient input could not load. Please close and reopen the app.');return;}
+ if(!pantry.length||pantry.length>40||pantry.some(x=>x.length<2||x.length>60||!/[a-z]/i.test(x))){toast('Enter 1 to 40 ingredient names, separated by commas. Each can be 2 to 60 characters.');return;}
+ invalidateRecipeRound();const e=epoch,id=user()?.id,request=++state.recipeRequest;state.recipeError='';state.recipeSearching=true;state.recipeResultsReady=false;render();screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});const button=screen.querySelector('[data-pro-action="findRecipes"]');if(button)button.disabled=true;
+ try{
+  const r=await client().rpc('match_pro_pantry_recipes_v4',{p_collection:state.recipeCollection,p_pantry:pantry,p_require_all:false,p_assume_staples:state.assumeStaples,p_category:state.category==='All'?null:state.category,p_limit:30});
+  if(e!==epoch||id!==user()?.id||request!==state.recipeRequest)return;if(r.error)throw Error('Recipe matching is unavailable. Your ingredients are still here—please try again.');
+  state.recipeMatches=diverseRecipeMatches(Array.isArray(r.data?.matches)?r.data.matches:[],state.recipeCollection==='everyday');
+ state.recipeCollectionFallback=!!r.data?.collection_fallback;state.recipeMatchCount=Number(r.data?.count)||0;state.recipeResultsReady=true;
+ }catch(err){if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeError=err.message;}}
+ finally{if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeSearching=false;if(view==='recipes'){render();if(state.recipeError){toast(state.recipeError);}screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});}}}
+}
+function recipeSource(r){
+ const source=safeUrl(r.source_url),original=safeUrl(r.original_source_url);
+ const published=source!=='#'?source:original;
+ if(published==='#')return note('The source link is unavailable for this saved recipe.');
+ return '<section class="pr-recipe-source"><a class="primary" href="'+published+'" target="_blank" rel="noopener noreferrer">View original recipe ↗</a>'+
+  note(r.attribution||'Wikibooks Cookbook contributors')+
+  (original!=='#'&&original!==published?'<a href="'+original+'" target="_blank" rel="noopener noreferrer">Original publication record ↗</a>':'')+
+  (r.source_kind==='public_recipe_reference'?'':' · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>')+'</section>';
+}
+function recipeView(){
+ const r=state.recipe?.id===detail?state.recipe:state.savedRecipes.find(x=>x.id===detail);if(!r)return recipesView();
+ return '<div class="pr-eyebrow">'+esc(r.category)+' · '+esc(r.time_text||'See recipe for timing')+'</div>'+heading(r.name,r.servings_text?'Serves '+r.servings_text:'Review quantities before cooking')+recipeSource(r)+note('Check suitability for your own needs before cooking. Matches compare ingredient names, not quantities or prepared forms.')+(r.pantry_match?'<div class="card"><h3>From your kitchen</h3><p>Matched '+r.pantry_match.matched_count+' of '+r.pantry_match.required_count+' required ingredient names.</p><p>'+esc(r.pantry_match.missing.length?'Still needed: '+r.pantry_match.missing.join(' · '):'Check that you have the listed amounts and prepared forms.')+'</p>'+note('Optional ingredients are listed in the full recipe below.')+'</div>':'')+'<h3 class="pr-label">Ingredients</h3><div class="pr-group">'+(r.ingredients||[]).map(x=>'<div class="pr-detail">'+esc(x)+'</div>').join('')+'</div><h3 class="pr-label">Method</h3><div class="pr-group">'+(r.steps||[]).map((x,i)=>'<div class="pr-method"><b>'+(i+1)+'</b><p>'+esc(x)+'</p></div>').join('')+'</div>'+(r.notes?.length?note(r.notes.join(' ')):'')+button(r.generated?'Back to pantry ideas':'Back to ingredient matches','again','','primary')+button(state.savedRecipes.some(x=>x.id===r.id)?'Saved to your recipes':'Save recipe','saveRecipe',r.id,'primary');
+}
+function aboutView(){return heading(access?'Your Pro access is active':'TableRec Pro','Happy Hour Locator and Cook at Home')+note('$2.99 per month. First Round members receive complimentary Pro access. Restaurant Run It remains free. Membership purchases are currently closed.');}
+function lockedView(){return '<div class="pr-empty">'+icon('needs')+'<h2>A little more with Pro.</h2><p>Discover specials and find your next home-cooked favorite. Membership purchases are not open yet. You have not been charged.</p>'+button('Membership details','go','about','primary')+'</div>';}
+function safeUrl(url){try{const u=new URL(url);return ['https:','http:'].includes(u.protocol)?esc(u.href):'#';}catch{return '#';}}
+function browseCoords(){try{return typeof currentTableScoreCoords==='function'?currentTableScoreCoords():null;}catch{return null;}}
+function miles(a,b,c,d){const rad=x=>x*Math.PI/180;const h=Math.sin(rad(c-a)/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(rad(d-b)/2)**2;return 3958.8*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));}
+function clock(n){const h=Math.floor(n/60)%24,m=n%60;return (h%12||12)+(m?':'+String(m).padStart(2,'0'):'')+(h>=12?' PM':' AM');}
+function localOfferTime(d,now){const parts=new Intl.DateTimeFormat('en-US',{timeZone:d.timezone,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);const get=k=>parts.find(p=>p.type===k)?.value;const day=DAY.indexOf(get('weekday'))+1;const minute=Number(get('hour'))*60+Number(get('minute'));return {day,minute};}
+function offerOpen(d,now){try{const {day,minute}=localOfferTime(d,now);return d.schedule.some(s=>s.days.includes(day)&&minute>=s.start&&minute<s.end);}catch{return false;}}
+function savedDocument(){return {version:1,savedDeals:state.savedDeals,savedRecipes:state.savedRecipes,trip:state.trip,journal:state.journal};}
+async function saveNotebook(){
+ if(saveConflict){toast('Your notebook changed on another device. Reload before saving.');return;}
+ if(saveBusy){savePending=true;return;}
+ const id=user()?.id,e=epoch;if(!id||!access)return;saveBusy=true;toast('Saving privately…');
+ try{do{savePending=false;const doc=savedDocument();const r=await client().rpc('save_pro_notebook',{p_document:doc,p_revision:revision});if(epoch!==e||user()?.id!==id)return;
+ if(r.error){if(r.error.code==='40001')saveConflict=true;throw Error(r.error.code==='40001'?'Your notebook changed on another device. Reload before saving.':'Save failed. Keep this screen open and tap Retry save.');}revision=r.data;}while(savePending);toast('Saved to your account');}
+ catch(err){if(epoch===e){toast(err.message);(screen?.querySelector('.pr-snapshot-feedback')||screen?.querySelector('.pr-feedback'))?.insertAdjacentHTML('beforeend',button(saveConflict?'Reload account':'Retry save',saveConflict?'reload':'retrySave','','linkbtn'));}}
+ finally{if(epoch===e)saveBusy=false;}
+}
+
+async function loadAccount(force=false){
+ if(loadPromise)return loadPromise;if(loaded&&!force){render();return;}
+ const id=user()?.id,e=epoch;if(!id)return;loading=true;errorText='';render();
+ loadPromise=(async()=>{try{
+ const c=client();if(!c)throw Error('Please sign in again.');
+ const status=await c.rpc('has_tablerec_pro');
+ if(epoch!==e||user()?.id!==id)return;if(status.error)throw Error('Check your connection and try again.');
+ access=status.data===true;entitlementKnown=true;updateEntries();
+ if(!access&&openedFromEntry&&screen?.classList.contains('active')){view='about';detail=null;}
+ if(access){const results=await Promise.all([
+ c.from('pro_notebooks').select('document,revision').eq('user_id',id).maybeSingle(),c.rpc('pro_recipe_summary'),
+ c.from('happy_hour_offers').select('*').eq('active',true).gte('expires_on',new Date().toISOString().slice(0,10))]);
+ if(epoch!==e||user()?.id!==id)return;if(results.some(r=>r.error))throw Error('Some account data could not load. Try again.');
+ const [book,summary,deals]=results;const doc=book.data?.document||{};revision=book.data?.revision||0;saveConflict=false;
+ state.savedDeals=Array.isArray(doc.savedDeals)?doc.savedDeals:[];state.savedRecipes=Array.isArray(doc.savedRecipes)?doc.savedRecipes:[];state.trip=doc.trip||state.trip;state.journal=Array.isArray(doc.journal)?doc.journal:[];
+ state.recipeSummary=summary.data||{count:0,categories:[]};DEALS=deals.data||[];
+ }loaded=true;updateEntries();
+ }catch(err){if(epoch===e)errorText=err.message;}finally{if(epoch===e){loading=false;loadPromise=null;render();}}})();return loadPromise;
+}
+async function savePreferences(clear=false){const e=epoch,id=user()?.id;if(!id)return;if(!clear&&!screen.querySelector('#prDietConsent')?.checked){toast('Please agree to private storage before saving.');return;}
+ const needs=clear?[]:[...screen.querySelectorAll('[data-need]:checked')].map(x=>x.dataset.need);const notes=clear?'':screen.querySelector('#prDietNotes').value.trim();
+ const b=screen.querySelector('[data-pro-action="saveNeeds"]');if(b)b.disabled=true;
+ try{const r=clear?await client().from('user_dining_preferences').delete().eq('user_id',id):await client().from('user_dining_preferences').upsert({user_id:id,needs,notes,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(epoch!==e||user()?.id!==id)return;if(r.error)throw Error('Your dining needs could not be saved. Try again.');state.needs=needs;state.dietNotes=notes;state.diningRequest++;state.diningSearching=false;state.diningResults=null;state.diningMessage='';go('needs');updateEntries();toast(clear?'Dining needs cleared':'Dining needs saved privately');}catch(err){if(epoch===e){toast(err.message);if(b)b.disabled=false;}}
+}
+function toast(s){const el=screen?.querySelector('.pr-snapshot-feedback')||screen?.querySelector('.pr-feedback');if(el)el.textContent=s;}
+function action(act,val){
+ if(act==='retrySave')return void saveNotebook();if(act==='reload')return void loadAccount(true);if(act==='back')return back();if(act==='go')return go(val);if(act==='retry')return void loadAccount(true);if(act==='venue')return go('venue',val);if(act==='recipe')return go('recipe',val);
+ if(act==='confirmHappySpecial'&&canDiagnoseHappy()&&happyDiagnostic&&state.happySelected===val){
+  happyDiagnostic.venueConfirmations.add(val);toast('Venue confirmation recorded.');return;
+ }
+ if(act==='discoverHappy')return void discoverHappy(false,true);if(act==='moreHappy')return void discoverHappy(true,true);
+ if(act==='retryContact')return void loadDiningContact(venue(val),true);
+ if(act==='toggleDiningAll'){state.diningShowAll=!state.diningShowAll;render();return;}
+ if(act==='searchDining')return void searchDining();
+ if(act==='nearbyDining')return void searchDining(true);
+ if(act==='coveredArea'){state.happyCenter={latitude:30.43,longitude:-97.76};state.happyBounds=null;state.happyZoom=9;render();return;}
+ if(act==='happyDetail')return openHappySnapshot(val);if(act==='closeHappy')return closeHappySnapshot();if(act==='reloadHappyMap'){render();return;}if(act==='resetMap'){state.happyCenter=null;state.happyBounds=null;state.happyZoom=11;render();return;}
+ if(act==='saveNeeds')return void savePreferences();if(act==='clearNeeds')return void savePreferences(true);
+ if(act==='filter'){state.filter=val;render();return;}
+ if(act==='restaurants'){invalidateRecipeRound();root.showScreen('home');root.openWhereToEat?.();return;}
+ if(!access)return;
+ if(act==='collection'){if(recipeRunning)return;state.recipeCollection=val==='all'?'all':'everyday';state.category='All';render();return;}
+ if(act==='again')return go('recipes');
+ if(act==='editPantry'){invalidateRecipeRound();state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();screen.querySelector('#prPantry')?.focus();return;}
+ if(act==='findRecipes')return void findPantryRecipes();
+ if(act==='matchedRecipe'){if(!recipeRunning)openMatchedRecipe(val);return;}
+ if(act==='localMenu')return void loadLocalMenu(venue(val));
+ if(act==='spinRecipes')return void spinPantryRecipes();
+ if(act==='openRestaurant'){if(typeof root.openRestaurantById==='function')root.openRestaurantById(val);return;}
+ if(act==='directions'){const d=DEALS.find(d=>d.id===val);if(d)root.open('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(d.address),'_blank','noopener,noreferrer');return;}
+ if(act==='deal'){state.savedDeals=state.savedDeals.includes(val)?state.savedDeals.filter(x=>x!==val):[...state.savedDeals,val];if(state.happySelected){renderHappySnapshot();void saveNotebook();return;}}
+ if(act==='saveRecipe'){const r=state.recipe?.id===val?state.recipe:state.savedRecipes.find(r=>r.id===val);if(r&&!state.savedRecipes.some(x=>x.id===val))state.savedRecipes.push(r);}
+ render();void saveNotebook();
+}
+function bind(){
+ screen.addEventListener('click',e=>{if(e.target.classList.contains('pr-snapshot-backdrop'))closeHappySnapshot();});
+ screen.addEventListener('keydown',e=>{if(!state.happySelected)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeHappySnapshot();}else if(e.key==='Tab'){const nodes=[...screen.querySelectorAll('.pr-snapshot button,.pr-snapshot a[href],.pr-snapshot summary')];const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement.classList.contains('pr-snapshot'))){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}});
+
+ screen.addEventListener('keydown',e=>{if(e.target.id==='prSearch'&&e.key==='Enter'){e.preventDefault();void searchDining();}});
+ screen.addEventListener('click',e=>{const b=e.target.closest('[data-pro-action]');if(b&&screen.contains(b))action(b.dataset.proAction,b.dataset.value);});
+ screen.addEventListener('input',e=>{if(e.target.id==='prPantry'){state.pantryText=e.target.value;const preview=screen.querySelector('#prPantryParsed');if(preview)preview.innerHTML=pantryPreview();invalidateRecipeRound();state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;const b=screen.querySelector('[data-pro-action="findRecipes"]');if(b){b.disabled=false;b.textContent='FIND MY RECIPES';}screen.querySelector('#prRecipeMatches')?.replaceChildren();return;}if(e.target.id==='prSearch'){state.query=e.target.value;}});
+ screen.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='prDiningRadius'){state.diningRadius=+t.value;state.diningRequest++;state.diningSearching=false;state.diningResults=null;state.diningMessage='';render();return;}
+  if(t.id==='prGroupOn'){state.groupOn=t.checked;render();}
+  if(recipeRunning)return;
+  if(t.id==='prRecipeCollection'){invalidateRecipeRound();state.recipeCollection=t.value==='all'?'all':'everyday';state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();return;}
+  if(t.id==='prCategory'){invalidateRecipeRound();state.category=t.value;state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();return;}
+  if(t.id==='prStaples'){invalidateRecipeRound();state.assumeStaples=t.checked;state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();return;}
+  if(t.id==='prRecipeQuery'){state.recipeQuery=t.value;return;}
+  if(t.id==='prRadius'){state.radius=+t.value;render();return;}
+  if(t.id==='prOpen'){state.openNow=t.value==='Active now';render();return;}
+  if(t.id==='prDay'){state.day=t.value;render();}
+  if(t.id==='prBudget'){state.budget=+t.value;render();}
+ });
+}
+const entryObserver=typeof root.IntersectionObserver==='function'?new root.IntersectionObserver(entries=>{
+ for(const item of entries)item.target.toggleAttribute('data-pro-visible',item.isIntersecting);
+}):null;
+const lockIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
+function entry(title,sub,next,ico){
+ const n=document.createElement('div');
+ n.className='pr-metal-entry'+(next==='happy'?' tr-happy-compact':'');
+ n.dataset.trProEntry=next;
+ const cta=next==='happy'?'Explore deals':next==='recipes'?'Cook with what you have':'Explore Pro';
+ n.innerHTML='<button type="button" class="pr-metal-button"><span class="pr-metal-top"><span class="pr-metal-icon" aria-hidden="true">'+icon(ico)+'</span><span class="pr-metal-emblem"><span class="pr-metal-lock">'+lockIcon+'</span>PRO</span></span>'+
+  '<strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small><span class="pr-metal-cta">'+cta+' ↗</span></button>';
+ n.querySelector('button').addEventListener('click',()=>open(next,true));
+ entryObserver?.observe(n);
+ return n;
+}
+function updateEntries(){
+ const unlocked=entitlementKnown&&access;
+ const locked=entitlementKnown&&!access||!user();
+ for(const n of document.querySelectorAll('.pr-metal-entry')){
+  const state=unlocked?'unlocked':locked?'locked':'unconfirmed';
+  if(n.dataset.proAccess===state)continue;
+  n.dataset.proAccess=state;
+  const title=n.querySelector('strong').textContent;
+  n.querySelector('button').setAttribute('aria-label',locked?title+' — Pro membership details':title);
+ }
+}
+function mountEntries(){
+ const add=(parent,title,sub,next,ico,anchor)=>{if(!parent||parent.querySelector('[data-tr-pro-entry="'+next+'"]'))return;const n=entry(title,sub,next,ico);if(anchor?.parentNode===parent)parent.insertBefore(n,anchor);else parent.append(n);};
+ const profilePanel=document.getElementById('profile');
+ add(profilePanel,'TableRec Pro','Happy Hour Locator and Cook at Home','home','happy',document.getElementById('profileBadgeFolderCard'));
+ const discover=document.getElementById('discoverHappyEntry')||document.getElementById('discover');add(discover,'Happy Hour Locator','Find nearby deals.','happy','happy',document.getElementById('locationCard'));
+ const run=document.querySelector('#whereToEatModal .tr-modal-scroll');add(run,'Cook at Home','Find recipes with what you have.','recipes','recipes',run?.firstElementChild);
+ updateEntries();
+}
+// Founder controls: database RLS is the authorization boundary.
+let founderChecked=null, founderDialog=null, founderDiagnosticsOwner=null, happyDiagnostic=null;
+const canDiagnoseHappy=()=>!!founderDiagnosticsOwner&&founderDiagnosticsOwner===user()?.id;
+function diagnosticSearch(more){
+ if(!canDiagnoseHappy()||!happyDiagnostic)return null;
+ const result={startedAt:new Date().toISOString(),trigger:more?'continue':'search',firstResponseMs:null,firstPublishedMs:null,durationMs:null,
+  candidates:null,checked:0,published:0,hoursOnly:0,unconfirmed:0,outcome:'running'};
+ happyDiagnostic.runs.push(result);
+ if(happyDiagnostic.runs.length>40)happyDiagnostic.runs.shift();
+ return result;
+}
+function showHappyDiagnostics(body){
+ if(!canDiagnoseHappy())return;
+ const section=document.createElement('section');section.className='fc-panel';
+ section.innerHTML='<h2>Happy Hour test diagnostics</h2><p>Record searches during this app session. Add city labels to your test notes separately.</p><button type="button"></button><p class="fc-diagnostic-status"></p><textarea aria-label="Happy Hour diagnostic report" readonly rows="8"></textarea>';
+ const button=section.querySelector('button'),output=section.querySelector('textarea');
+ function paint(){
+  button.textContent=happyDiagnostic?'Start new recording':'Start recording';
+  section.querySelector('.fc-diagnostic-status').textContent=happyDiagnostic?'Recording · '+happyDiagnostic.runs.length+' searches':'Recording is off';
+  output.hidden=!happyDiagnostic;
+  output.value=happyDiagnostic?JSON.stringify({build:root.tableRecBuild?.number||'preview',...happyDiagnostic,venueConfirmations:happyDiagnostic.venueConfirmations.size},null,2):'';
+ }
+ button.onclick=()=>{if(canDiagnoseHappy()){happyDiagnostic={runs:[],venueConfirmations:new Set()};paint();}};
+ output.onclick=()=>output.select();
+ paint();
+ body.append(section);
+}
+async function mountFounder(){
+ const uid=user()?.id,c=client();if(!uid||!c)return;
+ const key=uid+':'+epoch;
+ if(founderChecked===key)return;founderChecked=key;
+ try{
+ const a=await c.from('founder_control_access').select('user_id').eq('user_id',uid).maybeSingle();
+ if(a.error){founderChecked=null;return;}if(!a.data||user()?.id!==uid||founderChecked!==key)return;
+ founderDiagnosticsOwner=uid;
+ const n=document.createElement('div');n.className='card';n.dataset.trProEntry='founder';n.innerHTML='<div class="section-title">Owner workspace</div><p class="muted">Private business insights and operating controls.</p><button class="primary" type="button">Founder Control Center →</button>';
+ n.querySelector('button').onclick=async()=>{
+ if(user()?.id!==uid||founderDialog)return;
+ const dialog=document.createElement('dialog');founderDialog=dialog;dialog.className='tr-founder-dashboard';document.body.append(dialog);
+ dialog.innerHTML='<header class="fc-header"><div><small>TABLEREC / OWNER WORKSPACE</small><h1>Founder Control Center</h1></div><button class="fc-close" aria-label="Close dashboard">×</button></header><main class="fc-body" aria-live="polite"></main>';
+ dialog.querySelector('.fc-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();if(founderDialog===dialog)founderDialog=null;},{once:true});dialog.showModal();
+ const body=dialog.querySelector('main');
+ async function refresh(){
+ body.textContent='Loading live operating data…';
+ const month=new Date().toISOString().slice(0,7)+'-01';
+ const [b,t,g]=await Promise.all([c.from('happy_staging_monthly_budget').select('request_count').eq('month_start',month).maybeSingle(),c.from('happy_staging_control').select('enabled').eq('id',true).single(),c.from('founder_growth_snapshot').select('accounts,new_7d,signed_in_30d,captured_at').eq('id',true).maybeSingle()]);
+ if(user()?.id!==uid||!dialog.open){dialog.close();return;}
+ if(b.error||t.error){body.textContent='Unable to load authorized controls.';return;}
+ const used=b.data?.request_count||0,enabled=t.data.enabled;
+ body.innerHTML='<section class="fc-hero"><small>OPERATING STATUS · STAGING</small><h2>'+ (enabled?'Discovery online':'Discovery paused')+'</h2><p>Private owner access · Live database controls</p></section><h2 class="fc-label">Financial overview</h2><div class="fc-grid"><article><small>Monthly budget target</small><strong>$150</strong><span>Not a hard account-wide cap</span></article><article><small>Pro monthly price</small><strong>$2.99</strong><span>Planned subscription</span></article><article><small>Actual expenses</small><strong>—</strong><span>Billing not connected</span></article><article><small>Revenue</small><strong>—</strong><span>Payments not connected</span></article></div><h2 class="fc-label">API usage</h2><section class="fc-panel"><small>HAPPY HOUR · '+esc(month.slice(0,7))+' UTC</small><div class="fc-usage"><strong>'+esc(used)+'</strong><span>/ 1,000 reservations</span></div><progress max="1000" value="'+esc(used)+'"></progress><p>'+esc(1000-used)+' remaining · '+esc((used/10).toFixed(1))+'% used</p><small>Reservations are not actual billed charges.</small></section><h2 class="fc-label">Growth</h2>'+(!g.error&&g.data?'<div class="fc-grid"><article><small>Registered accounts</small><strong>'+esc(g.data.accounts)+'</strong><span>Includes unconfirmed accounts</span></article><article><small>New accounts · 7 days</small><strong>'+esc(g.data.new_7d)+'</strong></article><article><small>Signed in · 30 days</small><strong>'+esc(g.data.signed_in_30d)+'</strong><span>Not monthly active users</span></article></div><p class="fc-foot">Growth snapshot: '+esc(new Date(g.data.captured_at).toLocaleString())+' · Manual refresh of snapshot required</p>':'<section class="fc-panel">Growth snapshot unavailable</section>')+'<h2 class="fc-label">Operating controls</h2><section class="fc-panel"><strong>Live Happy Hour discovery</strong><p>Pause new staging request reservations. Existing cached results and core app features remain available.</p><button class="fc-toggle '+(enabled?'fc-stop':'')+'">'+(enabled?'Pause paid discovery':'Resume paid discovery')+'</button><p class="fc-message" role="status"></p></section><button class="fc-refresh">Refresh live data</button><p class="fc-foot">TableRec LLC · Private founder workspace</p>';
+ showHappyDiagnostics(body);
+ body.querySelector('.fc-refresh').onclick=refresh;
+ const toggle=body.querySelector('.fc-toggle');toggle.onclick=async()=>{if(user()?.id!==uid||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;const result=await c.from('happy_staging_control').update({enabled:!enabled}).eq('id',true).select('enabled').single();if(result.error){toggle.disabled=false;body.querySelector('.fc-message').textContent='Change failed. Please retry.';return;}await refresh();};
+ }
+ await refresh();
+ };
+ const parent=document.querySelector('#settingsModal .tr-modal-scroll');if(parent)parent.prepend(n);else founderChecked=null;
+ }catch(_){founderChecked=null;}
+}
+const founderStyle=document.createElement('style');founderStyle.textContent=`
+.tr-founder-dashboard{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;border:0;padding:0;background:#faf4eb;color:#242321;overflow:auto;font-family:inherit;box-sizing:border-box}
+.tr-founder-dashboard *{box-sizing:border-box}.tr-founder-dashboard::backdrop{background:#211b18}.fc-header{position:sticky;top:0;z-index:2;background:#242321;color:#fff5e9;padding:calc(env(safe-area-inset-top) + 18px) 20px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}.fc-header small{font-size:10px;letter-spacing:1.5px;color:#ffb77e;font-weight:800}.fc-header h1{font-size:23px;margin:6px 0 0;line-height:1.1}.fc-close{width:44px!important;min-width:44px;border:1px solid #a69b91!important;background:transparent!important;color:white!important;font-size:26px!important;padding:0!important}.fc-body{max-width:760px;margin:auto;padding:18px 18px calc(24px + env(safe-area-inset-bottom))}.fc-hero{background:#282421;color:#fff5e9;border-radius:22px;padding:24px;border-left:6px solid #f36f21}.fc-hero small,.fc-panel small,.fc-grid small{font-size:11px;font-weight:800;letter-spacing:.5px}.fc-hero h2{font-size:30px;margin:10px 0}.fc-hero p{color:#e8cbb7;font-size:13px;margin:0}.fc-label{font-size:17px;margin:26px 0 12px}.fc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fc-grid article,.fc-panel{background:#fffaf3;border:1px solid #e1cdb9;border-radius:16px;padding:16px;box-shadow:0 3px 0 #e9d9c9}.fc-grid article{display:flex;flex-direction:column;gap:8px}.fc-grid strong,.fc-usage strong{font-size:30px;letter-spacing:-1px}.fc-grid span,.fc-panel p,.fc-panel small,.fc-foot{font-size:12px;color:#746458;line-height:1.5}.fc-usage{display:flex;align-items:baseline;gap:8px;margin:10px 0}.fc-usage span{font-size:13px}.fc-panel progress{width:100%;height:12px;accent-color:#e66017}.fc-panel button,.fc-refresh{width:100%;min-height:48px;border-radius:12px!important;background:#d85013!important;color:white!important;font-weight:800;border:0!important}.fc-panel .fc-stop{background:#fff1e8!important;color:#a23a12!important;border:1px solid #d85013!important}.fc-refresh{margin-top:20px}.fc-foot{text-align:center;margin-top:18px}
+`;document.head.append(founderStyle);
+function sync(){
+ if(clearing||signingOut)return;syncProViewport();const u=user(),next=u?.id||null;if(next!==account){account=next;clear();}
+ mountEntries();if(!u)return;void mountFounder();
+ if(!screen){screen=document.createElement('section');screen.id='pro';screen.className='screen pr-screen';(document.querySelector('.app')||document.body).append(screen);bind();}
+}
+const explorerStyle=document.createElement('style');explorerStyle.textContent='\n.pr-happy-explorer{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:20px}.pr-happy-map-pane{min-width:0}.pr-happy-explorer .pr-happy-map{height:300px!important;min-height:300px}.pr-happy-results{max-height:540px;overflow:auto;padding:2px;overscroll-behavior:contain}.pr-deal-card{display:flex!important;flex-direction:column;gap:10px;width:100%;text-align:left;color:var(--ink);cursor:pointer;margin:0 0 12px!important;border:1px solid var(--line)}.pr-deal-card:hover,.pr-deal-card:focus-visible{border-color:var(--gold);background:var(--heroSoft)}.pr-deal-card .pr-eyebrow{margin:0}.pr-deal-name{font-size:21px;line-height:1.2}.pr-deal-card>span:not(.pr-eyebrow){font-size:13px;line-height:1.6;color:var(--muted)}.pr-deal-card small{font-size:12px;color:var(--muted)}.pr-deal-cta{font-size:12px;color:var(--gold)}.pr-pantry-options{display:grid;gap:12px;margin:16px 0 20px}.pr-pantry-options label{display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.5}.pr-pantry-options input{width:20px!important;height:20px;flex:none}.pr-screen #prPantry{width:100%;resize:vertical;min-height:105px}.pr-match-heading{margin:25px 0 15px}.pr-match-heading p{font-size:13px;color:var(--muted)}.pr-recipe-match{display:flex;flex-direction:column;gap:10px;width:100%;text-align:left;color:var(--ink);border:1px solid var(--line);margin-bottom:12px}.pr-recipe-match>strong{font-size:22px;line-height:1.2}.pr-recipe-match>span,.pr-recipe-match>small{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.pr-recipe-match .pr-eyebrow{font-size:10px;margin:0}.pr-have{color:var(--green)}.pr-missing{color:var(--muted)}.pr-recipe-match>b{font-size:12px;color:var(--gold)}\n@media(min-width:900px){.app:has(#pro.active .pr-happy-explorer){max-width:1200px}.pr-happy-explorer{grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr);align-items:start}.pr-happy-explorer .pr-happy-map{height:clamp(440px,65vh,700px)!important}.pr-happy-results{max-height:clamp(440px,65vh,700px)}}\n';document.head.append(explorerStyle);
+const dishStyle=document.createElement('style');dishStyle.textContent='.pr-dish h2{font-size:22px;line-height:1.2;margin:0 0 12px}.pr-dish p{font-size:13px;line-height:1.6;color:var(--muted)}.pr-dish details{margin-top:14px}.pr-dish summary{font-size:13px;font-weight:800;cursor:pointer;padding:10px 0}.pr-dish .pr-evidence strong{display:block;margin-bottom:6px}.pr-dish a{overflow-wrap:anywhere}';document.head.append(dishStyle);
+const style=document.createElement('style');style.textContent="\n.pr-screen{padding-bottom:14px}.pr-screen *{min-width:0}.pr-screen h1,.pr-screen h2,.pr-screen h3{color:var(--ink)}.pr-screen .page-title{margin:0;font-size:28px;letter-spacing:-.8px}.pr-title{display:flex;align-items:center;gap:10px;margin:4px 0 18px}.pr-backline{font-size:12px;padding:12px 0 8px}.pr-backline button{padding:6px 8px 6px 0}.pr-screen svg,.pr-profile-entry svg{width:22px;height:22px;flex:none;vertical-align:middle}.pr-backline svg{width:24px;height:24px}.pr-screen .card{background:var(--card);box-shadow:none}.pr-heading{margin:12px 0 20px}.pr-heading h2{font-size:24px;line-height:1.15;letter-spacing:-.5px;margin:0 0 8px}.pr-heading p,.pr-membership p{font-size:14px;line-height:1.5;color:var(--muted);margin:0}.pr-membership{background:var(--heroSoft);border:1px solid var(--line);border-radius:20px;padding:20px;margin:12px 0 22px}.pr-membership h2{font-size:25px;line-height:1.12;letter-spacing:-.7px;margin:20px 0 10px;max-width:280px}.pr-member-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.pr-badge{display:inline-block;font-size:10px;font-weight:850;padding:5px 8px;border-radius:7px;background:var(--card2);color:var(--muted);line-height:1.3}.pr-orange{background:var(--gold);color:var(--accentText)}.pr-concern{background:var(--card2);color:var(--red);border:1px solid var(--red)}.pr-group{border:1px solid var(--line);border-radius:17px;overflow:hidden;background:var(--card);margin:12px 0 18px}.pr-group>.field{margin:14px}.pr-feature,.pr-row{display:flex;align-items:center;gap:13px;width:100%;padding:18px 15px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);text-align:left}.pr-feature:last-child,.pr-row:last-child{border-bottom:0}.pr-feature>svg,.pr-row>svg{width:16px;color:var(--muted)}.pr-feature-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:var(--card2);color:var(--gold);flex:none}.pr-row-text{flex:1;display:block}.pr-row-text strong{display:block;font-size:16px;font-weight:850}.pr-row-text small{display:block;color:var(--muted);font-size:12px;line-height:1.45;margin-top:5px}.pr-note{font-size:12px;line-height:1.55;color:var(--muted);margin:14px 2px}.pr-foot{font-size:12px;text-align:center;color:var(--muted);margin:26px 0}.pr-profile-entry{padding:0!important;background:var(--card)!important}.pr-profile-entry>button{display:flex;align-items:center;gap:12px;width:100%;padding:16px;background:transparent;border:0;color:var(--ink);text-align:left}.pr-profile-entry .pr-badge{font-size:8px;margin-left:5px;vertical-align:middle}.pr-profile-entry>button>svg{width:16px;color:var(--muted)}.pr-label{font-size:13px;font-weight:850;margin:25px 2px 10px;color:var(--muted)!important}.pr-choice,.pr-toggle{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:15px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4}.pr-choice:last-child{border-bottom:0}.pr-choice small,.pr-toggle small{display:block;font-size:11px;color:var(--muted);margin-top:3px}.pr-choice input,.pr-toggle input{width:22px;height:22px;accent-color:var(--gold);flex:none}.pr-screen input,.pr-screen select,.pr-screen textarea{color:var(--ink);background:var(--inputBg);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;font-size:16px;min-height:46px}.pr-screen input[type=checkbox]{width:22px;min-height:22px}.pr-segments{display:flex;gap:8px;margin:14px 0;overflow-x:auto;padding-bottom:3px}.pr-screen button{touch-action:manipulation}.pr-screen .primary{color:var(--accentText);min-height:48px}.pr-screen .primary svg{width:18px;margin-right:5px}.pr-screen .chip.active{color:var(--accentText)}.pr-restaurant{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:18px;padding:17px;margin:10px 0;background:var(--card);color:var(--ink)}.pr-restaurant-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.pr-restaurant-top strong{font-size:18px;letter-spacing:-.3px}.pr-restaurant-top svg{width:16px;color:var(--muted)}.pr-meta{display:block;color:var(--muted);font-size:12px;margin-top:6px}.pr-dish{display:block;font-size:14px;margin:17px 0 14px}.pr-result-bottom{display:flex;justify-content:space-between;align-items:center;gap:10px}.pr-result-bottom small{font-size:9px;color:var(--muted)}.pr-dish-title{font-size:21px;line-height:1.2;margin:2px 0 12px}.pr-evidence{padding:16px 0;border-top:1px solid var(--line)}.pr-evidence>div{display:flex;justify-content:space-between;gap:10px;align-items:center}.pr-evidence strong{font-size:14px}.pr-evidence p,.pr-detail p{font-size:13px;line-height:1.6;margin:8px 0;color:var(--muted)}.pr-evidence small{display:block;font-size:10px;line-height:1.6;color:var(--muted)}.pr-detail{padding:16px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.5}.pr-detail:last-child{border-bottom:0}.pr-inline-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pr-inline-fields .field{margin:0}.pr-group>.pr-inline-fields{padding:0 14px 14px}.pr-eyebrow{font-size:10px;font-weight:850;letter-spacing:.7px;color:var(--gold);margin-bottom:12px}.pr-deal h2{font-size:22px;margin:0 0 5px}.pr-deal p{color:var(--muted);font-size:14px}.pr-deal-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px}.pr-deal-bottom strong{font-size:24px}.pr-deal-bottom small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:4px}.pr-wheel-card{text-align:center;border:1px solid var(--line);background:var(--card);border-radius:20px;padding:25px 20px;margin-top:18px}.pr-wheel{width:132px;height:132px;background:var(--heroSoft);border:1px solid var(--line);border-radius:50%;margin:2px auto 24px;display:grid;place-items:center;color:var(--gold)}.pr-wheel svg{width:78px;height:78px}.pr-wheel-card h2{font-size:24px;letter-spacing:-.6px;margin:0}.pr-wheel-card p{font-size:13px;color:var(--muted);margin:10px 0 24px}.pr-spinning{animation:pr-spin .65s ease-in-out}.pr-method{display:flex;gap:14px;padding:16px;border-bottom:1px solid var(--line)}.pr-method:last-child{border:0}.pr-method b{background:var(--card2);color:var(--gold);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:12px}.pr-method p{font-size:14px;line-height:1.6;margin:2px 0}.pr-budget{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:17px;background:var(--card2);padding:18px;gap:10px}.pr-budget small{display:block;font-size:9px;letter-spacing:.5px;color:var(--muted)}.pr-budget strong{display:block;font-size:30px;letter-spacing:-1px;margin-top:7px}.pr-stop{padding:16px;border-bottom:1px solid var(--line)}.pr-stop>.pr-inline-fields{margin-top:14px}.pr-stop>.linkbtn{padding:12px 0 0}.pr-add-stop{display:block;padding:16px;color:var(--gold);font-size:13px;font-weight:800}.pr-add-stop select{margin-top:8px;font-weight:400}.pr-journal-intro p{font-size:14px;line-height:1.5}.pr-empty{text-align:center;padding:40px 18px;color:var(--muted)}.pr-empty>svg{width:42px;height:42px;color:var(--gold)}.pr-empty h2{font-size:21px;color:var(--ink);letter-spacing:-.4px}.pr-empty p{font-size:14px;line-height:1.6}.pr-preserve{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}.pr-feedback:not(:empty){margin:14px 0;padding:12px 14px;background:var(--card2);border-radius:12px;font-size:13px;color:var(--ink)}.pr-screen button:focus-visible,.pr-profile-entry button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.pr-screen h1:focus{outline:none}@keyframes pr-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.pr-spinning{animation:none}}@media(min-width:600px){.pr-membership{padding:25px}.pr-feature{padding:20px}.pr-results{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pr-restaurant{margin:0}}";document.head.append(style);
+const extra=document.createElement('style');extra.textContent=`
+.pr-profile-entry{border-radius:18px!important;margin:14px 0!important}.pr-feature-icon{background:var(--heroSoft)!important}.pr-recipe-intro{padding:8px 2px 14px}.pr-recipe-intro h2{font-size:30px;letter-spacing:-1px;line-height:1.1;margin:8px 0 12px}.pr-recipe-intro p{color:var(--muted);font-size:14px;line-height:1.6}.pr-coverage{display:flex;align-items:center;gap:8px;margin:20px 0 14px;flex-wrap:wrap}.pr-coverage>span:last-child{color:var(--muted);font-size:11px}.pr-source-card>p{font-size:13px;line-height:1.6;color:var(--muted)}.pr-source-card h2{font-size:22px;margin:0 0 12px}.pr-source-card>a{font-size:12px}.pr-source{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:space-between;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.pr-consent{display:flex;gap:10px;font-size:12px;line-height:1.6;margin:18px 0}.pr-consent input{width:22px!important;flex:none}.pr-screen .pr-wheel{background:conic-gradient(from 15deg,var(--gold) 0 60deg,var(--card2) 60deg 120deg,var(--gold) 120deg 180deg,var(--card2) 180deg 240deg,var(--gold) 240deg 300deg,var(--card2) 300deg);width:160px;height:160px;box-shadow:inset 0 0 0 7px var(--card),0 0 0 1px var(--line);color:var(--ink)}.pr-wheel svg{background:var(--card);border-radius:50%;padding:15px;width:85px!important;height:85px!important}.pr-screen .pr-wheel-card{background:var(--heroSoft)}.pr-profile-entry>button{min-height:85px}.pr-profile-entry>button:hover{background:var(--heroSoft)}.pr-screen .pr-deal{padding:20px}.pr-screen .pr-deal h2{font-size:24px;line-height:1.15}.pr-screen .pr-deal>p{line-height:1.6}.pr-screen .pr-deal-bottom a{font-size:12px;text-align:right}.pr-screen .pr-deal button{min-height:40px}.pr-screen .pr-empty{padding:40px 16px}.pr-screen .pr-result-bottom{margin-top:15px}.pr-screen .linkbtn{min-height:40px}.pr-screen .pr-backline{position:sticky;top:0;z-index:5;background:var(--bg)}
+`;document.head.append(extra);
+const polish=document.createElement('style');polish.textContent=`
+.pr-profile-entry{position:relative;overflow:hidden;border:1.5px solid var(--gold)!important;box-shadow:0 5px 0 var(--line)!important;background:linear-gradient(120deg,var(--heroSoft),var(--card))!important}.pr-profile-entry:before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--gold)}.pr-profile-entry>button{padding:22px 18px!important;gap:16px!important}.pr-profile-entry .pr-feature-icon{width:56px;height:56px;border-radius:18px;border:1px solid var(--line);transform:rotate(-7deg)}.pr-profile-entry .pr-feature-icon svg{width:30px;height:30px;transform:rotate(7deg)}.pr-feature-kicker{display:block;font-size:9px;font-weight:950;letter-spacing:.12em;color:var(--gold);margin-bottom:7px}.pr-profile-entry .pr-row-text strong{font-size:23px;line-height:1.1;letter-spacing:-.6px}.pr-feature-cta{display:block;color:var(--gold);font-size:12px;font-weight:900;margin-top:12px}.pr-happy-map{height:270px;overflow:hidden;border-radius:18px;border:1px solid var(--line);margin-top:20px;background:var(--card2)}.pr-happy-map>.muted{padding:18px}.pr-map-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.pr-map-actions button{min-height:44px}.pr-collection{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}.pr-collection button{min-height:42px}.pr-recipe-stage{margin:22px 0 0;text-align:center;min-height:205px;padding:26px 20px!important;border:2px solid var(--gold)!important;border-radius:22px!important;background:var(--heroSoft)!important;box-shadow:0 6px 0 var(--line)!important}.pr-recipe-stage .where-stage-name{font-size:30px;line-height:1.15;min-height:72px;display:grid;place-items:center;overflow-wrap:anywhere}.pr-reel-neighbors{border-top:1px solid var(--line);padding-top:14px;margin-top:18px;font-size:12px;color:var(--muted);min-height:30px}.pr-spin-footer{padding:20px 0 5px}.pr-spin-footer button{width:100%;min-height:54px;font-weight:950;letter-spacing:.06em;font-size:15px}.pr-recipe-intro h2{font-size:34px}.pr-screen>.primary+.primary{margin-top:10px}@media(prefers-reduced-motion:reduce){.pr-recipe-stage.running .where-stage-name{animation:none}}
+`;document.head.append(polish);
+const snapshotStyle=document.createElement('style');snapshotStyle.textContent='\n.pr-happy-filterbar{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px}.pr-happy-filterbar label{font-size:11px}.pr-happy-filterbar select{width:100%;padding:9px 6px;font-size:12px}.pr-happy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px}.pr-happy-toolbar button{font-size:12px}.pr-happy-explorer{grid-template-columns:minmax(118px,.42fr) minmax(0,.58fr)!important;gap:9px;height:clamp(350px,54dvh,650px);align-items:stretch;margin-top:8px}.pr-happy-results{grid-column:1;grid-row:1;height:100%;max-height:none!important;min-height:0;overflow:auto;padding:0 2px 0 0}.pr-happy-map-pane{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0}.pr-happy-explorer .pr-happy-map{height:auto!important;min-height:0!important;flex:1;margin-top:0;border-radius:15px}.pr-happy-map-pane .pr-note{font-size:9px;line-height:1.4;margin:6px 1px 0}.pr-screen .pr-deal-card{padding:12px 9px!important;gap:7px;border-radius:14px!important}.pr-deal-card .pr-eyebrow{font-size:8px;line-height:1.5}.pr-deal-name{font-size:14px;line-height:1.25;overflow-wrap:anywhere}.pr-deal-card .pr-deal-summary{font-size:10px!important;line-height:1.5!important;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.pr-deal-address{display:none}.pr-deal-cta{font-size:10px}.pr-deal-card.pr-selected{border:2px solid var(--gold);background:var(--heroSoft)}.pr-happy-results .pr-empty{padding:20px 6px!important}.pr-happy-results .pr-empty h2{font-size:15px}.pr-happy-results .pr-empty p{font-size:11px}.pr-snapshot-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:rgba(24,18,14,.38);padding:12px 10px max(12px,env(safe-area-inset-bottom))}.pr-snapshot{width:min(100%,600px);max-height:78dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);border:1px solid var(--line);border-radius:24px;padding:18px;box-shadow:0 15px 60px rgba(0,0,0,.25);overscroll-behavior:contain;color:var(--ink)}.pr-snapshot-scroll{min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.pr-snapshot-top{flex-shrink:0;position:relative;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;background:var(--bg);gap:12px;padding:0 0 12px}.pr-snapshot-top>strong{font-size:13px}.pr-snapshot-top button{padding:8px 12px;min-height:40px}.pr-snapshot .pr-heading h2{font-size:26px}.pr-snapshot .pr-detail p{margin:5px 0}.pr-snapshot>.primary,.pr-snapshot>.secondary{width:100%;margin-top:8px}.pr-snapshot a{overflow-wrap:anywhere}.pr-snapshot:focus{outline:none}\n@media(min-width:900px){.pr-happy-explorer{grid-template-columns:340px minmax(0,1fr)!important;height:65dvh}.pr-deal-name{font-size:20px}.pr-deal-card .pr-eyebrow{font-size:10px}.pr-deal-card .pr-deal-summary{font-size:13px!important}.pr-screen .pr-deal-card{padding:18px!important}.pr-deal-address{display:block!important}.pr-deal-cta{font-size:12px}.pr-snapshot-backdrop{align-items:center}.pr-happy-filterbar{max-width:640px}}\n';document.head.append(snapshotStyle);
+const flowStyle=document.createElement('style');flowStyle.textContent=`
+.pr-happy-explorer{display:flex!important;flex-direction:column;height:auto!important;gap:12px!important}.pr-happy-map-pane{display:block!important;flex:none;width:100%}.pr-happy-explorer .pr-happy-map{height:clamp(270px,42dvh,430px)!important;min-height:270px!important;width:100%}.pr-happy-results{height:auto!important;max-height:none!important;overflow:visible!important;width:100%}.pr-happy-list-title{font-size:21px;margin:10px 0 0}.pr-screen .pr-deal-card{padding:18px!important}.pr-deal-name{font-size:21px}.pr-deal-card .pr-deal-summary{font-size:14px!important;line-height:1.5!important;display:block}.pr-deal-address{display:block!important}.pr-deal-cta{font-size:12px}.pr-needs-summary,.pr-dining-start{padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--heroSoft);margin:12px 0 18px}.pr-needs-summary h2{font-size:19px;line-height:1.4;overflow-wrap:anywhere}.pr-dining-start h2{font-size:25px}.pr-dining-start p{font-size:14px;color:var(--muted);line-height:1.5}.pr-dining-start .primary{width:100%}.pr-dining-manual,.pr-dining-unknown{margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:14px}.pr-dining-manual summary,.pr-dining-unknown summary{cursor:pointer;font-weight:800;font-size:14px;line-height:1.5}.pr-restaurant .pr-result-bottom{margin-top:12px}#prDiningResults,#prRecipeMatches{scroll-margin-top:100px;outline:none}.pr-pantry-form[hidden]{display:none!important}.pr-match-heading h2{font-size:27px}.pr-match-heading p{overflow-wrap:anywhere}.pr-recipe-stage .primary{margin-top:12px;width:100%}
+`;document.head.append(flowStyle);
+const viewportStyle=document.createElement('style');viewportStyle.textContent=`
+.app:has(#pro.active){--pr-width:720px}.app:has(#pro.active .pr-happy-explorer){--pr-width:1200px}
+.app:has(#pro.active)>.topbar,.app:has(#pro.active)>header{position:fixed!important;top:var(--pr-viewport-top,0px)!important;left:max(0px,calc((100vw - var(--pr-width))/2));right:max(0px,calc((100vw - var(--pr-width))/2));margin:0;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 14px!important;box-sizing:border-box;z-index:41;background:var(--bg)}
+#pro.active{position:fixed;top:calc(var(--pr-viewport-top,0px) + var(--pr-header-height,0px));left:max(0px,calc((100vw - var(--pr-width,720px))/2));right:max(0px,calc((100vw - var(--pr-width,720px))/2));height:var(--pr-panel-height,100dvh);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;margin:0;padding:0 14px calc(20px + env(safe-area-inset-bottom,0px));background:var(--bg);z-index:12;scroll-padding-top:64px;scroll-padding-bottom:24px}
+#pro.active:has(.pr-snapshot-backdrop){z-index:50}
+#pro input,#pro textarea,#pro select{font-size:16px}
+#pro .pr-backline{position:sticky;top:0;z-index:5;background:var(--bg)}
+body.pr-keyboard-open:has(#pro.active) .nav{visibility:hidden;pointer-events:none}
+.pr-menu-library{margin-top:24px}.pr-menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}.pr-menu-card{display:flex;flex-direction:column;gap:8px;text-align:left;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);font:inherit}.pr-menu-card strong{font-size:19px}.pr-menu-card span{font-size:12px;color:var(--muted)}.pr-menu-card b{font-size:12px;color:var(--gold)}
+.pr-pantry-parsed{padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--heroSoft);margin:10px 0;font-size:13px;overflow-wrap:anywhere}.pr-pantry-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.pr-pantry-chips span{padding:5px 9px;border-radius:20px;background:var(--card);border:1px solid var(--line);font-size:12px}.pr-pantry-parsed .pr-note{margin-bottom:0}
+`;document.head.append(viewportStyle);
+const origRender=root.renderProfile;if(typeof origRender==='function')root.renderProfile=function(){const r=origRender.apply(this,arguments);sync();return r;};
+const origSignOut=root.signOut;if(typeof origSignOut==='function')root.signOut=async function(){signingOut=true;clear();account=null;try{return await origSignOut.apply(this,arguments);}finally{signingOut=false;sync();}};
+const proLandingStyles=document.createElement('style');
+proLandingStyles.textContent=`
+#pro .pr-landing-head{padding:22px 4px 20px}
+#pro .pr-landing-head h1{display:inline-flex;align-items:center;gap:9px;font-size:clamp(25px,7vw,32px);line-height:1.1;letter-spacing:-.055em;margin:0 0 14px;font-weight:950}
+#pro .pr-landing-head h1 span{font-size:11px;line-height:1;letter-spacing:.13em;background:#29211c;color:#fff0d7;border:1px solid var(--tr-orange,#f36f21);border-radius:6px;padding:6px 8px;font-weight:900}
+#pro .pr-landing-head h2{font-size:clamp(28px,8vw,42px);letter-spacing:-.04em;line-height:1.02;margin:0}
+#pro .pr-landing-head p,#pro .pr-landing footer p{margin:8px 0;color:var(--muted)}
+#pro .pr-feature-grid{display:grid;gap:12px}
+#pro .pr-feature-grid section{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);overflow:hidden;border:1px solid var(--line);border-radius:20px}
+#pro .pr-feature-grid img{width:100%;height:100%;min-height:186px;object-fit:cover}
+#pro .pr-feature-grid section>div{padding:16px 12px;align-self:center}
+#pro .pr-feature-going{color:#fff0d7;background:#29211c;border-color:#6b5040}
+#pro .pr-feature-staying{color:#24190f;background:#fff0d7}
+[data-theme="night"] #pro .pr-feature-staying{color:#fff1d7;background:#35291f;border-color:#655343}
+#pro .pr-feature-context{font-size:11px;letter-spacing:.11em;text-transform:uppercase;font-weight:900}
+#pro .pr-feature-grid h3{color:inherit;font-size:clamp(17px,4.6vw,24px);margin:3px 0}
+#pro .pr-feature-grid p{margin:3px 0 9px;line-height:1.4}
+#pro .pr-feature-button{background:#24160e;color:#fff9ee;border:1px solid #24160e;min-height:44px;border-radius:12px;padding:8px 10px;font-weight:800;transition:transform .16s ease}
+#pro .pr-feature-going .pr-feature-context{color:#ffad79}
+#pro .pr-feature-going .pr-feature-button{background:var(--tr-orange,#f36f21);border-color:var(--tr-orange,#f36f21);color:#24160e}
+#pro .pr-feature-going .pr-feature-button:focus-visible{outline-color:#fff0d7}
+#pro .pr-feature-button:active{transform:translateY(2px)}
+#pro .pr-landing footer{text-align:center;padding:16px 4px 12px;scroll-margin-bottom:16px}
+#pro .pr-landing footer button{min-height:44px}
+#pro .pr-recipe-source{border:1px solid var(--line);background:var(--card);border-radius:15px;padding:12px;margin:12px 0}
+#pro .pr-recipe-source .primary{display:block;text-align:center;text-decoration:underline;text-underline-offset:3px;padding:12px}
+#pro :is(button,a,input,select,textarea):focus:not(:focus-visible),#pro h1:focus,#pro [tabindex="-1"]:focus{outline:none}
+#pro :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){#pro .pr-feature-button{transition:none}}
+`;document.head.append(proLandingStyles);
+const origBack=root.tableRecBack;
+if(typeof origBack==='function')root.tableRecBack=function(){
+ return screen?.classList.contains('active')?back():origBack.apply(this,arguments);
+};
+root.TableRecProPreview={open,close:back,sync,reload:()=>loadAccount(true)};
+setInterval(sync,1000);sync();
+})(window);
+const trPopupPolish=document.createElement('style');trPopupPolish.textContent='.pr-snapshot-backdrop{z-index:9999!important;align-items:stretch!important;position:fixed!important;inset:0!important;padding:max(8px,env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom))!important;box-sizing:border-box}.pr-snapshot{max-height:100%!important;min-height:0;margin:auto 0;padding:14px!important;box-sizing:border-box}.pr-snapshot-scroll{flex:1 1 auto;min-height:0;overflow:auto!important;padding-bottom:12px}.pr-snapshot-top{flex:0 0 auto!important;display:flex!important;align-items:center;justify-content:space-between;gap:8px}.pr-snapshot-top strong{min-width:0;overflow-wrap:anywhere}.pr-snapshot-top button{width:40px!important;min-width:40px;padding:8px!important;margin:0!important}.pr-website-action{display:block;text-align:center;padding:12px;margin:10px 0;text-decoration:none}';document.head.append(trPopupPolish);
+
+const trCompactStyle=document.createElement('style');trCompactStyle.textContent=`#discoverQuickActions{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch!important}#discoverHappyEntry,.tr-happy-compact{min-width:0;display:flex;margin:0!important;padding:0!important}#discoverQuickActions button.tr-discover-friends{position:relative;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:8px!important;min-height:150px!important;height:100%!important;width:100%!important;margin:0!important;padding:12px!important;text-align:left!important;white-space:normal!important;border:1px solid var(--gold)!important;border-radius:16px!important;box-shadow:none!important;background:var(--card)!important;color:var(--ink)!important}#discoverQuickActions button.tr-discover-friends strong{font-size:17px!important;line-height:1.2}#discoverQuickActions button.tr-discover-friends small{font-size:12px!important;color:var(--muted)}#discoverQuickActions .tr-quick-cta{margin-top:auto;color:var(--gold);font-size:13px;font-weight:800}#discoverQuickActions .tr-compact-pro{position:absolute;right:12px;top:16px;font-size:10px;font-weight:800}#discoverQuickActions .tr-quick-icon{height:30px!important;width:30px!important;display:grid!important;place-items:center;color:var(--gold)}#discoverQuickActions .tr-quick-icon svg{width:24px;height:24px}`;document.head.append(trCompactStyle);
+
+const trEqualCards=document.createElement('style');trEqualCards.textContent=`#discoverQuickActions>#discoverHappyEntry{width:100%!important;min-width:0!important;justify-self:stretch!important;display:block!important}#discoverQuickActions .tr-happy-compact{display:block!important;width:100%!important;height:100%!important}#discoverQuickActions .tr-happy-compact>button{width:100%!important;height:100%!important}`;document.head.append(trEqualCards);
+
+;(()=>{const style=document.createElement('style');style.textContent=`.pr-contact #prDiningContact{display:block;margin:12px 0}.pr-contact #prDiningContact a.primary{display:block;position:static;color:#fff!important;text-align:center;margin:0 0 12px}.pr-contact>a.linkbtn{display:block;position:static;margin:12px 0}.pr-contact{margin-bottom:32px;padding-bottom:16px}`;document.head.append(style)})();
+
+const proToolStyles=document.createElement('style');
+proToolStyles.textContent=`
+#pro[data-pro-view="happy"],#pro[data-pro-view="happyDetail"]{
+  --pro-tool-bg:#29211c;--pro-tool-ink:#fff0d7;--pro-tool-line:#7c5e4a;
+  --pro-tool-action:#f36f21;--pro-tool-action-ink:#24160e
+}
+#pro[data-pro-view="recipes"],#pro[data-pro-view="recipe"]{
+  --pro-tool-bg:#fff0d7;--pro-tool-ink:#24190f;--pro-tool-line:#c8ab85;
+  --pro-tool-action:#29211c;--pro-tool-action-ink:#fff0d7
+}
+[data-theme="night"] #pro[data-pro-view="recipes"],[data-theme="night"] #pro[data-pro-view="recipe"]{
+  --pro-tool-bg:#35291f;--pro-tool-ink:#fff0d7;--pro-tool-line:#80684e
+}
+#pro[data-pro-view="happy"] .page-title,#pro[data-pro-view="recipes"] .page-title,#pro[data-pro-view="recipe"] .pr-heading h2{
+  font-weight:950;letter-spacing:-.045em;line-height:1.08
+}
+#pro[data-pro-view="happy"] .primary,#pro[data-pro-view="recipes"] .primary,#pro[data-pro-view="recipe"] .primary{
+  background:var(--pro-tool-action);color:var(--pro-tool-action-ink);border:1px solid var(--pro-tool-action);
+  border-radius:14px;min-height:44px;font-weight:850
+}
+#pro .pr-happy-toolbar,#pro .pr-pantry-form,#pro .pr-match-heading,#pro[data-pro-view="recipe"] .pr-recipe-source{
+  background:var(--pro-tool-bg);color:var(--pro-tool-ink);border:1px solid var(--pro-tool-line);border-radius:18px;padding:14px
+}
+#pro .pr-happy-toolbar{flex-wrap:wrap;gap:6px 10px;margin:14px 0 10px;font-size:13px}
+#pro .pr-happy-toolbar span{margin-inline-end:auto;font-weight:800}
+#pro .pr-happy-toolbar .linkbtn{background:#fff0d7;color:#29211c;border-radius:11px;min-height:44px;padding:6px 11px}
+#pro #prHappySearch .primary{width:100%}
+#pro .pr-happy-map{border-color:var(--pro-tool-line);border-radius:18px;background:var(--pro-tool-bg)}
+#pro .pr-map-loading{color:var(--pro-tool-ink);padding:16px 18px;font-weight:800}
+#pro #prMapStatus{font-size:12px;margin:8px 2px;color:var(--muted)}
+#pro .pr-deal-card,#pro .pr-recipe-match{
+  text-align:start;line-height:1.45;background:var(--card);color:var(--ink);
+  border:1px solid var(--line);border-radius:18px;box-shadow:none
+}
+#pro .pr-deal-card{border-inline-start:4px solid #f36f21}
+#pro .pr-deal-card.pr-selected{border-color:#f36f21}
+#pro .pr-deal-card .pr-deal-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-variant-numeric:tabular-nums}
+#pro .pr-deal-card .pr-deal-cta,#pro .pr-recipe-match b{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+#pro .pr-happy-explorer .pr-empty,#pro #prRecipeMatches .pr-empty{border:1px dashed var(--line);border-radius:18px;padding:24px 16px}
+#pro.active:has(#prHappySnapshot){overflow:hidden}
+#pro .pr-snapshot-backdrop{background:rgba(22,15,11,.66)}
+#pro .pr-snapshot{border:1px solid var(--pro-tool-line);border-radius:22px;max-height:min(740px,100%)!important}
+#pro .pr-snapshot-top{
+  background:var(--pro-tool-bg);color:var(--pro-tool-ink);border-radius:13px;
+  padding:7px 8px 7px 13px;margin-bottom:12px
+}
+#pro .pr-snapshot-top button{min-width:44px;width:44px!important;min-height:44px;height:44px;box-sizing:border-box;background:#fff0d7;color:#29211c;border-color:#fff0d7}
+#pro .pr-snapshot-scroll{overscroll-behavior:contain;touch-action:pan-y}
+#pro .pr-offer-panel,#pro .pr-schedule-panel{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--card)}
+#pro .pr-offer-panel .pr-preserve{font-size:16px;line-height:1.65;font-variant-numeric:tabular-nums}
+#pro .pr-schedule-panel .pr-detail p{font-weight:800;font-variant-numeric:tabular-nums}
+#pro .pr-recipe-intro h2,#pro .pr-recipe-intro p,#pro .pr-match-heading h2,#pro .pr-match-heading p,
+#pro .pr-pantry-form label,#pro .pr-pantry-form .pr-note,#pro .pr-pantry-form .pr-eyebrow{color:var(--pro-tool-ink)}
+#pro .pr-pantry-form :is(textarea,select){border:1px solid var(--pro-tool-line);border-radius:12px;background:var(--card);color:var(--ink)}
+#pro .pr-pantry-form select{min-height:44px}
+#pro .pr-pantry-options{margin:12px 0}
+#pro .pr-pantry-options input{accent-color:#d95a13}
+#pro .pr-recipe-match{border-inline-start:4px solid #b88d5d;padding:16px}
+#pro .pr-recipe-match .pr-have,#pro .pr-recipe-match .pr-missing{color:var(--ink);line-height:1.5}
+#pro .pr-recipe-stage{background:var(--pro-tool-bg)!important;border:1px solid var(--pro-tool-line)!important;border-radius:18px!important;box-shadow:none!important;color:var(--pro-tool-ink)}
+#pro .pr-recipe-stage :is(.where-stage-name,.where-stage-label,.where-stage-sub){color:var(--pro-tool-ink)!important}
+#pro[data-pro-view="recipe"] :is(.pr-method,.pr-detail){padding:12px 14px;line-height:1.6}
+#pro[data-pro-view="recipe"] .pr-recipe-source :is(p,a:not(.primary)){color:var(--pro-tool-ink)}
+#pro :is(.pr-happy-toolbar,.pr-pantry-form,.pr-match-heading,.pr-snapshot-top) :focus-visible{outline:2px solid var(--pro-tool-ink);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ #pro :is(.pr-deal-card,.pr-recipe-match,.pr-happy-toolbar button){transition:border-color .16s ease,background-color .16s ease}
+ #pro :is(.pr-deal-card,.pr-recipe-match):hover{border-color:var(--pro-tool-line)}
+ #pro .pr-snapshot{animation:pro-detail-in .18s ease-out}
+ @keyframes pro-detail-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+}
+`;
+document.head.append(proToolStyles);
+
+const proEntryStyles=document.createElement('style');
+document.addEventListener('visibilitychange',()=>document.documentElement.toggleAttribute('data-pro-motion-hidden',document.hidden));
+proEntryStyles.textContent=`
+.pr-metal-entry{width:100%;min-width:0;margin:12px 0}
+.pr-metal-entry[data-tr-pro-entry="happy"]{margin:0;height:100%}
+.pr-metal-entry .pr-metal-button{
+  appearance:none;position:relative;isolation:isolate;overflow:hidden;display:grid;
+  grid-template-rows:auto auto 1fr auto;align-content:start;gap:6px;width:100%;margin:0;
+  min-height:132px;padding:12px 14px;text-align:start;white-space:normal;cursor:pointer;
+  border:1px solid #797577;border-radius:18px;background:linear-gradient(115deg,#504c4d,#282628 42%,#191819 69%,#3d393a);
+  color:#fff0db;box-shadow:inset 0 1px rgba(255,244,229,.14),0 3px 8px rgba(24,17,15,.18);
+  font-family:inherit;touch-action:manipulation
+}
+.pr-metal-entry[data-tr-pro-entry="happy"] .pr-metal-button{height:100%;min-height:150px}
+.pr-metal-button::before,.pr-metal-button::after{content:"";position:absolute;inset:0;pointer-events:none}
+.pr-metal-button::before{
+  z-index:-2;opacity:0;background:linear-gradient(115deg,#654332,#2c1d18 43%,#18110f 70%,#58301e)
+}
+.pr-metal-button::after{
+  z-index:-1;opacity:0;transform:translateX(-120%);
+  background:linear-gradient(112deg,transparent 22%,rgba(255,204,155,.19) 48%,rgba(255,231,202,.28) 50%,transparent 71%)
+}
+.pr-metal-entry[data-pro-access="unlocked"] .pr-metal-button{border-color:#b57e5b}
+.pr-metal-entry[data-pro-access="unlocked"] .pr-metal-button::before{opacity:1}
+.pr-metal-button .pr-metal-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pr-metal-icon{display:inline-grid;place-items:center;color:#e8d7c6}
+.pr-metal-icon svg,.pr-metal-lock svg{width:20px;height:20px;display:block}
+.pr-metal-button strong{font-size:17px;line-height:1.2;font-weight:900;letter-spacing:-.02em;color:inherit}
+.pr-metal-button small{display:block;font-size:12px;line-height:1.4;color:#f1dfcc}
+.pr-metal-emblem{
+  display:inline-flex;align-items:center;gap:4px;min-height:24px;border:1px solid #aaa4a5;border-radius:7px;
+  padding:2px 6px;background:rgba(16,13,13,.45);color:#f1e4df;font-size:10px;line-height:1;letter-spacing:.11em;font-weight:900
+}
+.pr-metal-lock{display:inline-grid;width:14px;place-items:center;color:#d8d6d7}
+.pr-metal-lock svg{width:13px;height:13px}
+.pr-metal-entry:not([data-pro-access="locked"]) .pr-metal-lock{visibility:hidden}
+.pr-metal-button .pr-metal-cta{color:#eee4df;font-weight:850;font-size:12px;line-height:1.35}
+.pr-metal-entry[data-pro-access="unlocked"] :is(.pr-metal-cta,.pr-metal-icon,.pr-metal-emblem){color:#ffbd8c}
+.pr-metal-entry[data-pro-access="unlocked"] .pr-metal-emblem{border-color:#b57e5b}
+.pr-metal-entry .pr-metal-button:focus-visible{outline:2px solid var(--ink,#35261e);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+  .pr-metal-button{transition:border-color .3s ease}
+  .pr-metal-button::before{transition:opacity .35s ease}
+  .pr-metal-entry[data-pro-access="unlocked"] .pr-metal-button::after{animation:pr-metal-sweep 8s ease-in-out infinite paused}
+  .pr-metal-entry[data-pro-access="unlocked"][data-pro-visible] .pr-metal-button::after{animation-play-state:running}
+  [data-pro-motion-hidden] .pr-metal-entry[data-pro-access="unlocked"][data-pro-visible] .pr-metal-button::after{animation-play-state:paused}
+  @keyframes pr-metal-sweep{
+    0%,78%{transform:translateX(-120%);opacity:0}
+    81%{opacity:1}
+    94%,100%{transform:translateX(120%);opacity:0}
+  }
+}
+`;
+document.head.append(proEntryStyles);

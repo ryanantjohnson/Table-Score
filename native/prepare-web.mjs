@@ -1,4 +1,4 @@
-import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, copyFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -41,5 +41,18 @@ if (build) {
   const target = resolve(webDirectory, 'index.html');
   const html = await readFile(target, 'utf8');
   await writeFile(target, html.replace('<head>', '<head>\n<script>window.tableRecBuild=' + JSON.stringify(build) + ';</script>'));
+}
+// Pro files are included only in explicitly selected tester bundles.
+const proFiles = ['dining-sources.js', 'dining-evidence.js', 'pantry-input.js', 'pro-preview.js', 'pro-happy-hour.webp', 'pro-cook-at-home.webp'];
+await rm(resolve(webDirectory, 'pro-preview.html'), { force: true });
+for (const name of proFiles) await rm(resolve(webDirectory, name), { force: true });
+if (process.env.TR_PRO_PREVIEW === 'true') {
+  for (const name of proFiles) await copyFile(resolve(nativeDirectory, name), resolve(webDirectory, name));
+  const target = resolve(webDirectory, 'index.html');
+  const html = await readFile(target, 'utf8');
+  const entry = '<script src="dining-sources.js"></script><script src="dining-evidence.js"></script><script src="pantry-input.js"></script><script src="pro-preview.js"></script>';
+  const flagged = html.replace('<head>', '<head>\n<script>window.tableRecProPreviewEnabled=true;</script>');
+  if (!html.includes('</body>')) throw new Error('Cannot install Pro tester entry.');
+  await writeFile(target, flagged.replace('</body>', () => entry + '\n</body>'));
 }
 console.log('TableRec web bundle prepared in native/www.');

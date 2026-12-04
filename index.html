@@ -626,6 +626,7 @@ body{background:var(--bg);color:var(--ink);transition:background .2s ease,color 
 
 
 /* V5.20 Account Marks */
+.contributor-state{font-size:12px;font-weight:850;color:var(--gold);margin:10px 0}.contributor-locked{border-style:dashed}.contributor-locked .contributor-state{color:var(--muted)}
 .account-mark{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:6px;vertical-align:-6px;cursor:pointer;flex:0 0 auto}
 .account-mark svg{width:24px;height:24px;display:block;filter:drop-shadow(0 2px 4px rgba(177,108,28,.25))}
 .account-mark.mark-og{width:27px;height:27px;vertical-align:-7px}.account-mark.mark-og svg{width:27px;height:27px;overflow:visible}
@@ -2322,6 +2323,38 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .tr-verification-panel ol{padding-left:22px;line-height:1.6}
 .tr-verification-panel button{margin:6px 0;width:100%}
 </style>
+<style>
+#restaurant .restaurant-hero{height:auto;min-height:0;display:block;padding:18px;background:var(--bg);border:1px solid var(--line);border-radius:20px}
+#restaurant .restaurant-hero>div{width:100%;min-width:0}
+#restaurant .restaurant-hero #rName{position:static;transform:none;color:var(--ink)!important;text-shadow:none!important;font-size:clamp(24px,6vw,32px);line-height:1.15;overflow-wrap:anywhere;margin:0}
+#restaurant .restaurant-hero #rMeta{color:var(--ink)!important;opacity:.75;text-shadow:none;margin-bottom:16px}
+#restaurant .restaurant-rate-action{display:block;width:100%;min-height:48px;margin:0 0 10px}
+#restaurant .restaurant-secondary-actions{display:flex;gap:10px}
+#restaurant .restaurant-secondary-actions button{flex:1;min-width:0;width:auto;min-height:44px;margin:0;padding:10px 8px;font-size:13px}
+#restaurant .restaurant-secondary-actions .hidden{display:none!important}
+</style>
+<style>
+#whereToEatModal .where-eat-sheet{height:auto!important;min-height:0!important;max-height:calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom))!important;display:flex;flex-direction:column}
+#whereToEatModal .tr-modal-scroll{min-height:0;flex:0 1 auto;overflow-y:auto}
+#whereToEatModal .where-eat-close{position:static!important;min-width:0!important;box-shadow:none!important}
+#whereToEatModal .where-run-footer{flex-shrink:0}
+</style><style>
+#discoverQuickActions{align-items:stretch;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#discoverQuickActions .tr-discover-friends,#discoverHappyEntry .pr-profile-entry>button{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:7px!important;text-align:left!important;padding:14px!important;width:100%!important;height:100%!important;min-height:154px!important;box-sizing:border-box;margin:0!important;border:1px solid var(--line,#dfb18f)!important;border-radius:16px!important;background:var(--bg,#fcf5ec)!important;box-shadow:none!important;color:var(--ink,#222)!important;white-space:normal!important}
+#discoverHappyEntry{min-width:0;display:flex}
+#discoverHappyEntry .pr-profile-entry{display:flex;flex:1;min-width:0;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+#discoverHappyEntry .pr-profile-entry>button:before,#discoverHappyEntry .pr-profile-entry:before,#discoverHappyEntry .pr-profile-entry>button>svg{display:none!important}
+#discoverHappyEntry .pr-row-text{display:flex!important;flex-direction:column!important;gap:7px!important;width:100%!important;min-width:0!important}
+#discoverHappyEntry .pr-feature-kicker{display:none!important}
+#discoverQuickActions strong{font-size:16px!important;line-height:1.2!important;color:var(--ink,#222)!important}
+#discoverQuickActions small{font-size:12px!important;line-height:1.3!important;font-weight:500!important;color:var(--muted,#75695e)!important}
+#discoverQuickActions .pr-feature-icon,#discoverQuickActions .tr-quick-icon{width:36px!important;height:36px!important;min-width:36px!important;display:grid!important;place-items:center!important;color:#d65012!important;background:transparent!important;border:0!important;transform:none!important}
+#discoverQuickActions .tr-quick-cta,#discoverQuickActions .pr-feature-cta{font-size:12px!important;color:#d65012!important;font-weight:700!important;margin-top:auto!important}
+</style><style>
+#peopleFinderModal{top:var(--people-top,0px);height:var(--people-height,100dvh);bottom:auto;box-sizing:border-box;place-items:center;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));overflow:hidden;overscroll-behavior:contain}
+#peopleFinderModal .sheet{max-height:100%;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#recentNearby .row{width:100%;text-align:left;color:var(--ink);background:var(--card);font:inherit}
+</style>
 </head>
 <body class="booting">
 <div id="trLaunch" aria-label="TableRec opening screen">
@@ -2352,6 +2385,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="search"><input id="homeSearch" placeholder="Search any restaurant by name, city, or address" readonly onclick="openRestaurantFinder('search')"></div>
     </div>
 
+    <div id="discoverQuickActions" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0"><button class="secondary tr-discover-friends" onclick="openHomeFriendHub()"><span class="tr-quick-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6M22 20v-2a7 7 0 0 0-4-6"/></svg></span><strong>Find Friends</strong><small>Grow your circle.</small><span class="tr-quick-cta">Find people ›</span></button><div id="discoverHappyEntry"></div></div>
     <div id="locationCard" class="card">
       <div class="section-title">Find what's good near you</div>
       <p class="muted" style="font-size:13px;line-height:1.45">TableRec uses your location to keep results relevant. Guests can browse without an account.</p>
@@ -2382,14 +2416,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div id="newNearby" class="list"></div>
     </div>
 
-    <div id="discoverPeopleCard" class="card">
-      <div class="section-head"><div class="section-title">Find your people</div><button class="secondary" style="width:auto" onclick="openPeopleFinder()">Find People</button></div>
-      <p class="muted">Discover diners and invite friends to your table.</p>
-      <button class="primary" onclick="trInviteContact()">Invite a Friend from Contacts</button>
-      <p class="muted" style="font-size:12px">Optional. Choose one contact to invite. Your address book is not uploaded or synced.</p>
-      <button class="secondary" onclick="trShareInvite()">Share an Invitation</button>
-      <div id="discoverPeopleSuggestionsWrap" style="margin-top:18px"><div class="section-title" style="font-size:18px">Suggested People</div><div id="discoverPeopleSuggestions" class="list" style="margin-top:10px"></div></div>
-    </div>
+    <section class="card" aria-labelledby="recentNearbyTitle">
+      <div class="section-head"><h2 id="recentNearbyTitle" class="section-title">Recently Rated Nearby</h2><button id="recentNearbyAll" class="linkbtn hidden" onclick="toggleRecentNearby()">See All ›</button></div>
+      <div id="recentNearby" class="list" aria-live="polite"></div>
+    </section>
     <button class="primary" onclick="startRating()">+ Rate a Restaurant</button>
   </section>
 
@@ -2403,14 +2433,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <button type="submit" aria-label="Search people">Search</button>
     </form>
     <div id="homePeopleResults" class="card hidden" aria-live="polite" style="margin-bottom:16px"></div>
-    <div class="home-people-head-end" style="display:none">
-    </div>
+    <div style="display:flex;gap:8px;margin:10px 0"><button class="secondary" onclick="openHomeFriendHub()">Find friends</button><button class="secondary" onclick="trShareInvite()">Invite friends</button></div>
 
     <div class="card tr-home-following" style="margin-top:10px">
       <div class="section-head">
         <div>
-          <div class="section-title">Following</div>
-          <div class="muted" style="font-size:11px;margin-top:2px">Newest activity from your TableRec circle</div>
+          <div class="chips" style="display:flex;gap:8px"><button id="homeForYou" class="chip active" aria-pressed="true" onclick="setHomeFeedMode('forYou')">For You</button><button id="homeFollowing" class="chip" aria-pressed="false" onclick="setHomeFeedMode('following')">Following</button></div>
         </div>
       </div>
       <div id="followingFeed" style="margin-top:8px"></div>
@@ -2448,12 +2476,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div>
         <div id="rName" class="hot-title">Restaurant</div>
         <div id="rMeta" class="muted" style="font-size:12px;margin-top:4px">TableRec community ratings</div>
-        <button id="rMapBtn" class="secondary hidden"
-                style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
-                onclick="openRestaurantPageLocation()">View Restaurant Map</button>
-        <button id="saveRestaurantHeroBtn" class="secondary save-restaurant-btn"
-                style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
-                onclick="toggleSaveRestaurant()">&#9825; Save</button>
+        <button class="primary restaurant-rate-action" onclick="rateRestaurantPage()">Rate on TableRec</button>
+        <div class="restaurant-secondary-actions">
+          <button id="rMapBtn" class="secondary hidden" onclick="directionsRestaurantPage()">Directions</button>
+          <button id="saveRestaurantHeroBtn" class="secondary save-restaurant-btn" onclick="saveRestaurantPage()">&#9825; Save</button>
+        </div>
       </div>
     </div>
     <div class="stats2" style="margin-top:10px">
@@ -2483,9 +2510,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </div>
 
-    <button id="saveRestaurantBtn" class="secondary save-restaurant-btn" onclick="toggleSaveRestaurant()">&#9825; Save Restaurant</button>
-    <div style="height:8px"></div>
-    <button class="primary" onclick="startRating(selectedRestaurantName)">Rate This Restaurant</button>
+    
   </section>
 
   <section id="rate" class="screen">
@@ -2564,8 +2589,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
     <div class="card">
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px">
-        <div class="stat"><div class="stat-label">RATINGS</div><div id="profileRatings" class="stat-value">0</div></div>
-        <div class="stat"><div class="stat-label">PLACES</div><div id="profileRestaurants" class="stat-value">0</div></div>
+        <button type="button" class="stat" onclick="openProfileHistory('ratings')" style="color:inherit;text-align:left"><span class="stat-label" style="display:block">RATINGS</span><span id="profileRatings" class="stat-value" style="display:block">0</span></button>
+        <button type="button" class="stat" onclick="openProfileHistory('places')" style="color:inherit;text-align:left"><span class="stat-label" style="display:block">PLACES</span><span id="profileRestaurants" class="stat-value" style="display:block">0</span></button>
         <div class="stat" role="button" tabindex="0" onclick="openConnections('followers')" onkeydown="if(event.key==='Enter')openConnections('followers')" style="cursor:pointer"><div class="stat-label">FOLLOWERS</div><div id="profileFollowers" class="stat-value">0</div></div>
         <div class="stat" role="button" tabindex="0" onclick="openConnections('following')" onkeydown="if(event.key==='Enter')openConnections('following')" style="cursor:pointer"><div class="stat-label">FOLLOWING</div><div id="profileFollowing" class="stat-value">0</div></div>
       </div>
@@ -2582,6 +2607,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </button>
     </div>
 
+    <div id="contributorProfileCard" class="card hidden"><div class="section-title">Verified Contributor</div><p id="contributorProfileProgress" class="muted" aria-live="polite">Loading progress...</p><p class="muted" style="font-size:11px">250 qualifying Verified Visit ratings across 25 distinct restaurant locations. Up to 10 ratings per location count, with one per location per day. Removed or hidden ratings do not count.</p></div>
     <div id="profileBadgeFolderCard" class="card hidden">
       <button class="badge-folder-btn" onclick="openOwnBadgeFolder()">
         <span class="badge-folder-icon" aria-hidden="true">
@@ -2607,10 +2633,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 <div id="myProfileRatingsCard" class="card hidden">
       <div class="section-head">
-        <div class="section-title">Recent Ratings</div>
-        <span class="muted" style="font-size:11px">Your posts</span>
+        <div id="profileHistoryTitle" class="section-title">Your Ratings</div>
+        <button class="secondary" onclick="openProfileHistory('ratings')">All Ratings</button>
       </div>
+      <div id="profileHistoryControls" class="inline-actions" style="margin-top:8px"><button class="secondary" onclick="openProfileHistory('ratings')">Ratings</button><button class="secondary" onclick="openProfileHistory('places')">Places</button></div>
+      <p id="profileHistorySummary" class="muted" aria-live="polite"></p>
       <div id="myProfileRatings" style="margin-top:8px"></div>
+      <button id="profileHistoryMore" class="secondary hidden" onclick="showMoreProfileHistory()">Show more</button>
     </div>
 
     <button id="profileAuthBtn" class="primary" onclick="openAccount()">Create Account / Sign In</button>
@@ -2641,7 +2670,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <div style="font-weight:950">Account Marks</div>
           <div class="muted" style="font-size:11px;line-height:1.4;margin-top:3px">OG-only controls. Grant or revoke a distinction for this account.</div>
           <div class="mark-admin-actions">
-            <button id="grantChefsTableBtn" class="mark-admin-btn" onclick="toggleManagedMark('chefs_table')">Grant Verified</button>
             <button id="grantFirstRoundBtn" class="mark-admin-btn" onclick="toggleManagedMark('first_round')">Grant First Round</button>
           </div>
         </div>
@@ -2766,7 +2794,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="section-title">Settings</div>
       <button class="tr-close-control secondary settings-external-close" onclick="closeSettings()">Close</button>
     </div>
-    <div class="tr-modal-scroll">
+    <div class="tr-modal-scroll"><div id="guestSettingsCard" class="card hidden"><div class="section-title">You’re browsing as a guest</div><p class="muted">Explore restaurants and Run It without an account. Sign in to rate, save places, follow diners, or manage your account.</p><button class="primary" onclick="closeSettings();openAccount()">Create Account / Sign In</button></div>
     <div class="card">
       <div class="section-title">A little help</div>
       <p class="muted">Get to know TableRec, or catch up on the latest improvements.</p>
@@ -2774,14 +2802,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <button class="secondary" onclick="closeSettings();window.TableRecIntro?.open('news')">What’s new</button>
       <button class="secondary" onclick="window.TableRecFeedback.open()">Send feedback</button>
     </div>
-    <div class="card">
+    <div class="card" data-account-only>
       <div class="section-title">Community Safety</div>
       <p class="muted tr-safety-note">Report concerns from a rating, comment, or member profile.</p>
       <button class="secondary" onclick="trOpenBlocked()">Blocked Accounts</button>
       <div id="trModeratorControls" class="hidden" style="margin-top:10px"><button class="primary" onclick="trOpenModeration()">Review Reports</button></div>
       <p class="muted tr-safety-note"><a href="mailto:support@tablerec.co">Contact TableRec</a></p>
     </div>
-    <div class="card" style="margin-top:8px">
+    <div class="card" data-account-only style="margin-top:8px">
       <div class="section-title" style="font-size:15px">Notifications</div>
       <div class="muted" style="font-size:11px;line-height:1.45;margin-top:4px">TableRec will keep an in-app notification history for account marks and important activity.</div>
       <div class="notification-permission">
@@ -2791,7 +2819,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" data-account-only>
       <div class="section-title" style="font-size:15px">Privacy</div>
       <div class="settings-row">
         <div>
@@ -2807,31 +2835,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
 
-    <div class="card">
+    <div class="card" data-account-only>
       <div class="section-title" style="font-size:15px">Profile Title</div>
       <div class="muted" style="font-size:11px;line-height:1.4;margin-top:4px">Pick the title shown under your username. More titles will become unlockable later.</div>
       <div id="titlePicker" class="title-picker">
         <div class="muted" style="grid-column:1/-1;font-size:11px">Loading titles...</div>
       </div>
     </div>
-<div id="chefsTableAdminCard" class="card hidden">
-      <div class="section-title" style="font-size:15px">Verification Requests</div>
-      <div class="muted" style="font-size:11px;margin-top:4px">Private OG review queue.</div>
-      <button class="primary" style="width:100%;margin-top:10px" onclick="openChefsTableAdmin()">Review Verification Requests</button>
-    </div>
 
-    <div id="accountMarksSettingsCard" class="card hidden">
-      <div class="section-title" style="font-size:15px">Account Mark</div>
-      <div class="muted" style="font-size:11px;line-height:1.4;margin-top:4px">Your TableRec identity marks appear beside your name everywhere they are shown.</div>
-      <div id="accountMarkPicker" class="account-mark-picker hidden"></div>
-    </div>
 
-    <div id="chefsTableApplyCard" class="card">
-      <div class="section-title" style="font-size:15px">Verified Accounts</div>
-      <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Verification confirms that a notable public account is authentic. Established food creators, chefs, celebrities, athletes, public figures, and other notable accounts may be eligible. Verified accounts receive TableRec's small golden fork beside their name. Verification does not endorse or give extra weight to their ratings.</div>
-      <button class="primary" style="margin-top:12px;width:100%" onclick="openChefsTableApplication()">Request Verification</button>
-      <div id="chefsTableApplicationStatus" class="muted" style="font-size:11px;margin-top:9px"></div>
-    </div>
+    <div id="chefsTableApplyCard" class="card contributor-locked" data-account-only><div class="section-title"><svg id="contributorSettingsLock" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" style="vertical-align:-3px;margin-right:5px"><rect x="5" y="10" width="14" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Verified Contributor</div><p id="contributorAccessState" class="contributor-state" role="status">Checking progress...</p><p class="muted">Unlock automatically with 250 qualifying Verified Visit ratings across 25 distinct restaurant locations. Up to 10 ratings per location count, with one per location per day. Followers and public status do not count.</p><div id="chefsTableApplicationStatus" class="muted" aria-live="polite"></div></div>
 
     <div class="card">
       <div class="section-title" style="font-size:15px">Appearance</div>
@@ -2863,7 +2876,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="muted" style="font-size:10px;line-height:1.4;margin-top:9px">TableRec will use your location for nearby restaurant discovery and local rankings. Your exact coordinates are not shown on your profile.</div>
     </div>
 
-    <div class="card">
+    <div class="card" data-account-only>
       <div class="section-title" style="font-size:15px">Birthday</div>
       <div class="muted" style="font-size:11px;line-height:1.4;margin-top:4px">Optional. Submit a rating on your birthday to earn Birthday Bite. Your birthday is not shown publicly.</div>
       <div class="inline-actions" style="margin-top:10px">
@@ -2893,7 +2906,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" data-account-only>
       <div class="section-title" style="font-size:15px">Account</div>
 
       <div class="settings-row" style="display:block">
@@ -3186,7 +3199,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="place-search-row">
         <div class="restaurant-predict-wrap">
           <input id="globalRestaurantSearch" placeholder="Restaurant, city, or address" autocomplete="off"
-                 oninput="queueRestaurantPredictions()"
+                 oninput="queueRestaurantPredictions();renderRecentRestaurantSearches()"
                  onkeydown="handleRestaurantPredictionKeydown(event)">
           <div id="restaurantPredictionList" class="restaurant-predictions hidden"></div>
         </div>
@@ -3195,6 +3208,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="muted" style="font-size:10px;line-height:1.4;margin-bottom:7px">Search for a restaurant you visited earlier even if it is nowhere near your current location.</div>
     </div>
 
+    <div id="recentRestaurantSearches"></div>
     <div id="restaurantMapPanel" class="hidden">
       <div id="restaurantMap"></div>
       <div class="map-actions">
@@ -3330,8 +3344,13 @@ function tableRecRequestDeadline(task,ms=30000,message="The connection took too 
   return Promise.race([Promise.resolve(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(message)),ms);})]).finally(()=>clearTimeout(timer));
 }
 async function tableRecInvokeRestaurant(name,options){
+  if(!currentUser){
+    if(options?.body?.mode==="create")throw new Error("Sign in before adding a restaurant.");
+    if(name==="nearby-restaurants")name="guest-restaurants";
+    else if(name==="where-to-eat")name="guest-where-to-eat";
+  }
   const controller=new AbortController();
-  const ms=name==="where-to-eat"?45000:30000;
+  const ms=["where-to-eat","guest-where-to-eat"].includes(name)?45000:30000;
   let timer;
   try{
     const result=await Promise.race([
@@ -3364,10 +3383,14 @@ let trDiggersRequest=0,trDiggersRating=null,trDiggersOffset=0,trDiggersBusy=fals
 let currentUser=null;
 let trAccountStateUserId=null;
 let trAccountStateEpoch=0;
+let recentNearbyRequest=0,recentNearbyRows=[],recentNearbyExpanded=false;
 function trSyncAccountState(user=currentUser){
   const id=user?.id||null;
   if(id===trAccountStateUserId)return trAccountStateEpoch;
   trAccountStateUserId=id;trAccountStateEpoch++;
+  recentNearbyRequest++;recentNearbyRows=[];recentNearbyExpanded=false;renderRecentNearby();
+  homeFeedMode=id?"following":"forYou";
+  syncHomeFeedTabs();
   if(typeof trCloseDiggers==="function")trCloseDiggers();
   equippedBadgeSlugs=[];
   availableBadges=[...STARTER_BADGES];
@@ -3375,12 +3398,15 @@ function trSyncAccountState(user=currentUser){
   earnedSecretRewards=[];earnedProgressRewards=[];
   currentSecretReward=null;
   if(profile?.id!==id)profile=null;
-  myRatings=[];savedRestaurantIds=new Set();savedRestaurants=[];
+  myRatings=[];profileHistoryView="ratings";profileHistoryLimit=20;profileHistoryRestaurant=null;profileHistoryRequest++;
+  savedRestaurantIds=new Set();savedRestaurants=[];
+  document.getElementById("myProfileRatings").innerHTML="";
   followingIds=new Set();pendingFollowingIds=new Set();
   followerCount=0;followingCount=0;followRequestCount=0;
   tableScoreNotifications=[];notificationsInitialized=false;
   tableRecPendingFollowRequests=[];
-  accountMarkCache.clear();viewedManagedMarks=[];
+  accountMarkCache.clear();accountMarkLoadedAt.clear();contributorProgressCache.clear();viewedManagedMarks=[];
+  renderContributorProgress();
   for(const name of ["profileBadges","badgePicker","profileBadgeFolderSub","notificationsList","discoverPeopleSuggestions","peopleSuggestions"]){const el=document.getElementById(name);if(el)el.innerHTML="";}
   document.getElementById("secretRewardOverlay")?.classList.add("hidden");
   updateNotificationBadge();
@@ -3391,6 +3417,7 @@ function trAccountRequestCurrent(id,epoch){return (currentUser?.id||null)===id&&
 
 let profile=null;
 let myRatings=[];
+let profileHistoryView="ratings",profileHistoryLimit=20,profileHistoryRestaurant=null,profileHistoryRequest=0;
 let restaurantStats=[];
 let savedRestaurantIds=new Set();
 let savedRestaurants=[];
@@ -3527,14 +3554,14 @@ function tableRecPushOrigin(){
     if(tableRecNavStack.length>20)tableRecNavStack.shift();
   }
 }
-function tableRecBack(){
+function tableRecBack({discoverTop=false}={}){
   if(tableRecActiveScreenId()==="restaurant"&&restoreRatingAfterRestaurant())return true;
   if(["restaurant","rate"].includes(tableRecActiveScreenId())&&restoreRestaurantFinderAfterDrill())return true;
   const prev=tableRecNavStack.pop();
   if(!prev)return false;
   tableRecSuppressNavCapture=true;
   showScreen(prev.screen,{restore:true});
-  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,prev.scrollY||0)));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,discoverTop&&prev.screen==="discover"?0:prev.scrollY||0)));
   setTimeout(()=>{tableRecSuppressNavCapture=false},80);
   return true;
 }
@@ -3696,7 +3723,7 @@ function showScreen(id,options={}){
 
   if(id==="saved") renderSaved();
   if(id==="profile") renderProfile();
-  if(id==="discover"){loadRestaurantStats();void loadPeopleSuggestions(true);}
+  if(id==="discover"&&!options.restore)loadRestaurantStats();
   if(id==="explore"){
     renderExplore();
     setTimeout(()=>initExploreDiscoveryMap(),80);
@@ -3866,8 +3893,63 @@ function setExploreFilter(filter){
   renderExplore();
 }
 
+function renderRecentNearby(message="No recent public ratings in this area yet."){
+  const list=document.getElementById("recentNearby"),toggle=document.getElementById("recentNearbyAll");
+  if(!list||!toggle)return;
+  toggle.classList.toggle("hidden",recentNearbyRows.length<=3);
+  toggle.textContent=recentNearbyExpanded?"Show Less":"See All ›";
+  toggle.setAttribute("aria-expanded",String(recentNearbyExpanded));
+  list.replaceChildren();
+  for(const {rating,place,distance} of recentNearbyRows.slice(0,recentNearbyExpanded?30:3)){
+    const row=document.createElement("button");row.type="button";row.className="row";
+    const meta=[place.cuisine,distance==null?null:distance.toFixed(1)+" mi",timeAgo(rating.created_at)].filter(Boolean).join(" · ");
+    row.innerHTML='<span><span class="row-name">'+esc(place.name)+'</span><br><span class="row-meta">'+esc(meta)+'</span></span><span class="row-score">'+Number(rating.overall_score).toFixed(1)+'</span>';
+    row.addEventListener("click",()=>openRestaurantById(place.id));
+    list.append(row);
+  }
+  if(!recentNearbyRows.length){const empty=document.createElement("p");empty.className="muted";empty.textContent=message;list.append(empty);}
+}
+function toggleRecentNearby(){recentNearbyExpanded=!recentNearbyExpanded;renderRecentNearby();}
+async function loadRecentNearby(){
+  const request=++recentNearbyRequest,epoch=trAccountStateEpoch,id=currentUser?.id||null;
+  const coords=currentTableScoreCoords(),areaAtStart=area;
+  const valid=()=>request===recentNearbyRequest&&trAccountRequestCurrent(id,epoch)&&area===areaAtStart;
+  recentNearbyRows=[];recentNearbyExpanded=false;
+  if(!coords){renderRecentNearby("Choose a browsing area to see recent local ratings.");return;}
+  renderRecentNearby("Loading recent local ratings…");
+  try{
+    let query=db.from("ratings").select("id,user_id,overall_score,created_at,restaurants!inner(id,name,cuisine,city,state_region,latitude,longitude)");
+    {
+      const dy=10/69,dx=dy/Math.max(.01,Math.cos(coords.latitude*Math.PI/180));
+      query=query.gte("restaurants.latitude",coords.latitude-dy).lte("restaurants.latitude",coords.latitude+dy)
+        .gte("restaurants.longitude",coords.longitude-dx).lte("restaurants.longitude",coords.longitude+dx);
+    }
+    const cutoff=new Date(Date.now()-30*86400000).toISOString();
+    const {data,error}=await query.gte("created_at",cutoff).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(75);
+    if(!valid())return;
+    if(error)throw error;
+    const rows=(data||[]).flatMap(r=>{
+      if(!r.restaurants||r.overall_score==null||!Number.isFinite(Number(r.overall_score)))return [];
+      const distance=tableRecMilesBetween(coords.latitude,coords.longitude,r.restaurants.latitude,r.restaurants.longitude);
+      return distance!=null&&distance<=10?[{rating:r,distance}]:[];
+    }).sort((a,b)=>Date.parse(b.rating.created_at)-Date.parse(a.rating.created_at)||a.distance-b.distance);
+    const people=await getPublicProfilesSafe(rows.map(r=>r.rating.user_id));
+    if(!valid())return;
+    const publicIds=new Set(people.filter(p=>p.is_private===false).map(p=>p.id));
+    const seen=new Set();
+    for(const {rating,distance} of rows){
+      const place=rating.restaurants;
+      if(!publicIds.has(rating.user_id)||seen.has(place.id))continue;
+      seen.add(place.id);
+      recentNearbyRows.push({rating,place,distance});
+    }
+    renderRecentNearby();
+  }catch{if(valid())renderRecentNearby("Recent local ratings are temporarily unavailable.");}
+}
+
 function renderHomeRankings(){
   const local=restaurantStats.filter(isLocalRestaurant);
+  if(tableRecActiveScreenId()==="discover")void loadRecentNearby();
 
   // TOP RATED: must have enough total history AND enough unique diners.
   const eligible=local
@@ -3882,7 +3964,7 @@ function renderHomeRankings(){
   const topEl=document.getElementById("topThree");
 
   if(!top.length){
-    topEl.innerHTML='<div class="mini" style="grid-column:1/-1;min-height:auto"><div class="row-meta">No restaurant has qualified here yet. Top Rated requires at least 10 ratings from 5 unique diners.</div></div>';
+    topEl.innerHTML='<div class="mini" style="grid-column:1/-1;min-height:auto"><div class="row-meta">No restaurant has qualified here yet. Top Rated requires at least 10 ratings from 5 unique diners.<div style="margin-top:10px"><button class="secondary" onclick="openExploreMap()">Explore nearby restaurants</button></div></div></div>';
   }else{
     topEl.innerHTML=top.map((r,i)=>`
       <div class="mini" onclick="openRestaurantById('${r.id}')">
@@ -3904,7 +3986,7 @@ function renderHomeRankings(){
     );
 
   if(!hot.length){
-    hotEl.innerHTML='<div class="empty"><div class="section-title">Nothing hot yet</div><p class="muted" style="font-size:13px">Hot Right Now needs scores of 8.0+ overall and in the last 30 days, with at least 2 diners rating in the last 7 days.</p></div>';
+    hotEl.innerHTML='<div class="empty"><div class="section-title">Nothing hot yet</div><p class="muted" style="font-size:13px">Hot Right Now needs scores of 8.0+ overall and in the last 30 days, with at least 2 diners rating in the last 7 days.</p><button class="secondary" onclick="openExploreMap()">Explore nearby restaurants</button></div>';
   }else{
     const r=hot[0];
     const recent=Number(r.ratings_30d||0);
@@ -4198,6 +4280,7 @@ function returnFromRestaurant(){
 }
 
 async function openRestaurantById(id,{fromRating=false}={}){
+  restaurantPreviewPlace=null;
   if(!fromRating&&ratingRestaurantReturn){ratingRestaurantReturn=null;closeRatingDetail();}
   const activeScreen=document.querySelector("section.screen.active");
   const sourceId=activeScreen?.id;
@@ -4583,7 +4666,7 @@ let restaurantFinderReturnMode=null;
 let restaurantFinderReturnState=null;
 function captureRestaurantFinderReturn(){
   const finder=document.getElementById("nearbyRestaurantModal");
-  restaurantFinderReturnState={screen:document.querySelector(".screen.active")?.id||"rate",stackLength:tableRecNavStack.length,scroll:finder?.querySelector(".tr-modal-scroll")?.scrollTop||0,center:restaurantMap?.getCenter()?.toJSON(),zoom:restaurantMap?.getZoom()};
+  restaurantFinderReturnState={query:document.getElementById("globalRestaurantSearch")?.value||"",results:[...nearbyGoogleRestaurants],screen:document.querySelector(".screen.active")?.id||"rate",stackLength:tableRecNavStack.length,scroll:finder?.querySelector(".tr-modal-scroll")?.scrollTop||0,center:restaurantMap?.getCenter()?.toJSON(),zoom:restaurantMap?.getZoom()};
   restaurantFinderReturnMode=restaurantFinderMode;
 }
 
@@ -4825,9 +4908,9 @@ function setRestaurantUserLocationMarker(coords){
 let mapSelectedRestaurant=null;
 
 function openRestaurantFinder(mode="search"){
-  if(!currentUser)return openAccount(()=>openRestaurantFinder(mode));
   document.getElementById("nearbyRestaurantModal").classList.remove("hidden");
   setRestaurantFinderMode(mode);
+  renderRecentRestaurantSearches();
   if(mode==="search"){
     setTimeout(()=>document.getElementById("globalRestaurantSearch")?.focus(),80);
   }
@@ -4991,16 +5074,48 @@ function chooseRestaurantPrediction(index){
   // Keep the search query/results available so Close can return to them.
   openRestaurantAction(r);
 }
-function openRestaurantAction(r){
-  tableRecPushOrigin();
-  restaurantActionPlace=r||null;
-  if(!r)return;
-  document.getElementById("restaurantActionName").textContent=r.name||"Restaurant";
-  document.getElementById("restaurantActionMeta").textContent=[restaurantTypeLabel(r),r.address].filter(Boolean).join(" - ");
-  // The finder stays mounted underneath so its query and result list are preserved.
-  lockBackgroundScroll();
-  document.getElementById("restaurantActionModal").classList.remove("hidden");
-  void refreshRestaurantActionSaveButton();
+let restaurantOpening=false, restaurantPreviewPlace=null;
+async function openRestaurantAction(r){
+ if(!r||restaurantOpening)return;
+ const finder=document.getElementById("nearbyRestaurantModal");
+ const fromFinder=finder&&!finder.classList.contains("hidden");
+ restaurantActionPlace=r;
+ if(fromFinder&&tableRecActiveScreenId()==="rate"){rateRestaurantAction();return;}
+ restaurantOpening=true;
+ try{
+  const existing=await tableRecRestaurantForPlace(r,false);
+  if(fromFinder)captureRestaurantFinderReturn();
+  document.getElementById("restaurantActionModal")?.classList.add("hidden");
+  if(fromFinder)finder.classList.add("hidden");
+  unlockBackgroundScroll();
+  if(existing?.id){await openRestaurantById(existing.id);return;}
+  restaurantPreviewPlace={...r,google_place_id:r.google_place_id||r.place_id};
+  selectedRestaurantId=null;selectedRestaurantName=r.name||"Restaurant";selectedGoogleRestaurant=restaurantPreviewPlace;
+  restaurantReturnScreen=tableRecActiveScreenId();
+  const name=document.getElementById("rName");name.textContent=selectedRestaurantName;name.onclick=null;name.title="";
+  document.getElementById("rMeta").textContent=[restaurantTypeLabel(r),r.address].filter(Boolean).join(" - ");
+  for(const id of ["rScore","rConsistency","trend30","trend90","trendAll"])document.getElementById(id).textContent="--";
+  document.getElementById("rRatingCount").textContent="No ratings yet";
+  document.getElementById("breakdown").innerHTML=cats.map(c=>'<div class="breakrow"><span>'+esc(c)+'</span><div class="bar"></div><b>--</b></div>').join("");
+  document.getElementById("restaurantCommunitySummary").textContent="TableRec community";
+  document.getElementById("restaurantCommunityRatings").textContent="Be the first to rate this location.";
+  document.getElementById("rMapBtn").classList.remove("hidden");
+  showScreen("restaurant");void hydrateSavePlaceButton(restaurantPreviewPlace,"saveRestaurantHeroBtn");
+ }catch(err){console.error(err);alert("Could not open this restaurant. Please try again.");}
+ finally{restaurantOpening=false;}
+}
+function rateRestaurantPage(){
+ if(!restaurantPreviewPlace)return startRating(selectedRestaurantName);
+ const place={...restaurantPreviewPlace};
+ if(!currentUser)return openAccount(()=>rateRestaurantPage());
+ selectedRestaurantId=null;selectedGoogleRestaurant=place;selectedRestaurantName=place.name;
+ resetScores();clearPendingRatingPhotos();syncRateRestaurantPicker();showScreen("rate");
+}
+function saveRestaurantPage(){return restaurantPreviewPlace?toggleSavePlace(restaurantPreviewPlace,"saveRestaurantHeroBtn"):toggleSaveRestaurant();}
+async function directionsRestaurantPage(){
+ const place=restaurantPreviewPlace;
+ if(place){const q=encodeURIComponent([place.name,place.address].filter(Boolean).join(" "));window.open("https://www.google.com/maps/search/?api=1&query="+q,"_blank","noopener");return;}
+ return openRestaurantPageLocation();
 }
 function closeRestaurantAction(){
   document.getElementById("restaurantActionModal")?.classList.add("hidden");
@@ -5021,15 +5136,9 @@ function restoreRestaurantFinderAfterDrill(){
   restaurantFinderReturnState=null;
   if(state){tableRecNavStack.length=Math.min(tableRecNavStack.length,state.stackLength);showScreen(state.screen,{restore:true});}
   restaurantFinderMode=mode;
+  if(state&&mode==="search"){document.getElementById("globalRestaurantSearch").value=state.query;nearbyGoogleRestaurants=state.results||[];renderNearbyRestaurantResults("restaurants");renderRecentRestaurantSearches();}
   finder.classList.remove("hidden");
   lockBackgroundScroll();
-  if(restaurantActionPlace){
-    const action=document.getElementById("restaurantActionModal");
-    if(action){
-      action.classList.remove("hidden");
-      void refreshRestaurantActionSaveButton();
-    }
-  }
   requestAnimationFrame(()=>{
     if(state){const scroller=finder.querySelector(".tr-modal-scroll");if(scroller)scroller.scrollTop=state.scroll;}
     if(mode==="map"&&restaurantMap){google.maps.event.trigger(restaurantMap,"resize");if(state?.center)restaurantMap.setCenter(state.center);if(state?.zoom!=null)restaurantMap.setZoom(state.zoom);}
@@ -5077,11 +5186,14 @@ async function toggleSavePlace(place,buttonId){
     return;
   }
   const btn=document.getElementById(buttonId);
-  if(btn)btn.disabled=true;
+  if(btn?.disabled)return;
+  const previous=btn?.innerHTML;
+  if(btn){btn.disabled=true;btn.textContent='Saving…';}
   try{
     const restaurant=await tableRecRestaurantForPlace(place,true);
     if(!restaurant?.id)throw new Error("Could not identify this restaurant.");
-    if(savedRestaurantIds.has(restaurant.id)){
+    const wasSaved=savedRestaurantIds.has(restaurant.id);
+    if(wasSaved){
       const {error}=await db.from("saved_restaurants").delete()
         .eq("user_id",currentUser.id).eq("restaurant_id",restaurant.id);
       if(error)throw error;
@@ -5091,14 +5203,16 @@ async function toggleSavePlace(place,buttonId){
       });
       if(error)throw error;
     }
-    await loadSavedRestaurants();
-    const saved=savedRestaurantIds.has(restaurant.id);
+    const saved=!wasSaved;
+    if(saved)savedRestaurantIds.add(restaurant.id);else savedRestaurantIds.delete(restaurant.id);
     if(btn){
       btn.innerHTML=saved?"&#9829; Saved":"&#9825; Save";
       btn.className=(saved?"primary":"secondary")+" save-restaurant-btn";
     }
+    await loadSavedRestaurants();
     if(document.getElementById("saved")?.classList.contains("active"))renderSaved();
   }catch(err){
+    if(btn)btn.innerHTML=previous;
     console.error("save place:",err);
     alert("Could not update Saved Restaurants: "+(err.message||"Unknown error"));
   }finally{
@@ -5111,6 +5225,7 @@ async function hydrateSavePlaceButton(place,buttonId){
   if(!btn)return;
   try{
     const restaurant=await tableRecRestaurantForPlace(place,false);
+    if(btn.disabled)return;
     const saved=!!restaurant?.id&&savedRestaurantIds.has(restaurant.id);
     btn.innerHTML=saved?"&#9829; Saved":"&#9825; Save";
     btn.className=(saved?"primary":"secondary")+" save-restaurant-btn";
@@ -5204,6 +5319,7 @@ async function openRestaurantActionTableRec(){
   }
 }
 function rateRestaurantAction(){
+  if(!currentUser)return openAccount(()=>rateRestaurantAction());
   const r=restaurantActionPlace;if(!r)return;
   captureRestaurantFinderReturn();
   // Changing the restaurant inside an unfinished rating preserves its draft.
@@ -5236,6 +5352,15 @@ function handleRestaurantPredictionKeydown(event){
   }
 }
 
+function recentRestaurantSearches(){try{return JSON.parse(localStorage.getItem("tr_recent_searches_"+(currentUser?.id||"guest"))||"[]");}catch{return [];}}
+function storeRecentRestaurantSearches(items){try{localStorage.setItem("tr_recent_searches_"+(currentUser?.id||"guest"),JSON.stringify(items.slice(0,15)));}catch{}renderRecentRestaurantSearches();}
+function renderRecentRestaurantSearches(){
+ const host=document.getElementById("recentRestaurantSearches"),input=document.getElementById("globalRestaurantSearch");if(!host)return;
+ host.replaceChildren();const items=recentRestaurantSearches();if(restaurantFinderMode!=="search"||input?.value.trim()||!items.length)return;
+ const head=document.createElement("div");head.className="section-head";head.textContent="Recent searches";
+ const clear=document.createElement("button");clear.className="secondary";clear.textContent="Clear all";clear.style.width="auto";clear.onclick=()=>storeRecentRestaurantSearches([]);head.append(clear);host.append(head);
+ items.forEach((q,i)=>{const row=document.createElement("div");row.style.cssText="display:flex;gap:8px;margin:6px 0";const pick=document.createElement("button");pick.className="secondary";pick.style.flex="1";pick.textContent=q;pick.onclick=()=>{input.value=q;void searchRestaurantsAnywhere();};const x=document.createElement("button");x.className="secondary";x.style.width="44px";x.textContent="×";x.setAttribute("aria-label","Remove "+q+" from history");x.onclick=()=>storeRecentRestaurantSearches(items.filter((_,j)=>j!==i));row.append(pick,x);host.append(row);});
+}
 async function searchRestaurantsAnywhere(){
   hideRestaurantPredictions();
   const input=document.getElementById("globalRestaurantSearch");
@@ -5245,6 +5370,7 @@ async function searchRestaurantsAnywhere(){
   const query=(input?.value||"").trim();
 
   if(!query)return alert("Enter a restaurant name, city, or address.");
+  storeRecentRestaurantSearches([query,...recentRestaurantSearches().filter(q=>q.toLowerCase()!==query.toLowerCase())]);
 
   restaurantFinderMode="search";
   if(list)list.innerHTML="";
@@ -5995,9 +6121,22 @@ async function signOut(){
   showScreen("home");
 }
 
+async function loadOwnRatingHistory(userId){
+  const rows=[];
+  for(let offset=0;;){
+    const {data,error}=await db.from("ratings").select("id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(name)").eq("user_id",userId).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+499);
+    if(error)return {data:null,error};
+    if(currentUser?.id!==userId)return {data:null,error:new Error("Account changed")};
+    if(!data?.length)break;
+    rows.push(...data);offset+=data.length;
+  }
+  return {data:[...new Map(rows.map(r=>[r.id,r])).values()],error:null};
+}
+
 async function refreshUserData(){
   const accountEpoch=trSyncAccountState();
   const accountId=currentUser?.id||null;
+  if(accountId){accountMarkCache.delete(accountId);accountMarkLoadedAt.delete(accountId);contributorProgressCache.delete(accountId);}
   if(!currentUser){
     profile=null;
     myRatings=[];
@@ -6018,7 +6157,7 @@ async function refreshUserData(){
   const [{data:p,error:pErr},{data:privateRows,error:privateErr},{data:r,error:rErr},{data:saved,error:sErr}]=await Promise.all([
     db.from("profiles").select("id,display_name,first_name,last_name,home_city,created_at,username,is_private,avatar_url,selected_title,active_account_mark,active_title,background_url").eq("id",currentUser.id).maybeSingle(),
     db.rpc("get_my_private_profile_fields"),
-    db.from("ratings").select("id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(name)").eq("user_id",currentUser.id).order("created_at",{ascending:false}),
+    loadOwnRatingHistory(accountId),
     db.from("saved_restaurants").select("restaurant_id,created_at,restaurants(id,name,cuisine,city,state_region)").eq("user_id",currentUser.id).order("created_at",{ascending:false})
   ]);
 
@@ -6031,7 +6170,7 @@ async function refreshUserData(){
   const privateProfile=Array.isArray(privateRows)?privateRows[0]:privateRows;
   if(!pErr)profile=p?{...p,...(privateProfile||{})}:null;
 
-  myRatings=r||[];
+  if(!rErr)myRatings=r||[];
   savedRestaurants=saved||[];
   savedRestaurantIds=new Set(savedRestaurants.map(x=>x.restaurant_id));
 
@@ -6978,7 +7117,7 @@ function avatarMarkup(person,size=42){
 function renderFollowingFeedGuest(){
   const el=document.getElementById("followingFeed");
   if(!el)return;
-  el.innerHTML='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted" style="font-size:13px">Sign in to follow people and see their latest restaurant ratings.</p><button class="secondary" onclick="openAccount()">Sign In</button></div>';
+  el.innerHTML='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted" style="font-size:13px">Browse restaurants and try Run It without an account. Sign in when you want to rate, save places, or follow diners.</p><button class="primary" onclick="showScreen(&quot;explore&quot;)">Explore Restaurants</button><button class="secondary" onclick="openWhereToEat()">Try Run It</button><button class="secondary" onclick="openAccount()">Create Account / Sign In</button></div>';
 }
 
 const HOME_POLL_DECK=[
@@ -7189,7 +7328,56 @@ function renderHomeEngagement(){
 }
 
 
+let homeFeedMode="forYou";
+function setHomeFeedMode(mode){
+ homeFeedMode=mode==="following"?"following":"forYou";
+ syncHomeFeedTabs();
+ void loadFollowingFeed();
+}
+function syncHomeFeedTabs(){
+ for(const [id,value] of [["homeForYou","forYou"],["homeFollowing","following"]]){
+ const b=document.getElementById(id);b?.classList.toggle("active",homeFeedMode===value);b?.setAttribute("aria-pressed",String(homeFeedMode===value));}
+}
+async function renderForYouFeed(){
+ const el=document.getElementById("followingFeed");if(!el)return;
+ const epoch=trAccountStateEpoch, userId=currentUser?.id||null;
+ const valid=()=>homeFeedMode==="forYou"&&epoch===trAccountStateEpoch&&(currentUser?.id||null)===userId;
+ el.innerHTML='<div class="muted">Loading community activity...</div>';
+ try{
+ let query=db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region,latitude,longitude)").order("created_at",{ascending:false});
+ if(userId)query=query.neq("user_id",userId);
+ const {data:recent,error}=await query.limit(100);
+ if(error)throw error;
+ const browse=currentTableScoreCoords();
+ let localQuery=db.from("restaurants").select("id");
+ if(browse){const dy=75/69,dx=dy/Math.max(.1,Math.cos(browse.latitude*Math.PI/180));localQuery=localQuery.gte("latitude",browse.latitude-dy).lte("latitude",browse.latitude+dy).gte("longitude",browse.longitude-dx).lte("longitude",browse.longitude+dx);}
+ else if(currentCity())localQuery=localQuery.ilike("city",currentCity());else localQuery=null;
+ let local=[];
+ if(localQuery){const places=await localQuery.limit(500);if(!places.error&&places.data?.length){let q=db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region,latitude,longitude)").in("restaurant_id",places.data.map(p=>p.id)).order("created_at",{ascending:false});if(userId)q=q.neq("user_id",userId);const result=await q.limit(150);if(!result.error)local=result.data||[];}}
+ const data=[...new Map([...local,...(recent||[])].map(r=>[r.id,r])).values()];
+ if(error)throw error;
+ const people=await getPublicProfilesSafe([...new Set((data||[]).map(r=>r.user_id))]);
+ const publicPeople=new Map((people||[]).filter(p=>p.is_private===false).map(p=>[p.id,p]));
+ const coords=currentTableScoreCoords(), stats=new Map(restaurantStats.map(r=>[r.id,r]));
+ const buckets=[[],[],[]], supplemental=[[],[],[]];
+ for(const r of (data||[])){if(r.user_id===userId||!publicPeople.has(r.user_id))continue;
+ const place=stats.get(r.restaurant_id)||r.restaurants;
+ const miles=coords?tableRecMilesBetween(coords.latitude,coords.longitude,place?.latitude,place?.longitude):null;
+ const tier=miles!=null?(miles<=25?0:miles<=75?1:2):(currentCity()&&String(place?.city||"").toLowerCase()===currentCity()?0:2);
+ (followingIds.has(r.user_id)?supplemental:buckets)[tier].push(r);}
+ for(const group of [...buckets,...supplemental])group.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+ const ratings=[], pattern=[0,0,0,1,0,0,0,1,0,2];
+ for(let i=0;i<25;i++){const preferred=pattern[i%10];const bucket=buckets[preferred].length?buckets[preferred]:buckets.find(b=>b.length);if(bucket){ratings.push(bucket.shift());continue;}const fallback=supplemental[preferred].length?supplemental[preferred]:supplemental.find(b=>b.length);if(!fallback)break;ratings.push(fallback.shift());}
+ const photos=await getPhotosForRatings(ratings.map(r=>r.id));
+ if(!valid())return;
+ ratings.forEach(r=>r._photos=photos.get(r.id)||[]);
+ el.innerHTML=ratings.length?buildMixedHomeFeed(ratings.map(r=>feedRatingCard(r,publicPeople.get(r.user_id)))):nextHomePollCard()+homeRunInsert()+'<div class="empty"><div class="section-title">More community ratings are on the way</div><button class="secondary" onclick="showScreen(&quot;discover&quot;)">Explore restaurants</button></div>';
+ if(ratings.length){await applyAccountMarks(el);if(valid()){loadHomeSuggestedRestaurant();await hydrateRatingEngagement(ratings.map(r=>r.id));}}
+ }catch(err){if(valid())el.innerHTML=nextHomePollCard()+homeRunInsert()+'<div class="empty">Community activity is unavailable right now.<button class="secondary" onclick="loadFollowingFeed()">Try again</button></div>';}
+}
+function openHomeFriendHub(){if(!currentUser)return openAccount(()=>openPeopleFinder());openPeopleFinder();}
 async function loadFollowingFeed(){
+  if(homeFeedMode==='forYou'){await renderForYouFeed();return;}
   // People suggestions live in Discover.
   const el=document.getElementById("followingFeed");
   if(!el)return;
@@ -7234,7 +7422,9 @@ async function loadFollowingFeed(){
   const photoMap=await getPhotosForRatings((ratings||[]).map(r=>r.id));
   (ratings||[]).forEach(r=>r._photos=photoMap.get(r.id)||[]);
   const ratingCards=ratings.map(r=>feedRatingCard(r,peopleMap.get(r.user_id)));
+  if(homeFeedMode!=="following")return;
   el.innerHTML=buildMixedHomeFeed(ratingCards);
+  await applyAccountMarks(el);
 
   loadHomeSuggestedRestaurant();
   await hydrateRatingEngagement(ratings.map(r=>r.id));
@@ -7254,10 +7444,10 @@ function feedRatingCard(r,person){
     <div style="display:flex;gap:10px;align-items:center">
       <button onclick="event.stopPropagation();openPublicProfile('${p.id}')" style="padding:0;border:0;background:none">${avatarMarkup(p,42)}</button>
       <div style="min-width:0;flex:1">
-        <button onclick="event.stopPropagation();openPublicProfile('${p.id}')" style="padding:0;border:0;background:none;color:inherit;text-align:left;font-weight:900;font-size:13px">${esc(p.display_name||p.username||"TableRec User")}</button>
+        <button onclick="event.stopPropagation();openPublicProfile('${p.id}')" style="padding:0;border:0;background:none;color:inherit;text-align:left;font-weight:900;font-size:13px">${esc(p.display_name||p.username||"TableRec User")}</button><span class="feed-account-marks" data-user-id="${esc(p.id)}" data-account-name="true"></span>
         <div class="row-meta">${p.username?"@"+esc(p.username)+" - ":""}${esc(timeAgo(r.created_at))}</div>
       </div>
-      ${r.verified_visit?'<span class="pill">VERIFIED</span>':""}
+      ${r.verified_visit?'<span class="pill">Verified Visit</span>':""}
     </div>
     <button onclick="event.stopPropagation();openRatingDetail('${r.id}')" style="display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;margin-top:10px">
       <div class="tr-feed-restaurant-name">${esc(restaurant.name||"Restaurant")}</div>
@@ -7976,11 +8166,13 @@ function renderProfile(){
     badgeFolderSub.textContent=`${earnedCount} earned - ${equippedBadgeSlugs.length}/4 displayed`;
   }
   renderOwnRewardPreview();
+  renderContributorProgress();
   const fallback=currentUser?.email?.split("@")[0]||"Guest";
   const name=profile?.display_name||currentUser?.user_metadata?.display_name||fallback;
   const username=profile?.username||"";
   const profileNameEl=document.getElementById("profileName");
   profileNameEl.textContent=name;
+  if(currentUser&&accountMarkCache.has(currentUser.id))decorateNameWithMark(profileNameEl,accountMarkCache.get(currentUser.id)||[]);
   if(currentUser){
     profileNameEl.dataset.userId=currentUser.id;
     profileNameEl.dataset.accountName="true";
@@ -7990,8 +8182,9 @@ function renderProfile(){
       const owned=markMap[markUserId]||[];
       decorateNameWithMark(profileNameEl,owned,profile?.active_account_mark||null);
       renderAccountMarkPicker(owned,profile?.active_account_mark||null);
+      renderContributorProgress();
     });
-  }
+  }else{delete profileNameEl.dataset.userId;delete profileNameEl.dataset.accountName;}
   renderAvatarUI(name);
   document.getElementById("profileUsername").textContent=username?"@"+username:"";
   const profileTitleEl=document.getElementById("profileTitle"); if(profileTitleEl)profileTitleEl.textContent=profile?.active_title||"Table Regular";
@@ -8016,9 +8209,22 @@ function renderProfile(){
 
 
 
+async function openProfileHistory(view="ratings",restaurantId=null){
+  if(!currentUser)return openAccount();
+  profileHistoryView=view==="places"?"places":"ratings";
+  profileHistoryRestaurant=restaurantId;profileHistoryLimit=20;
+  await renderMyProfileRatings();
+  document.getElementById("myProfileRatingsCard").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function showMoreProfileHistory(){profileHistoryLimit+=20;return renderMyProfileRatings();}
+
 async function renderMyProfileRatings(){
   const el=document.getElementById("myProfileRatings");
   if(!el)return;
+  const request=++profileHistoryRequest,accountId=currentUser?.id,epoch=trAccountStateEpoch;
+  const more=document.getElementById("profileHistoryMore"),summary=document.getElementById("profileHistorySummary");
+  more.classList.add("hidden");summary.textContent="";
+  document.getElementById("profileHistoryTitle").textContent=profileHistoryView==="places"?"Your Places":profileHistoryRestaurant?"Ratings at this place":"Your Ratings";
   if(!currentUser){
     el.innerHTML="";
     return;
@@ -8028,8 +8234,25 @@ async function renderMyProfileRatings(){
     return;
   }
 
-  const recent=myRatings.slice(0,10);
+  const source=profileHistoryRestaurant?myRatings.filter(r=>r.restaurant_id===profileHistoryRestaurant):myRatings;
+  const places=new Map();
+  for(const rating of source){
+    const key=rating.restaurant_id||rating.id;
+    if(!places.has(key))places.set(key,{rating,count:0});
+    places.get(key).count++;
+  }
+  const count=profileHistoryView==="places"?places.size:source.length;
+  const shown=Math.min(profileHistoryLimit,count);
+  summary.textContent=`Showing ${shown} of ${count} ${profileHistoryView==="places"?"places":"ratings"}`;
+  more.classList.toggle("hidden",shown>=count);
+  more.textContent=`Show more ${profileHistoryView==="places"?"places":"ratings"}`;
+  if(profileHistoryView==="places"){
+    el.innerHTML=[...places.values()].slice(0,shown).map(({rating:r,count:visits})=>`<div class="card" style="margin-bottom:10px"><button class="secondary" onclick="openRestaurantById('${esc(r.restaurant_id)}')">${esc(r.restaurants?.name||"Restaurant")}</button><p class="muted">${visits} ${visits===1?"rating":"ratings"} · Latest score ${Number(r.overall_score).toFixed(2)}</p><button class="secondary" onclick="openProfileHistory('ratings','${esc(r.restaurant_id)}')">View ratings at this place</button></div>`).join("");
+    return;
+  }
+  const recent=source.slice(0,shown);
   const photoMap=await getPhotosForRatings(recent.map(r=>r.id));
+  if(request!==profileHistoryRequest||!trAccountRequestCurrent(accountId,epoch))return;
   recent.forEach(r=>r._photos=photoMap.get(r.id)||[]);
 
   el.innerHTML=recent.map(r=>{
@@ -8202,7 +8425,7 @@ async function loadFoodBadges(){
   if(!trAccountRequestCurrent(accountId,accountEpoch))return;
   if(defErr)console.error("profile badges:",defErr);
   if(eqErr)console.error("equipped badges:",eqErr);
-  availableBadges=defs?.length?defs.map(b=>({slug:b.slug,name:b.name,emoji:b.emoji})):STARTER_BADGES;
+  if(!defErr)availableBadges=defs?.length?defs.map(b=>({slug:b.slug,name:b.name,emoji:b.emoji})):STARTER_BADGES;
 
   // Preserve already-earned secret badges on every badge refresh.
   for(const r of (earnedSecretRewards||[]).filter(x=>x.reward_type==="badge")){
@@ -8215,7 +8438,7 @@ async function loadFoodBadges(){
     }
   }
 
-  equippedBadgeSlugs=(equipped||[]).map(x=>x.badge_slug).slice(0,4);
+  if(!eqErr)equippedBadgeSlugs=(equipped||[]).map(x=>x.badge_slug).slice(0,4);
   renderBadgePicker();
   renderOwnBadges();
 }
@@ -9191,7 +9414,21 @@ function openSettings(){
   const buildEl=document.getElementById("settingsBuildLabel");
   if(versionEl)versionEl.textContent=TABLESCORE_VERSION;
   if(buildEl)buildEl.textContent=TABLESCORE_BUILD_LABEL;
-  if(!currentUser)return openAccount();
+  const guest=!currentUser;
+  document.getElementById("guestSettingsCard")?.classList.toggle("hidden",!guest);
+  document.querySelectorAll("#settingsModal [data-account-only]").forEach(el=>el.classList.toggle("hidden",guest));
+  for(const id of ["accountMarksSettingsCard","secretBadgeLabCard","restaurantCleanupCard"]){document.getElementById(id)?.classList.add("hidden");}
+  if(guest){
+    document.getElementById("privateAccountToggle").checked=false;
+    document.getElementById("settingsUsernameInput").value="";
+    document.getElementById("settingsBirthDate").value="";
+    document.getElementById("settingsArea").innerHTML=trCityHtml(area||"Not set");
+    renderLocationStatus();
+    lockBackgroundScroll();
+    document.getElementById("settingsModal").classList.remove("hidden");
+    return;
+  }
+  void loadChefsTableStatus();
   setTimeout(()=>{
     renderLocationStatus();
     updateSettingsPasswordResetUI();
@@ -9960,15 +10197,33 @@ function openHomePeopleSearch(){
   const input=document.getElementById("peopleSearch");
   if(input){input.value=q;queuePeopleSearch();}
 }
+let peopleFinderOrigin=null;
+function syncPeopleFinderViewport(){
+  const modal=document.getElementById("peopleFinderModal"),viewport=window.visualViewport;
+  if(!modal||modal.classList.contains("hidden"))return;
+  modal.style.setProperty("--people-height",(viewport?.height||window.innerHeight)+"px");
+  modal.style.setProperty("--people-top",(viewport?.offsetTop||0)+"px");
+}
+window.visualViewport?.addEventListener("resize",syncPeopleFinderViewport);
+window.visualViewport?.addEventListener("scroll",syncPeopleFinderViewport);
+window.addEventListener("resize",syncPeopleFinderViewport);
 function openPeopleFinder(){
   const modal=document.getElementById("peopleFinderModal");
-  if(!modal)return;
+  if(!modal?.classList.contains("hidden"))return;
+  const ownLock=document.body.dataset.tsScrollLocked!=="1";
+  peopleFinderOrigin={ownLock,focus:document.activeElement};
+  if(ownLock)lockPageScroll();
   modal.classList.remove("hidden");
+  syncPeopleFinderViewport();
+  modal.querySelector(".tr-close-control")?.focus({preventScroll:true});
   void loadPeopleSuggestions();
-  setTimeout(()=>document.getElementById("peopleSearch")?.focus(),120);
 }
 function closePeopleFinder(){
+  const origin=peopleFinderOrigin;peopleFinderOrigin=null;
+  document.getElementById("peopleSearch")?.blur();
   document.getElementById("peopleFinderModal")?.classList.add("hidden");
+  if(origin?.ownLock)unlockPageScroll();
+  if(origin?.focus?.isConnected)origin.focus.focus({preventScroll:true});
 }
 
 let peopleSearchTimer=null;
@@ -11098,7 +11353,7 @@ function startTableRecSocialSync(){
 }
 
 const WHERE_EAT_CUISINES=[
-  ["Mexican","mexican"],["Burgers","burger"],["BBQ","barbecue"],["Italian","italian"],
+  ["Mexican","mexican"],["Burgers","burger"],["BBQ","barbecue"],["Italian","italian"],["Pizza","pizza"],["Tacos","tacos"],
   ["Chinese","chinese"],["Thai","thai"],["Sushi","sushi"],["Breakfast","breakfast"],
   ["Sandwiches","sandwich"],["Indian","indian"],["Mediterranean","mediterranean"],["American","american"]
 ];
@@ -11111,23 +11366,30 @@ let whereEatPick=null;
 const WHERE_RECENT_KEY="ts_where_recent_v1";
 const WHERE_RECENT_CONCEPT_KEY="ts_where_recent_concepts_v1";
 
-function openWhereToEat(){
-  document.querySelector(".where-eat-sheet")?.classList.remove("where-result-focus");
+let whereOriginScreen=null;
+function openWhereToEat({restore=false}={}){
+  whereOriginScreen=document.querySelector('section.screen.active')?.id||'home';
+  const runScroller=document.querySelector(".where-eat-sheet .tr-modal-scroll");
+  if(runScroller&&!restore){runScroller.style.paddingBottom="";runScroller.scrollTop=0;}
+  if(!restore)document.querySelector(".where-eat-sheet")?.classList.remove("where-result-focus");
   document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.s==="runit"));
   const grid=document.getElementById("whereCuisineGrid");
   if(grid&&!grid.innerHTML){
     grid.innerHTML=WHERE_EAT_CUISINES.map(([label,key],i)=>`<button class="${i===0?"active":""}" data-cuisine="${key}" onclick="setWhereEatCuisine('${key}')">${label}</button>`).join("");
   }
-  document.getElementById("whereEatResult").innerHTML="";
-  document.getElementById("whereEatStatus").textContent="Choose your options, then let TableRec decide.";
-  document.getElementById("whereEatSpinBtn").textContent="RUN IT";
+  if(!restore){
+    document.getElementById("whereEatResult").innerHTML="";
+    document.getElementById("whereEatStatus").textContent="Choose your options, then let TableRec decide.";
+    document.getElementById("whereEatSpinBtn").textContent="RUN IT";
+  }
   lockBackgroundScroll();
   document.getElementById("whereToEatModal").classList.remove("hidden");
 }
 function closeWhereToEat(){
   document.getElementById("whereToEatModal").classList.add("hidden");
   unlockBackgroundScroll();
-  const currentScreen=document.querySelector(".screen.active")?.id||"home";
+  const currentScreen=whereOriginScreen||document.querySelector(".screen.active")?.id||"home";
+  if(document.querySelector("section.screen.active")?.id!==currentScreen)showScreen(currentScreen,{restore:true});
   document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.s===currentScreen));
 }
 function setWhereEatMode(mode){
@@ -11189,6 +11451,7 @@ function whereEatMatchesCuisine(r,key){
     burger:["hamburger_restaurant"],
     barbecue:["barbecue_restaurant"],
     italian:["italian_restaurant"],
+    pizza:["pizza_restaurant"],tacos:["taco_restaurant"],
     chinese:["chinese_restaurant"],
     thai:["thai_restaurant"],
     sushi:["sushi_restaurant","japanese_restaurant"],
@@ -11198,7 +11461,9 @@ function whereEatMatchesCuisine(r,key){
     mediterranean:["mediterranean_restaurant","greek_restaurant"],
     american:["american_restaurant"]
   };
-  return (allowed[key]||[]).some(t=>structured.has(t));
+  if((allowed[key]||[]).some(t=>structured.has(t)))return true;
+  const name=String(r?.name||"").toLowerCase();
+  return key==="pizza"?/\bpizz(?:a|eria)\b/.test(name):key==="tacos"?/\b(?:tacos?|taqueria)\b/.test(name):false;
 }
 function tableRecMilesBetween(lat1,lon1,lat2,lon2){
   const aLat=tableRecCoordinate(lat1),aLon=tableRecCoordinate(lon1),bLat=tableRecCoordinate(lat2),bLon=tableRecCoordinate(lon2);
@@ -11231,7 +11496,8 @@ async function loadWhereEatPool(cuisine=""){
   const cacheKey=[coords.latitude.toFixed(3),coords.longitude.toFixed(3),whereEatRadius,cuisine].join(":");
   const saved=whereEatSearchCache.get(cacheKey);
   if(saved&&Date.now()-saved.at<300000)return saved.rows;
-  const {data,error}=await tableRecInvokeRestaurant("where-to-eat",{body:{
+  const specialty=["pizza","tacos"].includes(cuisine);
+  const {data,error}=specialty?await tableRecInvokeRestaurant("nearby-restaurants",{body:{mode:"search",query:cuisine==="pizza"?"pizza restaurants":"taco restaurants",latitude:coords.latitude,longitude:coords.longitude}}):await tableRecInvokeRestaurant("where-to-eat",{body:{
     latitude:coords.latitude,
     longitude:coords.longitude,
     radiusMiles:whereEatRadius,
@@ -11263,7 +11529,7 @@ function renderWhereEatPick(r,cuisineLabel){
     <div class="where-result-meta">${esc(cuisine)}${price?` &nbsp;·&nbsp; ${price}`:""}${distance?` &nbsp;·&nbsp; ${distance}`:""}${address?`<br>${esc(address)}`:""}</div>
     <div id="whereTableRecHistory" class="muted" style="font-size:11px;margin-top:10px">Checking this exact location on TableRec...</div>
     <div class="where-result-actions">
-      <button id="whereViewRatingsBtn" class="secondary hidden" onclick="openWhereEatRatings()">View Ratings</button>
+      <button id="whereViewRatingsBtn" class="primary" onclick="openWhereEatRatings()">View Restaurant</button>
       <button id="whereSaveBtn" class="secondary save-restaurant-btn" onclick="toggleSavePlace(whereEatPick,'whereSaveBtn')">&#9825; Save</button>
       <button class="secondary" onclick="chooseWhereEatRestaurant()">Rate It</button>
       <button class="secondary" onclick="openWhereEatDirections()">Directions</button>
@@ -11314,10 +11580,25 @@ async function hydrateWhereEatTableRecHistory(r){
   }
 }
 async function openWhereEatRatings(){
-  if(!whereEatTableRecRestaurantId)return;
-  const id=whereEatTableRecRestaurantId;
+  if(!whereEatPick)return;
+  const pick=whereEatPick;
   closeWhereToEat();
-  await openRestaurantById(id);
+  await openRestaurantAction(pick);
+}
+function focusWhereEatResult(){
+  const sheet=document.querySelector(".where-eat-sheet");
+  const result=document.getElementById("whereEatResult");
+  sheet?.classList.add("where-result-focus");
+  return new Promise(resolve=>requestAnimationFrame(()=>{
+    const scroller=sheet?.querySelector(".tr-modal-scroll");
+    if(scroller&&result){
+      // Leave enough room below the short reel to scroll it above the fixed footer,
+      // even after the Cook at Home entry adds height above the restaurant controls.
+      scroller.style.paddingBottom="0";
+      scroller.scrollTop=scroller.scrollTop+result.getBoundingClientRect().top-scroller.getBoundingClientRect().top-10;
+    }
+    resolve();
+  }));
 }
 function sleepWhere(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 function whereBurstMarkup(){
@@ -11334,6 +11615,7 @@ async function animateWhereRestaurant(pool,finalPick,labelText){
     <div id="whereStageName" class="where-stage-name">RUNNING IT...</div>
     <div id="whereStageSub" class="where-stage-sub">TableRec is shuffling the table.</div>
   </div>`;
+  await focusWhereEatResult();
   const name=document.getElementById("whereStageName");
   const delays=[85,90,95,105,115,130,150,175,205,245,300,380];
   for(let i=0;i<delays.length;i++){
@@ -11356,6 +11638,7 @@ async function animateWhereCuisine(label){
   const result=document.getElementById("whereEatResult");
   const labels=WHERE_EAT_CUISINES.map(x=>x[0]);
   result.innerHTML=`<div id="whereStage" class="where-stage running"><div class="where-stage-label">WHAT ARE WE EATING?</div><div id="whereStageName" class="where-stage-name">...</div></div>`;
+  await focusWhereEatResult();
   const name=document.getElementById("whereStageName");
   for(const delay of [90,100,115,135,160,200,250,330]){
     name.textContent=labels[Math.floor(Math.random()*labels.length)];
@@ -11434,7 +11717,11 @@ async function spinWhereToEat(){
   const status=document.getElementById("whereEatStatus");
   btn.disabled=true;
   btn.textContent="RUNNING...";
+  document.getElementById("whereEatResult").innerHTML='<div class="where-stage"><div class="where-stage-label">GETTING THE TABLE READY...</div><div class="where-stage-name">Finding your options</div></div>';
+  await focusWhereEatResult();
   try{
+    document.getElementById("whereEatResult").innerHTML='<div class="where-stage"><div class="where-stage-label">GETTING THE TABLE READY...</div><div class="where-stage-name">Finding your options</div></div>';
+    await focusWhereEatResult();
     const all=await loadWhereEatPool(whereEatMode==="cuisine"?whereEatCuisine:"");
     if(!all.length)throw new Error("No restaurants found in that radius.");
 
@@ -11483,6 +11770,8 @@ async function spinWhereToEat(){
     });
   }catch(err){
     console.error("Where to Eat:",err);
+    const runScroller=document.querySelector(".where-eat-sheet .tr-modal-scroll");
+    if(runScroller){runScroller.style.paddingBottom="";runScroller.scrollTop=0;}
     whereEatPick=null;
     document.querySelector(".where-eat-sheet")?.classList.remove("where-result-focus");
     document.getElementById("whereEatResult").innerHTML="";
@@ -11493,6 +11782,7 @@ async function spinWhereToEat(){
   }
 }
 function chooseWhereEatRestaurant(){
+  if(!currentUser)return openAccount(()=>chooseWhereEatRestaurant());
   if(!whereEatPick)return;
   selectedRestaurantId=null;
   selectedGoogleRestaurant={...whereEatPick};
@@ -11652,12 +11942,12 @@ const ACCOUNT_MARK_META = {
     copy: "Where the first table was set. Est. 2026."
   },
   chefs_table: {
-    title: "Verified",
-    copy: "TableRec has confirmed the identity of this notable account. Verification does not endorse or give extra weight to their ratings."
+    title: "Verified Contributor",
+    copy: "Earned through 250 qualifying Verified Visit ratings across at least 25 distinct restaurant locations. Up to 10 ratings per location count, with one per location per day. This badge recognizes contributions, not identity or follower count."
   },
   first_round: {
     title: "First Round",
-    copy: "From the first table, to yours. Personally given by the OG."
+    copy: "Personally awarded by the TableRec founder to members of our early community. This distinction is not purchased or based on follower count."
   }
 };
 
@@ -11731,38 +12021,55 @@ function showAccountMarkInfo(kind){
 
 function accountMarkHtml(kind){
   if(!ACCOUNT_MARK_META[kind]) return "";
-  return `<span class="account-mark mark-${kind}" title="${ACCOUNT_MARK_META[kind].title}" onclick="event.stopPropagation();showAccountMarkInfo('${kind}')">${accountMarkSvg(kind)}</span>`;
+  return `<span class="account-mark mark-${kind}" role="button" tabindex="0" aria-label="${ACCOUNT_MARK_META[kind].title}" title="${ACCOUNT_MARK_META[kind].title}" onclick="event.stopPropagation();showAccountMarkInfo('${kind}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();showAccountMarkInfo('${kind}')}">${accountMarkSvg(kind)}</span>`;
 }
 
 // Cache keeps rendering inexpensive in feed/comments/community cards.
 const accountMarkCache = new Map();
 
+const contributorProgressCache=new Map();
+const accountMarkLoadedAt=new Map();
 async function loadAccountMarks(userIds=[]){
-  const ids = [...new Set((userIds||[]).filter(Boolean))];
-  if(!ids.length) return {};
-  const missing = ids.filter(id => !accountMarkCache.has(id));
-  if(missing.length){
+  const ids=[...new Set(userIds.filter(Boolean))];
+  const epoch=trAccountStateEpoch;
+  const missing=ids.filter(id=>!accountMarkCache.has(id)||Date.now()-(accountMarkLoadedAt.get(id)||0)>60000);
+  for(let i=0;i<missing.length;i+=100){
+    const batch=missing.slice(i,i+100);
     try{
-      const { data, error } = await db
-        .from("account_marks")
-        .select("user_id,mark_type,is_active")
-        .in("user_id", missing)
-        .eq("is_active", true);
-      if(error) throw error;
-      missing.forEach(id => accountMarkCache.set(id, []));
-      (data||[]).forEach(r => {
-        const arr = accountMarkCache.get(r.user_id) || [];
-        if(!arr.includes(r.mark_type)) arr.push(r.mark_type);
-        accountMarkCache.set(r.user_id, arr);
-      });
-    }catch(err){
-      console.warn("Account marks unavailable:", err?.message || err);
-      missing.forEach(id => accountMarkCache.set(id, []));
+      const {data,error}=await db.rpc("get_account_contributor_status",{p_user_ids:batch});
+      if(error)throw error;
+      if(epoch!==trAccountStateEpoch)return {};
+      for(const id of batch){
+        const row=(data||[]).find(r=>r.user_id===id);
+        const marks=(row?.marks||[]).filter(k=>k==="og"||k==="first_round");
+        if(row?.earned===true)marks.push("chefs_table");
+        accountMarkCache.set(id,marks);
+        contributorProgressCache.set(id,row||null);
+        accountMarkLoadedAt.set(id,Date.now());
+      }
+    }catch(error){
+      console.warn("Contributor status unavailable:",error?.message||error);
+      // Never treat an identity grant or client count as an earned milestone.
+      // Existing non-contributor marks remain usable while the new endpoint is unavailable.
+      const {data,error:markError}=await db.from("account_marks").select("user_id,mark_type,is_active").in("user_id",batch).eq("is_active",true);
+      if(epoch!==trAccountStateEpoch)return {};
+      if(!markError)for(const id of batch){
+        accountMarkCache.set(id,(data||[]).filter(r=>r.user_id===id&&["og","first_round"].includes(r.mark_type)).map(r=>r.mark_type));
+      }
     }
   }
-  const out = {};
-  ids.forEach(id => out[id] = accountMarkCache.get(id) || []);
-  return out;
+  return Object.fromEntries(ids.map(id=>[id,accountMarkCache.get(id)||[]]));
+}
+function renderContributorProgress(){
+  const row=currentUser?contributorProgressCache.get(currentUser.id):null;
+  const copy=!currentUser?"Sign in to start earning Verified Contributor.":!row?"Progress is temporarily unavailable. Try reopening your profile.":`${row.qualifying_ratings} / 250 qualifying Verified Visit ratings · ${row.distinct_restaurants} / 25 distinct restaurant locations${row.earned?" · Earned!":""}`;
+  const earned=row?.earned===true;
+  const access=document.getElementById("contributorAccessState");
+  if(access)access.textContent=row?(earned?"Unlocked · Earned through your verified ratings":"Locked · Keep exploring and rating"):"Progress temporarily unavailable";
+  document.getElementById("chefsTableApplyCard")?.classList.toggle("contributor-locked",!earned);
+  document.getElementById("contributorSettingsLock")?.classList.toggle("hidden",earned);
+  for(const id of ["contributorProfileProgress","chefsTableApplicationStatus"]){const el=document.getElementById(id);if(el)el.textContent=copy;}
+  document.getElementById("contributorProfileCard")?.classList.toggle("hidden",!currentUser);
 }
 
 function orderedAccountMarks(markTypes=[]){
@@ -11793,109 +12100,18 @@ function decorateNameWithMark(nameEl, markTypes=[]){
 
 
 
-function closeChefsTableApplication(){document.getElementById("chefsTableModal")?.classList.add("hidden");}
-async function openChefsTableApplication(){
-  if(!currentUser)return alert("Sign in to apply.");
-  document.getElementById("chefsTableModal")?.classList.remove("hidden");
-}
-async function submitChefsTableApplication(){
-  if(!currentUser)return;
-  const creator_name=document.getElementById("ctCreatorName").value.trim();
-  const platform=document.getElementById("ctPlatform").value;
-  const profile_url=document.getElementById("ctProfileUrl").value.trim();
-  const market=document.getElementById("ctMarket").value.trim();
-  const followers=parseInt(document.getElementById("ctFollowers").value||"0",10);
-  const notes=document.getElementById("ctNotes").value.trim();
-  if(!creator_name)return alert("Add your public name.");
-  try{const url=new URL(profile_url);if(url.protocol!=="https:"||url.username||url.password)throw new Error();}catch(e){return alert("Add the full HTTPS link to your public profile, not just a handle.");}
-  if(notes.length<20)return alert("Describe your public work and why your account qualifies for verification.");
-  const {data,error}=await db.rpc("submit_chefs_table_application",{
-    p_creator_name:creator_name,p_platform:platform,p_profile_url:profile_url,
-    p_market:market,p_followers:followers,p_notes:notes
-  });
-  if(error){console.error(error);return alert("Could not submit application.");}
-  closeChefsTableApplication();
-  await loadChefsTableStatus();
-  alert("Verification request submitted. Your verification code is "+data+". Requests expire after 14 days. Add it temporarily to the bio of the public profile you submitted so TableRec can confirm you control that account.");
-}
+function closeChefsTableApplication(){}
+async function openChefsTableApplication(){showScreen("profile");await loadChefsTableStatus();}
 async function loadChefsTableStatus(){
-  if(!currentUser)return;
-  const status=document.getElementById("chefsTableApplicationStatus");
-  const admin=document.getElementById("chefsTableAdminCard");
-  if(admin)admin.classList.toggle("hidden",!isOGAccount());
-  const {data}=await db.from("chefs_table_applications")
-    .select("status,verification_code,platform,profile_url,created_at")
-    .eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
-  if(!status)return;
-  if(!data){status.textContent="";return;}
-  if(data.status==="pending_verification"){
-    status.innerHTML=`Application received - <strong>Verification needed</strong><br>Temporarily place <strong>${data.verification_code}</strong> in your ${data.platform} bio, then leave it there while your application is reviewed.`;
-  }else if(data.status==="pending_review"){
-    status.textContent="Public profile control checked - your request still needs TableRec approval.";
-  }else if(data.status==="approved"){
-    status.textContent="Verified. TableRec has confirmed your account identity.";
-  }else if(data.status==="denied"){
-    status.textContent="This verification request was not approved.";
-  }
+  if(currentUser)await loadAccountMarks([currentUser.id]);
+  renderContributorProgress();
 }
-let tableRecVerificationApplications=new Map();
-async function openChefsTableAdmin(applicationId=null){
-  if(!isOGAccount())return;
-  const modal=document.getElementById("chefsTableAdminModal");
-  const list=document.getElementById("chefsTableAdminList");
-  modal.classList.remove("hidden");
-  list.innerHTML='<div class="muted">Loading...</div>';
-  try{
-  const {data,error}=await db.rpc("get_chefs_table_applications");
-  if(error){console.error(error);list.innerHTML='<div class="muted">Could not load applications.</div>';return;}
-  if(!data?.length){list.innerHTML='<div class="muted">No applications waiting.</div>';return;}
-  tableRecVerificationApplications=new Map(data.map(a=>[a.id,a]));
-  list.innerHTML=data.map(a=>`<div id="verification-request-${esc(a.id)}" class="card" tabindex="-1" style="margin-bottom:10px">
-    <strong>${esc(a.creator_name||"Creator")}</strong>
-    <div class="muted" style="font-size:11px;margin-top:4px">${esc(a.platform||"")} - ${esc(a.profile_url||"")}</div>
-    <div style="font-size:12px;margin-top:7px">${esc(a.market||"")} - ${Number(a.followers||0).toLocaleString()} followers</div>
-    <div style="font-size:12px;margin-top:7px">${esc(a.notes||"")}</div>
-    <div style="font-size:12px;margin-top:8px">Verification code: <strong>${esc(a.verification_code)}</strong></div>
-    <div class="muted" style="font-size:10px;margin-top:3px">Status: ${esc(a.status)}</div>
-    <p class="muted" style="font-size:12px">Check the live public profile yourself. A screenshot, follower count or bio claim alone is not proof. Confirm both control of the profile and that its public identity matches this applicant.</p>
-    ${/^https:\/\//i.test(a.profile_url||"")?`<a href="${esc(a.profile_url)}" target="_blank" rel="noopener noreferrer">Open public profile</a>`:""}
-    <div style="font-size:12px;margin-top:7px">Prior identity review: ${esc(a.identity_review_notes||"Not completed")}</div>
-    <div class="mark-admin-actions">
-      <button class="mark-admin-btn" onclick="reviewChefApplication('${a.id}','verify')" ${a.status!=="pending_verification"?"disabled":""}>Review Profile Control</button>
-      <button class="mark-admin-btn active" onclick="reviewChefApplication('${a.id}','approve')" ${a.status!=="pending_review"||!a.identity_checked_by?"disabled":""}>Review and Approve</button>
-      <button class="mark-admin-btn" onclick="reviewChefApplication('${a.id}','deny')">Deny</button>
-    </div>
-  </div>`).join("");
-  if(applicationId){
-    const card=document.getElementById("verification-request-"+applicationId);
-    if(card){card.scrollIntoView({block:"nearest"});card.focus({preventScroll:true});}
-  }
-  }catch(err){console.error("Verification requests:",err);list.innerHTML='<div class="muted">Could not load verification requests. Close and try again.</div>';}
-}
-async function reviewChefApplication(id,action){
-  if(!isOGAccount())return;
-  const application=tableRecVerificationApplications.get(id);
-  if(!application)return;
-  let observedCode=null,notes=null;
-  if(action==="verify"){
-    observedCode=prompt("Open the applicant's live public profile. Enter the verification code you actually see in its bio. Do not copy it from this review page.");
-    if(observedCode===null)return;
-    notes=prompt("Record the public profile you checked and how its identity matches this applicant (at least 20 characters).");
-  }else if(action==="approve"){
-    notes=prompt("Record the independent evidence of this person's public work and eligibility. Follower counts alone do not qualify (at least 20 characters).");
-  }
-  if(action!=="deny" && (!notes||notes.trim().length<20))return alert("Approval requires a written evidence review of at least 20 characters.");
-  if(!confirm(`${action==="approve"?"Approve Verified for":action==="verify"?"Record profile-control review for":"Deny verification for"} ${application.creator_name}?`))return;
-  const {data,error}=await db.rpc("review_verification_application",{p_application_id:id,p_action:action,p_observed_code:observedCode?.trim()||null,p_review_notes:notes?.trim()||null});
-  if(error){console.error(error);return alert("Review action failed.");}
-  if(!data)return alert("Review was not accepted. Check the code, complete profile-control review first, and make sure the request has not expired.");
-  await openChefsTableAdmin();
-}
+async function openChefsTableAdmin(){await openChefsTableApplication();}
 
-const TABLESCORE_VERSION="5.58.42";
+const TABLESCORE_VERSION="5.58.43";
 const tableRecLaunchVersion=document.getElementById("trLaunchVersion");
 if(tableRecLaunchVersion)tableRecLaunchVersion.textContent="Version "+TABLESCORE_VERSION;
-const TABLESCORE_BUILD_LABEL="TableRec - Contact Consent and Dig It People";
+const TABLESCORE_BUILD_LABEL="TableRec - Guest Access and Earned Contributors";
 const TABLESCORE_OG_USER_ID="493a7069-d9df-4e16-906d-ef3279a6bfee";
 let viewedManagedMarks=[];
 
@@ -11904,24 +12120,15 @@ function isOGAccount(){
 }
 
 function markLabel(kind){
-  return kind==="og"?"OG":kind==="chefs_table"?"Verified":"First Round";
+  return kind==="og"?"OG":kind==="chefs_table"?"Verified Contributor":"First Round";
 }
 
-function renderAccountMarkPicker(owned=[],selected=null){
-  const card=document.getElementById("accountMarksSettingsCard");
-  const picker=document.getElementById("accountMarkPicker");
+function renderAccountMarkPicker(owned=[]){
+  const card=document.getElementById("accountMarksSettingsCard"),picker=document.getElementById("accountMarkPicker");
   if(!card||!picker)return;
-  if(!currentUser||!owned.length){
-    card.classList.add("hidden");
-    picker.innerHTML="";
-    return;
-  }
-  card.classList.remove("hidden");
-  const active=preferredAccountMark(owned,selected);
-  picker.innerHTML=owned.map(kind=>`<button class="account-mark-choice ${kind===active?"active":""}" onclick="setActiveAccountMark('${kind}')">
-    ${accountMarkHtml(kind)}
-    <span><strong>${markLabel(kind)}</strong><span class="muted" style="display:block;font-size:10px;margin-top:2px">${kind===active?"Showing beside your name":"Tap to display this mark"}</span></span>
-  </button>`).join("");
+  card.classList.toggle("hidden",!currentUser||!owned.length);
+  picker.classList.remove("hidden");
+  picker.innerHTML=orderedAccountMarks(owned).map(kind=>`<div class="account-mark-choice">${accountMarkHtml(kind)}<strong>${markLabel(kind)}</strong></div>`).join("");
 }
 
 async function setActiveAccountMark(kind){
@@ -11945,24 +12152,16 @@ function renderMarkAdminControls(targetUserId,marks=[]){
   const canManage=isOGAccount() && targetUserId!==TABLESCORE_OG_USER_ID;
   card.classList.toggle("show",canManage);
   if(!canManage)return;
-  const t=document.getElementById("grantChefsTableBtn");
   const f=document.getElementById("grantFirstRoundBtn");
-  const hasT=marks.includes("chefs_table");
   const hasF=marks.includes("first_round");
-  t.textContent=hasT?"Revoke Verified":"Review Verification";
   f.textContent=hasF?"Revoke First Round":"Grant First Round";
-  t.classList.toggle("active",hasT);
   f.classList.toggle("active",hasF);
 }
 
 async function toggleManagedMark(kind){
   if(!isOGAccount()||!viewedProfile)return;
-  if(!["chefs_table","first_round"].includes(kind))return;
+  if(kind!=="first_round")return;
   const has=viewedManagedMarks.includes(kind);
-  if(kind==="chefs_table"&&!has){
-    alert("Verified can only be granted after reviewing an application and its identity evidence. This profile shortcut cannot grant it.");
-    return openChefsTableAdmin();
-  }
   const action=has?"revoke":"grant";
   const label=markLabel(kind);
   if(!confirm(`${has?"Revoke":"Grant"} ${label} ${has?"from":"to"} @${viewedProfile.username||"this account"}?`))return;
@@ -12120,46 +12319,7 @@ if(document.readyState==="loading"){
 </div>
 
 
-<div id="chefsTableModal" class="modal hidden">
-  <div class="sheet" style="max-height:88dvh;overflow:auto">
-    <div class="modal-head">
-      <div>
-        <div class="section-title">Request Verification</div>
-        <div class="muted" style="font-size:11px;margin-top:3px">A live public profile check and separate eligibility review are required. Requests do not automatically grant a badge.</div>
-      </div>
-      <button class="tr-close-control icon-btn" onclick="closeChefsTableApplication()" aria-label="Close verification request">Close</button>
-    </div>
-    <label>Creator / public name</label>
-    <input id="ctCreatorName" placeholder="Name people know you by">
-    <label>Primary platform</label>
-    <select id="ctPlatform">
-      <option value="Instagram">Instagram</option>
-      <option value="TikTok">TikTok</option>
-      <option value="YouTube">YouTube</option>
-      <option value="Other">Other</option>
-    </select>
-    <label>Full public profile URL</label>
-    <input id="ctProfileUrl" placeholder="https://www.instagram.com/yourhandle/">
-    <label>Primary city / market</label>
-    <input id="ctMarket" placeholder="Austin, TX">
-    <label>Approximate followers</label>
-    <input id="ctFollowers" type="number" min="0" inputmode="numeric" placeholder="Optional">
-    <label>Tell us about your food content</label>
-    <textarea id="ctNotes" rows="4" placeholder="Tell us about your public work and why your account should be Verified."></textarea>
-    <button class="primary" style="width:100%;margin-top:12px" onclick="submitChefsTableApplication()">Submit Application</button>
-  </div>
-</div>
 
-
-<div id="chefsTableAdminModal" class="modal hidden">
-  <div class="sheet" style="max-height:88dvh;overflow:auto">
-    <div class="modal-head">
-      <div class="section-title">Verification Requests</div>
-      <button class="tr-close-control icon-btn" onclick="document.getElementById('chefsTableAdminModal').classList.add('hidden')" aria-label="Close verification requests"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-    </div>
-    <div id="chefsTableAdminList"></div>
-  </div>
-</div>
 
 
 <div id="whereToEatModal" class="modal hidden" onclick="if(event.target===this)closeWhereToEat()">
@@ -12173,14 +12333,9 @@ if(document.readyState==="loading"){
     <div class="muted" style="font-size:12px;margin-top:4px">Choose how much control you want, then let TableRec handle the decision.</div>
 
     <div class="where-mode-grid">
-      <button id="whereModeSurprise" class="where-mode active" onclick="setWhereEatMode('surprise')">
-        <b>Surprise Me</b><span>Anything nearby</span>
-      </button>
+      <button id="whereModeSurprise" class="where-mode active" onclick="setWhereEatMode('surprise')"><b>Surprise Me</b><span>Let TableRec decide</span></button>
       <button id="whereModeCuisine" class="where-mode" onclick="setWhereEatMode('cuisine')">
         <b>Pick a Cuisine</b><span>You choose the genre</span>
-      </button>
-      <button id="whereModeDealer" class="where-mode" onclick="setWhereEatMode('dealer')">
-        <b>Dealer's Choice</b><span>Random cuisine + restaurant</span>
       </button>
     </div>
 
@@ -12218,7 +12373,7 @@ if(document.readyState==="loading"){
 </div>
 
 <div id="peopleFinderModal" class="modal hidden" onclick="if(event.target===this)closePeopleFinder()">
-  <div id="socialCard" class="sheet">
+  <div id="socialCard" class="sheet" role="dialog" aria-modal="true" aria-label="Find Friends">
     <div class="section-head">
       <div>
         <div class="kicker">TableRec Social</div>
@@ -12231,6 +12386,7 @@ if(document.readyState==="loading"){
       <input id="peopleSearch" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Search name or @username" oninput="queuePeopleSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();searchPeople(true)}">
       <button class="primary" style="width:auto;padding:0 16px" onclick="searchPeople()">Search</button>
     </div>
+    <div class="section-head"><button class="linkbtn" onclick="trInviteContact()">Invite from Contacts</button><button class="linkbtn" onclick="trShareInvite()">Share Invitation</button></div>
     <div id="peopleResults" class="list" style="margin-top:10px"></div>
     <div id="peopleSuggestionsWrap" style="margin-top:16px">
       <div class="section-head" style="margin-bottom:7px">
