@@ -5071,8 +5071,14 @@ function chooseRestaurantPrediction(index){
     void searchRestaurantsAnywhere();
     return;
   }
-  // Keep the search query/results available so Close can return to them.
-  openRestaurantAction(r);
+  // Autocomplete provides labels and IDs, but no restaurant pin. Show full
+  // search results so the diner can confirm the exact street address.
+  if(!tableRecUsableGpsCoords(r)){
+    const input=document.getElementById("globalRestaurantSearch");
+    if(input)input.value=[r.name,r.address].filter(Boolean).join(" ");
+    return searchRestaurantsAnywhere();
+  }
+  return openRestaurantAction(r);
 }
 let restaurantOpening=false, restaurantPreviewPlace=null;
 async function openRestaurantAction(r){
@@ -10435,7 +10441,7 @@ async function findOrCreateRestaurant(name){
   // A restaurant already opened from a TableRec page can be reused directly.
   if(selectedRestaurantId && !selectedGoogleRestaurant?.google_place_id){
     const {data,error}=await db.from("restaurants")
-      .select("id,name")
+      .select("id,name,google_place_id,latitude,longitude")
       .eq("id",selectedRestaurantId)
       .maybeSingle();
     if(error)throw new Error("[restaurant lookup: selected restaurant] "+(error.message||"Unknown error"));
@@ -10461,13 +10467,17 @@ async function findOrCreateRestaurant(name){
 
     // Rating an existing place must not require privileged metadata updates.
     const {data:byPlace,error:placeError}=await db.from("restaurants")
-      .select("id,name")
+      .select("id,name,google_place_id,latitude,longitude")
       .eq("google_place_id",place.google_place_id)
       .maybeSingle();
     if(placeError)throw new Error("[restaurant lookup: Google Place ID] "+(placeError.message||"Unknown error"));
 
     if(byPlace){
       return byPlace;
+    }
+
+    if(!tableRecUsableGpsCoords(place)){
+      throw new Error("This result has no restaurant map pin. Search again and select the result with the full street address. (VV_RESTAURANT_PIN)");
     }
 
     // Only the authenticated creation RPC resolves a new Google identity.
@@ -10490,12 +10500,19 @@ async function findOrCreateRestaurant(name){
     if(createError)throw new Error("[restaurant create RPC] "+(createError.message||"Unknown error"));
     const created=Array.isArray(createdRows)?createdRows[0]:createdRows;
     if(!created)throw new Error("Could not create the Google-linked restaurant.");
-    return created;
+    // The creation RPC returns only id/name and may reuse an existing row.
+    // Read the same persisted pin that the verification trigger will use.
+    const {data:stored,error:readError}=await db.from("restaurants")
+      .select("id,name,google_place_id,latitude,longitude")
+      .eq("id",created.id)
+      .single();
+    if(readError)throw new Error("[restaurant lookup: created restaurant] "+(readError.message||"Unknown error"));
+    return stored;
   }
 
   if(selectedRestaurantId){
     const {data,error}=await db.from("restaurants")
-      .select("id,name")
+      .select("id,name,google_place_id,latitude,longitude")
       .eq("id",selectedRestaurantId)
       .maybeSingle();
     if(error)throw new Error("[restaurant lookup: selected restaurant fallback] "+(error.message||"Unknown error"));
@@ -10870,6 +10887,70 @@ async function saveEditedRating(){
 }
 
 
+const verifiedVisitReasons={
+  VV_PERMISSION:"Location permission is off. Allow location and turn on Precise Location in your device settings.",
+  VV_ACCURACY:"Location was too imprecise. Turn on Precise Location or try near a window or outside.",
+  VV_STALE:"Your device only returned an older location. Try again while you’re at the restaurant.",
+  VV_TIMEOUT:"Your device didn’t get a GPS fix in time. Try again while you’re at the restaurant.",
+  VV_UNAVAILABLE:"Your device couldn’t get a usable GPS fix. Check that Location Services is on and try again.",
+  VV_RESTAURANT_PIN:"This restaurant record has no verified map pin. Search again and check the full street address.",
+  VV_OUTSIDE_ZONE:"The location reported by your device was outside the restaurant’s 500-foot verification zone.",
+  VV_SERVER_UNCONFIRMED:"TableRec couldn’t confirm this visit."
+};
+
+function getVerifiedVisitCoords({timeoutMs=15000}={}){
+  const startedAt=Date.now();
+  const fail=code=>Object.assign(new Error(verifiedVisitReasons[code]),{code});
+  if(!tableRecGeo.available)return Promise.reject(fail("VV_UNAVAILABLE"));
+
+  return new Promise((resolve,reject)=>{
+    let watchId=null;
+    let settled=false;
+    let sawStale=false;
+    let sawImprecise=false;
+    let sawUnavailable=false;
+    const end=(error,coords)=>{
+      if(settled)return;
+      settled=true;
+      clearTimeout(timer);
+      if(watchId!=null)tableRecGeo.clearWatch(watchId);
+      if(error)reject(error);
+      else resolve(coords);
+    };
+    const timer=setTimeout(()=>end(fail(sawImprecise?"VV_ACCURACY":sawStale?"VV_STALE":sawUnavailable?"VV_UNAVAILABLE":"VV_TIMEOUT")),timeoutMs);
+    try{
+      watchId=tableRecGeo.watchPosition(position=>{
+        if(settled)return;
+        const coords=position?.coords;
+        if(!tableRecUsableGpsCoords(coords)){sawUnavailable=true;return;}
+        const timestamp=position.timestamp;
+        // A cached fix from before the submission cannot verify this visit.
+        if(!Number.isFinite(timestamp)||timestamp<startedAt||Math.abs(Date.now()-timestamp)>5000){
+          sawStale=true;
+          return;
+        }
+        const accuracy=coords.accuracy;
+        if(!Number.isFinite(accuracy)||accuracy<=0||accuracy>50){sawImprecise=true;return;}
+        end(null,{latitude:coords.latitude,longitude:coords.longitude});
+      },error=>{
+        if(error?.code===1)end(fail("VV_PERMISSION"));
+        else if(error?.code!==3)sawUnavailable=true;
+      },{enableHighAccuracy:true,maximumAge:0,timeout:timeoutMs});
+      if(settled&&watchId!=null)tableRecGeo.clearWatch(watchId);
+    }catch{
+      end(fail("VV_UNAVAILABLE"));
+    }
+  });
+}
+
+function verifiedVisitServerReason(restaurant,coords){
+  if(!restaurant.google_place_id||!tableRecUsableGpsCoords(restaurant))return "VV_RESTAURANT_PIN";
+  const miles=tableRecMilesBetween(coords.latitude,coords.longitude,restaurant.latitude,restaurant.longitude);
+  // Only explain a server rejection. This estimate never grants verification.
+  // Keep the reason generic near the boundary, where rounding may differ.
+  return miles!=null&&miles*5280>501?"VV_OUTSIDE_ZONE":"VV_SERVER_UNCONFIRMED";
+}
+
 async function submitRating(){
   if(document.getElementById("submitBtn")?.disabled)return;
   if(!currentUser){openAccount(submitRating);return;}
@@ -10884,19 +10965,27 @@ async function submitRating(){
   btn.textContent="Submitting...";
 
   try{
+    const accountId=currentUser.id;
+    const restaurantId=selectedRestaurantId;
+    const googlePlaceId=selectedGoogleRestaurant?.google_place_id;
+    const sameSelection=()=>currentUser?.id===accountId&&selectedRestaurantId===restaurantId&&
+      selectedGoogleRestaurant?.google_place_id===googlePlaceId;
     const restaurant=await findOrCreateRestaurant(name);
+    if(!sameSelection())return;
 
-    // Ask for a fresh position at submission time. The database, not the browser,
-    // decides whether this qualifies as a Verified Visit.
     let coords=null;
-    try{
-      coords=await getFreshTableScoreCoords({targetAccuracy:50,timeoutMs:15000});
-      if(!tableRecUsableGpsCoords(coords))throw new Error("GPS returned an unusable location.");
-    }catch(locationErr){
-      console.warn("Fresh visit location unavailable:",locationErr);
-      coords=null;
-      if(!confirm("We couldn’t get your current GPS location, so this visit can’t be verified. Tap Cancel to keep your rating and try location again while you’re at the restaurant, or OK to save without verification."))return;
+    let visitReason=null;
+    if(!restaurant.google_place_id||!tableRecUsableGpsCoords(restaurant)){
+      visitReason="VV_RESTAURANT_PIN";
+    }else{
+      try{
+        coords=await getVerifiedVisitCoords();
+      }catch(error){
+        visitReason=Object.hasOwn(verifiedVisitReasons,error?.code)?error.code:"VV_UNAVAILABLE";
+      }
     }
+    if(!sameSelection())return;
+    if(visitReason&&!confirm(`${verifiedVisitReasons[visitReason]} (${visitReason})\n\nTap Cancel to keep your draft or OK to save without verification.`))return;
     const lat=coords?.latitude??null;
     const lon=coords?.longitude??null;
 
@@ -10923,6 +11012,10 @@ async function submitRating(){
     const {data,error}=await db.from("ratings").insert(payload).select("id,overall_score,verified_visit").single();
     if(error)throw new Error("[rating insert] "+(error.message||"Unknown error"));
 
+    if(!data.verified_visit){
+      visitReason=visitReason||(coords?verifiedVisitServerReason(restaurant,coords):"VV_UNAVAILABLE");
+    }
+
     let photoWarning="";
     if(pendingRatingPhotos.length){
       try{
@@ -10941,9 +11034,7 @@ async function submitRating(){
       `TableRec submitted: ${Number(data.overall_score).toFixed(2)}/10\n\n`+
       (data.verified_visit
         ?"Verified Visit confirmed - your submitted location was within the restaurant verification zone."
-        :!coords
-          ?"Rating saved without visit verification because GPS was unavailable. Your rating still counts normally."
-          :"Rating saved, but visit verification could not be confirmed. This can happen if GPS is imprecise or the restaurant’s map location is missing or outside the verification zone. Your rating still counts normally.")+photoWarning
+        :`Rating saved without visit verification. ${verifiedVisitReasons[visitReason]} (${visitReason}) Your rating still counts normally.`)+photoWarning
     );
     selectedRestaurantId=restaurant.id;
     selectedRestaurantName=restaurant.name;
