@@ -117,10 +117,27 @@ const server=http.createServer((req,res)=>{if(req.url==='/pro-preview.js'){res.s
  await page.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await metalButton.evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
  await page.emulateMedia({reducedMotion:'no-preference'});
+ for(const theme of ['warm','night']){
+  await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+  for(const entry of ['home','happy','recipes']){
+   const button=page.locator('[data-tr-pro-entry="'+entry+'"] button');
+   assert.equal(await button.locator('strong').evaluate(el=>getComputedStyle(el).color),'rgb(255, 240, 219)');
+   assert.equal(await button.locator('small').evaluate(el=>getComputedStyle(el).color),'rgb(240, 219, 196)');
+  }
+ }
  const unlockedDimensions=await metalButton.evaluate(el=>[el.offsetWidth,el.offsetHeight]);
  await page.evaluate(async()=>{window.__proEntitlement=false;await window.TableRecProPreview.reload();});
  assert.deepEqual(await metalButton.evaluate(el=>[el.offsetWidth,el.offsetHeight]),unlockedDimensions);
  assert.match(await metalButton.getAttribute('aria-label'),/membership details/);
+ for(const theme of ['warm','night']){
+  await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+  for(const entry of ['home','happy','recipes']){
+   const button=page.locator('[data-tr-pro-entry="'+entry+'"] button');
+   assert.equal(await button.locator('strong').evaluate(el=>getComputedStyle(el).color),'rgb(37, 39, 44)');
+   assert.equal(await button.locator('small').evaluate(el=>getComputedStyle(el).color),'rgb(70, 73, 78)');
+  }
+ }
+
  assert.equal(await metalButton.evaluate(el=>getComputedStyle(el.querySelector('.pr-metal-lock')).visibility),'visible');
  assert.equal(await metalButton.evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
  await page.evaluate(async()=>{window.__proEntitlement=true;await window.TableRecProPreview.reload();});
