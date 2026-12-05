@@ -3,9 +3,10 @@
   'use strict';
   // Change this ID and its copy together for each customer-facing release.
   // Store build numbers can differ across iOS and Android.
-  const releaseNotesId = 'feedback-location-2';
+  const proBuild = window.tableRecProPreviewEnabled === true;
+  const releaseNotesId = proBuild ? 'pro-two-features-redesign-15' : 'guest-contributors-1';
   const build = window.tableRecBuild;
-  const release = build ? `${releaseNotesId}:${build.platform}:${build.version}:${build.number}` : releaseNotesId;
+  const release = proBuild && build?.number ? releaseNotesId + '-build-' + build.number : releaseNotesId; // Preview builds show notes once per installed build.
   function versionLabel() {
     if (build) return `Version ${build.version} · Build ${build.number}`;
     return 'Version ' + (typeof TABLESCORE_VERSION !== 'undefined' ? TABLESCORE_VERSION : '1.0') + ' · Web preview';
@@ -75,7 +76,7 @@
       (tour ? '' : '<p class="tri-count" id="triVersion"></p>') +
       '<p class="tri-copy" id="triBody">' + (tour ? slide[2] : 'A smoother start. More time for good food.') + '</p>' +
       (tour ? '<div class="tri-progress" aria-hidden="true">' + slides.map((_, i) => '<span class="tri-dot' + (i === page ? ' active' : '') + '"></span>').join('') + '</div><p class="tri-count">' + (page + 1) + ' of ' + slides.length + '</p>' :
-        '<ul class="tri-notes"><li><strong>Your ideas have a home</strong>Send suggestions, report a problem, or share something you love from Settings → A little help.</li><li><strong>Location that catches up</strong>Fresh GPS when you reopen the app, recovery when automatic updates stall, and more reliable city labels.</li><li><strong>Help when you need it</strong>Replay the welcome tour or these update notes anytime in Settings.</li></ul>') +
+        (proBuild ? '<ul class="tri-notes"><li><strong>Cook at Home</strong>See complete matches first, open original recipe sources, and return to your previous place in the results.</li><li><strong>Find Friends</strong>Return to your previous Discover position when closing the people finder.</li><li><strong>Recently Rated Nearby</strong>See recent public ratings for restaurants in your browsing area.</li><li><strong>Happy Hour details</strong>Explore source-linked deals on the map and see when discovery is waiting for a limit to reset.</li></ul>' : '<ul class="tri-notes"><li><strong>Take a look around</strong>Browse restaurants, try Run It, and open Settings as a guest. Sign in when you want to contribute.</li><li><strong>Watch Run It happen</strong>The shuffle moves into view as soon as you start.</li><li><strong>Contributions worth recognizing</strong>Account badges now appear beside feed names. Earn Verified Contributor with 250 qualifying Verified Visit ratings across 25 restaurant locations, with up to 10 ratings per location counting.</li></ul>')) +
       '<div class="tri-actions">' + (tour && page > 0 ? '<button data-action="back">Back</button>' : '') + '<button class="tri-next" data-action="next">' + (tour ? (page === slides.length - 1 ? 'Let’s eat' : 'Next') : 'Let’s eat') + '</button></div></section>';
     if (!tour) overlay.querySelector('#triVersion').textContent = versionLabel();
     overlay.querySelector('#triTitle').focus();
@@ -105,14 +106,17 @@
     const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
     const query = new URLSearchParams(location.search);
     if (hash.has('access_token') || hash.has('error') || hash.has('type') || query.has('code') || query.has('recovery') || query.has('error')) return true;
-    if (document.body.classList.contains('booting') || document.getElementById('trLaunch') || window.tableRecLocationIntroBusy) return true;
+    if (document.body.classList.contains('booting') || (document.getElementById('trLaunch') && getComputedStyle(document.getElementById('trLaunch')).display !== 'none') || window.tableRecLocationIntroBusy) return true;
     return [...document.querySelectorAll('.modal, .account-mark-overlay')].some(el => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none');
   }
   function maybeOpen() {
-    if (shownThisSession || read(seenKey) === release || overlay) return;
+    if (shownThisSession || read(seenKey) === release || read(seenKey)?.startsWith(release + ':') || overlay) return;
     if (busy() || document.hidden) { timer = setTimeout(maybeOpen, 1500); return; }
     shownThisSession = true;
     open(returning ? 'news' : 'tour');
   }
   window.TableRecIntro = { open, close, maybeOpen };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeOpen(); });
+  const schedule = () => { timer = setTimeout(maybeOpen, 3500); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule, {once:true}); else schedule();
 })();
