@@ -9,3 +9,24 @@
 .foundation-link{display:inline-block;margin-top:10px;text-decoration:underline;text-underline-offset:4px;color:var(--ink)}
 
 .feedback-example{margin-top:28px;border-left:3px solid #ffab76;background:#302821;border-radius:0 16px 16px 0;padding:28px 32px}.feedback-example .eyebrow{font-size:10px;margin-bottom:14px}.feedback-example h3{font-size:26px;letter-spacing:-1px;margin:0 0 15px}.feedback-example>p:not(.eyebrow){font-size:15px;line-height:1.8;max-width:880px;color:#e0d5c6;margin:0}.feedback-example .example-caption{font-size:11px!important;margin-top:14px!important;color:#c1b29f!important}@media(max-width:600px){.feedback-example{padding:23px}.feedback-example h3{font-size:24px}}
+
+/* Company information and public support */
+.skip-link{position:fixed;top:12px;left:12px;z-index:10;padding:12px 16px;color:#fff;background:#241b16;border-radius:6px;transform:translateY(-160%)}
+.skip-link:focus{transform:none}
+a:focus-visible{outline:2px solid #b33f0d;outline-offset:4px}
+.company-section,.support-topics{max-width:1280px;margin:auto;padding:clamp(36px,7vw,88px) 6%}
+.company-section{display:grid;grid-template-columns:1fr 1.7fr;gap:28px;border-top:1px solid #d7c9b8}
+.company-section h2,.support-topics h2{font:800 clamp(27px,4vw,43px)/1.15 Manrope,Arial,sans-serif;letter-spacing:-.04em;margin:0}
+.company-section p,.support-intro>p:not(.eyebrow),.support-grid p{font-size:16px;line-height:1.7;color:#564638}
+.company-section p:first-child{margin-top:0}
+.company-section p:last-child,.support-grid p:last-child{margin-bottom:0}
+.company-section a,.support-grid a{color:#96360f;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.support-intro{padding:clamp(40px,8vw,100px) max(6%,calc((100% - 1126px)/2));background:#f2e3d1}
+.support-intro h1{font:800 clamp(40px,7vw,76px)/1.08 Manrope,Arial,sans-serif;letter-spacing:-.05em;margin:0}
+.support-intro>p:not(.eyebrow){max-width:38rem;margin:18px 0 26px}
+.support-intro .button{overflow-wrap:anywhere}
+.support-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+.support-grid article{padding:clamp(18px,3vw,28px);background:#fff9f0;border:1px solid #ded0bf;border-radius:16px}
+.support-grid h3{font-size:20px;margin:0}
+footer a:focus-visible{outline-color:#ffab76}
+@media(max-width:600px){.company-section,.support-grid{grid-template-columns:1fr}.company-section{gap:14px}.support-page nav>a:first-child{display:inline}}
