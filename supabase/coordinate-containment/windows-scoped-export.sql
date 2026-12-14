@@ -1,6 +1,15 @@
 -- psql input. The local caller supplies an ASCII-armored RSA OpenPGP public key.
 -- This read-only query returns encrypted data only.
 begin read only;
+do $$
+begin
+  if to_regclass('private.rating_visit_coordinates') is not null then
+    raise exception 'Permanent privacy migration already installed; use the private-evidence recovery procedure';
+  end if;
+end $$;
+select case when to_regclass('private.ratings') is not null
+       then 'private.ratings' else 'public.ratings' end as recovery_relation
+\gset
 select extensions.armor(extensions.pgp_pub_encrypt(
   jsonb_build_object(
     'captured_at',now(),
@@ -11,5 +20,5 @@ select extensions.armor(extensions.pgp_pub_encrypt(
   )::text,
   extensions.dearmor(:'owner_public_key'),
   'cipher-algo=aes256,compress-algo=2'
-)) from public.ratings r;
+)) from :recovery_relation r;
 commit;

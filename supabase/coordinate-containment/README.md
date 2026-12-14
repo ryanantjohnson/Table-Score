@@ -14,4 +14,4 @@ Apply only `apply.sql` to production after explicit approval and a current basel
 
 `restore.sql` is a schema-only emergency reversal. It reopens the former read exposure, so it needs separate approval. Prefer a forward fix. When moving to the permanent privacy migration, use a reviewed single transaction to remove this view, restore the original table name and then install permanent protections. Do not publish an intermediate raw-coordinate table. This containment does not replace the owner-controlled backup required for the permanent migration.
 
-See [WINDOWS-BACKUP.md](WINDOWS-BACKUP.md) for an owner-run encrypted export and offline verification from Windows. Do not use this export script against an already contained database without review: its public view intentionally returns null coordinate fields.
+See [WINDOWS-BACKUP.md](WINDOWS-BACKUP.md) for an owner-run encrypted export and offline verification from Windows. The export chooses the private base table when temporary containment is installed, so the backup captures original coordinates.
