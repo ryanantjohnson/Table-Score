@@ -3,6 +3,14 @@ begin;
 create extension if not exists http with schema extensions;
 create extension if not exists pg_cron;
 create schema if not exists private;
+do $$
+begin
+  if to_regclass('private.rating_visit_coordinates') is null
+    or not exists(select 1 from pg_constraint where conrelid='public.ratings'::regclass
+      and conname='ratings_visit_coordinates_private' and convalidated) then
+    raise exception 'Deploy the visit-coordinate privacy hotfix first';
+  end if;
+end $$;
 
 create table private.verified_visit_pin_cache (
   restaurant_id uuid primary key references public.restaurants(id) on delete cascade,
@@ -95,7 +103,11 @@ begin
   return true;
 end $$;
 
-create or replace function public.create_google_restaurant(
+-- Keep the already-installed guest evidence RPC and its grants intact.
+do $install$
+begin
+  if to_regclass('private.guest_restaurant_evidence') is null then
+    execute $definition$create or replace function public.create_google_restaurant(
   p_name text,p_google_place_id text,p_address text default null,p_formatted_address text default null,
   p_city text default null,p_state_region text default null,p_postal_code text default null,
   p_latitude double precision default null,p_longitude double precision default null,
@@ -121,7 +133,11 @@ begin
   end if;
   perform private.verified_visit_refresh_pin(rid);
   return query select r.id,r.name from public.restaurants r where r.id=rid;
-end $$;
+end $$;$definition$;
+    revoke execute on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text) from public,anon;
+    grant execute on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text) to authenticated;
+  end if;
+end $install$;
 
 create or replace function public.link_restaurant_google_place(
   p_restaurant_id uuid,p_google_place_id text,p_address text default null,p_formatted_address text default null,
@@ -185,26 +201,25 @@ create function private.verified_visit_in_range(
   )) as a) d;
 $$;
 
-create or replace function public.tablescore_apply_verified_visit()
+-- Resolve expired managed pins ahead of the separately deployed privacy
+-- verifier. Do not replace the verifier or copy any original visit location.
+create function private.verified_visit_prepare_managed_pin()
 returns trigger language plpgsql security definer set search_path='' as $$
-declare
-  pin_lat double precision;
-  pin_lon double precision;
 begin
-  new.verified_visit:=false;
-  if new.restaurant_id is null or new.visit_latitude is null or new.visit_longitude is null then return new; end if;
-  -- Refresh expired managed pins on the rating path used by older clients.
-  if tg_op='INSERT' and exists(select 1 from private.verified_visit_pin_cache c
-    where c.restaurant_id=new.restaurant_id and c.expires_at<=now()) then
-    perform private.verified_visit_refresh_pin(new.restaurant_id);
-  end if;
-  select r.latitude,r.longitude into pin_lat,pin_lon from public.restaurants r
-  where r.id=new.restaurant_id and r.google_place_id is not null
-    and not exists(select 1 from private.verified_visit_pin_cache c where c.restaurant_id=r.id
-      and (c.expires_at<=now() or c.place_id<>r.google_place_id));
-  new.verified_visit:=coalesce(private.verified_visit_in_range(new.visit_latitude,new.visit_longitude,pin_lat,pin_lon),false);
+  if not exists(select 1 from private.verified_visit_pin_cache c join public.restaurants r on r.id=c.restaurant_id
+    where c.restaurant_id=new.restaurant_id
+      and (c.expires_at<=now() or c.place_id is distinct from r.google_place_id)) then return new; end if;
+  if tg_op='INSERT' and new.visit_latitude is not null and new.visit_longitude is not null
+    and private.verified_visit_refresh_pin(new.restaurant_id) then return new; end if;
+  update public.restaurants r set latitude=null,longitude=null
+  where r.id=new.restaurant_id and exists(select 1 from private.verified_visit_pin_cache c
+    where c.restaurant_id=r.id and (c.expires_at<=now() or c.place_id is distinct from r.google_place_id));
   return new;
 end $$;
+create trigger repair_verified_visit_prepare_managed_pin
+before insert or update of restaurant_id,user_id,visit_latitude,visit_longitude,verified_visit on public.ratings
+for each row execute function private.verified_visit_prepare_managed_pin();
+revoke execute on function private.verified_visit_prepare_managed_pin() from public,anon,authenticated,service_role;
 
 -- Database-owner maintenance may change only the computed flag. Enumerate
 -- non-generated columns because PostgreSQL prohibits NEW generated columns in WHEN.
@@ -232,10 +247,6 @@ begin
   end loop;
 end $$;
 
-revoke execute on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
-  from public,anon;
-grant execute on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
-  to authenticated;
 revoke execute on function public.link_restaurant_google_place(uuid,text,text,text,text,text,text,double precision,double precision,text,text,text)
   from public,anon,authenticated;
 grant execute on function public.link_restaurant_google_place(uuid,text,text,text,text,text,text,double precision,double precision,text,text,text)

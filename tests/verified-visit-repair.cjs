@@ -77,7 +77,11 @@ const { PGlite } = require('@electric-sql/pglite');
       left join public.rating_photos p on p.rating_id=r.id left join public.rating_comments c on c.rating_id=r.id
       where quick_take='legacy moderated sample' order by id
     `)).rows;
+    const privacyPath=process.env.TABLEREC_COORDINATE_PRIVACY_SQL;
+    if(!privacyPath)throw Error('Set TABLEREC_COORDINATE_PRIVACY_SQL to the reviewed independent privacy migration.');
+    await sql(fs.readFileSync(privacyPath,'utf8'));
     const before = await preserved();
+    const originalProof=(await db.query('select * from private.rating_visit_coordinates order by rating_id')).rows;
     await sql(migration.replace(/^create extension.*;$/gm,''));
     await sql('grant usage on schema auth to authenticated;');
     const backfill=fs.readFileSync('supabase/verified-visit/backfill.sql','utf8');
@@ -88,8 +92,10 @@ const { PGlite } = require('@electric-sql/pglite');
       from private.verified_visit_backfill group by result order by result`)).rows;
     assert.deepEqual(stats,[{result:'repaired',rows:15,promoted:1},{result:'unresolved',rows:1,promoted:0}]);
     assert.deepEqual(await preserved(),before);
-    const statuses=await db.query('select verified_visit from public.ratings order by visit_latitude nulls last');
+    const statuses=await db.query('select verified_visit from public.ratings r join private.rating_visit_coordinates v on v.rating_id=r.id order by v.latitude nulls last');
     assert.deepEqual(statuses.rows.map(r=>r.verified_visit),[true,false,false]);
+    assert.deepEqual((await db.query('select * from private.rating_visit_coordinates order by rating_id')).rows,originalProof);
+    assert.equal((await db.query('select count(*)::int n from public.ratings where visit_latitude is not null or visit_longitude is not null')).rows[0].n,0);
     await sql(`set role authenticated;set app.uid='00000000-0000-0000-0000-000000000001';`);
     const run=await db.query(`select * from public.create_google_restaurant('New','new',null,null,null,null,null,40,100)`);
     const repeat=await db.query(`select * from public.create_google_restaurant('New','new')`);

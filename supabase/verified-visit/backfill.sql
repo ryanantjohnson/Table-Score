@@ -36,12 +36,13 @@ begin
   end if;
   select * into restaurant from public.restaurants r where r.id=p_id;
   select c.expires_at into expiry from private.verified_visit_pin_cache c where c.restaurant_id=p_id;
-  select count(*) into eligible from public.ratings v where v.restaurant_id=p_id
-    and v.id=any(target.candidate_ids) and v.verified_visit is false and v.visit_latitude is not null and v.visit_longitude is not null;
+  select count(*) into eligible from public.ratings v join private.rating_visit_coordinates proof on proof.rating_id=v.id where v.restaurant_id=p_id
+    and v.id=any(target.candidate_ids) and v.verified_visit is false and proof.latitude is not null and proof.longitude is not null;
   with reevaluated as (
     update public.ratings v set verified_visit=false
-    where v.restaurant_id=p_id and v.id=any(target.candidate_ids) and v.verified_visit is false
-      and private.verified_visit_in_range(v.visit_latitude,v.visit_longitude,restaurant.latitude,restaurant.longitude)
+    from private.rating_visit_coordinates proof
+    where proof.rating_id=v.id and v.restaurant_id=p_id and v.id=any(target.candidate_ids) and v.verified_visit is false
+      and private.verified_visit_in_range(proof.latitude,proof.longitude,restaurant.latitude,restaurant.longitude)
     returning v.id,v.verified_visit
   )
   select coalesce(array_agg(id) filter(where verified_visit),'{}') into changed from reevaluated;
@@ -65,9 +66,9 @@ begin
       raise exception 'Google Places Vault configuration is missing';
     end if;
     insert into private.verified_visit_backfill(restaurant_id,place_id,candidate_ids)
-    select r.id,r.google_place_id,array(select v.id from public.ratings v
+    select r.id,r.google_place_id,array(select v.id from public.ratings v join private.rating_visit_coordinates proof on proof.rating_id=v.id
       where v.restaurant_id=r.id and v.verified_visit is false
-        and v.visit_latitude is not null and v.visit_longitude is not null)
+        and proof.latitude is not null and proof.longitude is not null)
     from public.restaurants r where r.latitude is null and r.longitude is null;
   end if;
 end $$;
