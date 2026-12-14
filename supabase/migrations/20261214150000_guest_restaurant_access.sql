@@ -34,6 +34,18 @@ create table private.guest_restaurant_evidence (
 alter table private.guest_restaurant_evidence enable row level security;
 revoke all on private.guest_restaurant_evidence from public,anon,authenticated,service_role;
 
+-- An approved reviewer maps the exact venue to a name from a source that
+-- permits retention and display. The Google evidence remains ID/pin-only.
+create table private.restaurant_independent_identity (
+  place_id text primary key check(place_id ~ '^[A-Za-z0-9_-]{1,255}$'),
+  name text not null check(length(btrim(name)) between 1 and 250 and lower(btrim(name))<>'restaurant on tablerec'),
+  source_url text not null check(source_url ~ '^https://[^[:space:]]+$'),
+  retention_basis text not null check(length(btrim(retention_basis))>0),
+  reviewed_at timestamptz not null default now()
+);
+alter table private.restaurant_independent_identity enable row level security;
+revoke all on private.restaurant_independent_identity from public,anon,authenticated,service_role;
+
 create table private.restaurant_google_search_budget (
   scope text not null, bucket timestamptz not null, calls integer not null,
   primary key(scope,bucket)
@@ -109,42 +121,47 @@ create function public.create_google_restaurant(
 ) returns table(id uuid,name text)
 language plpgsql security definer set search_path='' as $$
 declare
-  place_id text:=btrim(p_google_place_id);
+  selected_place text:=btrim(p_google_place_id);
   trusted jsonb;
+  display_name text;
   pin jsonb;
   rid uuid;
   bucket_start timestamptz:=date_trunc('hour',now());
 begin
-  if place_id is null or place_id !~ '^[A-Za-z0-9_-]{1,255}$' then
+  if selected_place is null or selected_place !~ '^[A-Za-z0-9_-]{1,255}$' then
     raise exception 'Choose a restaurant from TableRec search results';
   end if;
-  return query select r.id,r.name from public.restaurants r where r.google_place_id=place_id;
+  return query select r.id,r.name from public.restaurants r where r.google_place_id=selected_place;
   if found then return; end if;
 
   -- No provider I/O on this path. A guest can only resolve a recently returned
   -- Google food venue, using the search service's canonical values.
-  trusted:=private.guest_restaurant_cached_place(place_id,false);
+  trusted:=private.guest_restaurant_cached_place(selected_place,false);
   if trusted is null then
     raise exception 'This place is no longer in recent restaurant results. Search again and reopen it.';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended(place_id,1415));
-  return query select r.id,r.name from public.restaurants r where r.google_place_id=place_id;
+  perform pg_advisory_xact_lock(hashtextextended(selected_place,1415));
+  return query select r.id,r.name from public.restaurants r where r.google_place_id=selected_place;
   if found then return; end if;
 
+  select i.name into display_name from private.restaurant_independent_identity i where i.place_id=selected_place;
+  if display_name is null then
+    raise exception 'This restaurant does not have a verified TableRec name yet.';
+  end if;
   if auth.uid() is null then
   insert into private.guest_restaurant_create_budget as b values(bucket_start,1)
   on conflict(bucket) do update set creates=b.creates+1 where b.creates<120;
   if not found then raise exception 'New restaurant pages are temporarily limited. Try again later.'; end if;
   end if;
 
-  pin:=private.guest_restaurant_cached_place(place_id,true);
+  pin:=private.guest_restaurant_cached_place(selected_place,true);
   insert into public.restaurants as r(name,google_place_id,latitude,longitude,place_linked_at)
-  values('Restaurant on TableRec',place_id,(pin->>'latitude')::double precision,(pin->>'longitude')::double precision,now())
+  values(display_name,selected_place,(pin->>'latitude')::double precision,(pin->>'longitude')::double precision,now())
   on conflict(google_place_id) do nothing returning r.id into rid;
   if rid is not null then
     insert into private.guest_restaurant_pins values(rid,case when pin is null then now() else now()+interval '29 days' end);
   end if;
-  return query select r.id,r.name from public.restaurants r where r.google_place_id=place_id;
+  return query select r.id,r.name from public.restaurants r where r.google_place_id=selected_place;
 end $$;
 revoke all on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
 from public,anon,authenticated,service_role;

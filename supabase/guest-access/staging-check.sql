@@ -19,6 +19,11 @@ begin
     raise exception 'Synthetic TableRec-Staging baseline required';
   end if;
   begin
+    insert into private.restaurant_independent_identity(place_id,name,source_url,retention_basis)
+    values (guest_place,'Synthetic Nearby Grill','https://example.test/grill','Synthetic owner-supplied name'),
+      (quick_place,'Synthetic Suggestion Cafe','https://example.test/cafe','Synthetic owner-supplied name'),
+      ('fixture-guest-hotfix-signed-in','Synthetic Signed In','https://example.test/signed-in','Synthetic owner-supplied name'),
+      ('fixture-guest-hotfix-budget','Synthetic Capped Cafe','https://example.test/capped','Synthetic owner-supplied name');
     perform public.record_google_food_place_evidence(jsonb_build_array(
       jsonb_build_object('place_id',guest_place,'name','Provider name must not persist','latitude',30,'longitude',-97),
       jsonb_build_object('place_id',quick_place),
@@ -33,11 +38,20 @@ begin
     select id into strict repeat_id from public.create_google_restaurant('Changed',guest_place);
     select id into strict quick_id from public.create_google_restaurant('Suggestion',quick_place,p_latitude=>60,p_longitude=>60);
     if page_id<>repeat_id or not exists(select 1 from public.restaurants where id=page_id
-      and name='Restaurant on TableRec' and address is null and latitude=30 and longitude=-97)
+      and name='Synthetic Nearby Grill' and address is null and latitude=30 and longitude=-97)
       or not exists(select 1 from public.restaurant_stats where id=page_id and rating_count=0)
       or not exists(select 1 from public.restaurants where id=quick_id and latitude is null and longitude is null) then
       raise exception 'Guest page, canonical fields, deduplication, or pinless autocomplete failed';
     end if;
+    execute 'reset role';
+    perform public.record_google_food_place_evidence('[{"place_id":"fixture-guest-no-independent-name"}]');
+    execute 'set local role anon';
+    begin
+      perform public.create_google_restaurant('Google-only Name','fixture-guest-no-independent-name');
+      raise exception 'Google-only title unexpectedly persisted';
+    exception when raise_exception then
+      if SQLERRM not like 'This restaurant does not have a verified TableRec name yet.%' then raise; end if;
+    end;
     foreach forbidden in array array['fixture-guest-hotfix-nonfood','fixture-guest-hotfix-expired','fixture-guest-hotfix-unknown'] loop
       begin
         perform public.create_google_restaurant('Forged',forbidden,p_latitude=>30,p_longitude=>-97);
