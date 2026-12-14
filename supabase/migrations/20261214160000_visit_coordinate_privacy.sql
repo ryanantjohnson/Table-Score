@@ -130,5 +130,25 @@ create trigger tablescore_verified_visit_trigger
 before insert or update of restaurant_id,user_id,visit_latitude,visit_longitude,verified_visit on public.ratings
 for each row execute function public.tablescore_apply_verified_visit();
 revoke execute on function public.tablescore_apply_verified_visit() from public,anon,authenticated,service_role;
+-- Only the evidence source changes. Preserve the deployed RPC and its ACL.
+do $contributor$
+declare
+  original text:=pg_get_functiondef('public.get_account_contributor_status(uuid[])'::regprocedure);
+  revised text:=original;
+begin
+  if original is null or not exists(select 1 from pg_proc
+    where oid='public.get_account_contributor_status(uuid[])'::regprocedure and prosecdef) then
+    raise exception 'Expected production contributor RPC is missing';
+  end if;
+  revised := replace(revised, 'from public.ratings r join targets', 'from public.ratings r join private.rating_visit_coordinates proof on proof.rating_id=r.id join targets');
+  revised := replace(revised, 'r.visit_latitude', 'proof.latitude');
+  revised := replace(revised, 'r.visit_longitude', 'proof.longitude');
+  if position('from public.ratings r join private.rating_visit_coordinates proof on proof.rating_id=r.id join targets' in revised)=0 or position('proof.latitude between -90 and 90' in revised)=0
+    or position('proof.longitude between -180 and 180' in revised)=0 then
+    raise exception 'Unexpected contributor RPC definition; abort containment';
+  end if;
+  execute revised;
+end $contributor$;
+
 notify pgrst,'reload schema';
 commit;
