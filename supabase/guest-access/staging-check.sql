@@ -19,22 +19,13 @@ begin
     raise exception 'Synthetic TableRec-Staging baseline required';
   end if;
   begin
-    perform public.set_edge_cache('fixture-guest-hotfix-cache',jsonb_build_object(
-      'mode','nearby','areas','[]'::jsonb,'searched_points',1,'restaurants',
-      jsonb_build_array(jsonb_build_object('google_place_id',guest_place,'name','Synthetic Nearby Grill',
-        'address','Staging-only street','latitude',30,'longitude',-97,
-        'types',jsonb_build_array('restaurant'),'primary_type','restaurant'),
-        jsonb_build_object('google_place_id','fixture-guest-hotfix-nonfood','name','Synthetic Museum',
-          'latitude',30,'longitude',-97,'types',jsonb_build_array('museum')))),180);
-    perform public.set_edge_cache('fixture-guest-hotfix-autocomplete-cache',jsonb_build_object(
-      'mode','autocomplete','areas','[]'::jsonb,'searched_points',1,'restaurants',
-      jsonb_build_array(jsonb_build_object('google_place_id',quick_place,'name','Synthetic Suggestion Cafe',
-        'types',jsonb_build_array('cafe')))),120);
-    insert into public.edge_response_cache(cache_key,payload,expires_at,created_at)
-    values('fixture-guest-hotfix-expired-cache',jsonb_build_object('mode','search','areas','[]'::jsonb,'searched_points',1,
-      'restaurants',jsonb_build_array(jsonb_build_object('google_place_id','fixture-guest-hotfix-expired',
-        'name','Expired grill','types',jsonb_build_array('restaurant')))),now()-interval '1 second',now()-interval '6 minutes');
-
+    perform public.record_google_food_place_evidence(jsonb_build_array(
+      jsonb_build_object('place_id',guest_place,'name','Provider name must not persist','latitude',30,'longitude',-97),
+      jsonb_build_object('place_id',quick_place),
+      jsonb_build_object('place_id','fixture-guest-hotfix-signed-in','latitude',30,'longitude',-97)
+    ));
+    insert into private.guest_restaurant_evidence values
+      ('fixture-guest-hotfix-expired',30,-97,now()-interval '1 second');
     perform set_config('request.jwt.claims','{"role":"anon"}',true);
     execute 'set local role anon';
     select id into strict page_id from public.create_google_restaurant(
@@ -42,7 +33,7 @@ begin
     select id into strict repeat_id from public.create_google_restaurant('Changed',guest_place);
     select id into strict quick_id from public.create_google_restaurant('Suggestion',quick_place,p_latitude=>60,p_longitude=>60);
     if page_id<>repeat_id or not exists(select 1 from public.restaurants where id=page_id
-      and name='Synthetic Nearby Grill' and address='Staging-only street' and latitude=30 and longitude=-97)
+      and name='Restaurant on TableRec' and address is null and latitude=30 and longitude=-97)
       or not exists(select 1 from public.restaurant_stats where id=page_id and rating_count=0)
       or not exists(select 1 from public.restaurants where id=quick_id and latitude is null and longitude is null) then
       raise exception 'Guest page, canonical fields, deduplication, or pinless autocomplete failed';
@@ -64,7 +55,9 @@ begin
         end if;
       end if;
     end loop;
-    if has_function_privilege(current_user,'public.set_edge_cache(text,jsonb,integer)','EXECUTE') then
+    if has_function_privilege(current_user,'public.set_edge_cache(text,jsonb,integer)','EXECUTE')
+      or has_function_privilege(current_user,'public.record_google_food_place_evidence(jsonb)','EXECUTE')
+      or has_function_privilege(current_user,'public.reserve_restaurant_google_search(integer)','EXECUTE') then
       raise exception 'Guest can seed cache';
     end if;
     execute 'reset role';
@@ -80,6 +73,7 @@ begin
     insert into public.rating_comments(rating_id,user_id,body) values(visible_rating,public_user,'Public fixture');
     insert into public.rating_digs(rating_id,user_id) values(visible_rating,public_user);
     execute 'reset role';
+    insert into public.rating_photos(rating_id,uri) values(visible_rating,'synthetic-public-photo');
     perform set_config('request.jwt.claims',jsonb_build_object('sub',private_user,'role','authenticated')::text,true);
     insert into public.ratings(restaurant_id,user_id,verified_visit) values(page_id,private_user,false) returning id into hidden_rating;
     insert into public.rating_comments(rating_id,user_id,body) values(hidden_rating,private_user,'Private fixture');
@@ -114,10 +108,7 @@ begin
       raise exception 'Cap incorrectly blocked existing page read';
     end if;
     execute 'reset role';
-    perform public.set_edge_cache('fixture-guest-hotfix-budget-cache',jsonb_build_object(
-      'mode','autocomplete','areas','[]'::jsonb,'searched_points',1,'restaurants',
-      jsonb_build_array(jsonb_build_object('google_place_id','fixture-guest-hotfix-budget','name','Capped Cafe',
-        'types',jsonb_build_array('cafe')))),120);
+    perform public.record_google_food_place_evidence('[{"place_id":"fixture-guest-hotfix-budget"}]'::jsonb);
     execute 'set local role anon';
     begin
       perform public.create_google_restaurant('New capped','fixture-guest-hotfix-budget');
@@ -126,6 +117,9 @@ begin
       if SQLERRM not like 'New restaurant pages are temporarily limited.%' then raise; end if;
     end;
     execute 'reset role';
+    if exists(select 1 from private.guest_restaurant_evidence where place_id='fixture-guest-hotfix-expired') then
+      raise exception 'Expired evidence was not deleted';
+    end if;
     raise sqlstate 'GV001' using message='Discard isolated test fixtures after all assertions pass';
   exception when sqlstate 'GV001' then
     null;

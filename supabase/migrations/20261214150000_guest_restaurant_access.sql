@@ -14,13 +14,70 @@ begin
   end if;
   if (select count(*) from pg_policies where schemaname='public' and (tablename,policyname) in
     (('ratings','tr_ratings_safety'),('rating_comments','tr_comments_safety'),('rating_photos','tr_photos_safety'))
-    and cmd='SELECT')<>3 then
-    raise exception 'Install and verify the privacy-aware read policies before this hotfix';
+    and cmd='SELECT' and permissive='RESTRICTIVE')<>3 then
+    raise exception 'Install and verify the restrictive privacy-aware read policies before this hotfix';
+  end if;
+  if (select count(*) from pg_policies where schemaname='public' and ((tablename,policyname) in
+    (('ratings','Ratings are viewable by everyone'),('rating_comments','Anyone can view rating comments'),
+     ('rating_photos','Anyone can view rating photos')))
+    and cmd='SELECT' and permissive='PERMISSIVE' and roles @> array['public']::name[])<>3 then
+    raise exception 'The baseline permissive public read policies are missing';
   end if;
 end $$;
 
-create index guest_restaurant_cached_places_idx on public.edge_response_cache
-using gin ((payload->'restaurants') jsonb_path_ops);
+create table private.guest_restaurant_evidence (
+  place_id text primary key,
+  latitude double precision,
+  longitude double precision,
+  expires_at timestamptz not null
+);
+alter table private.guest_restaurant_evidence enable row level security;
+revoke all on private.guest_restaurant_evidence from public,anon,authenticated,service_role;
+
+create table private.restaurant_google_search_budget (
+  scope text not null, bucket timestamptz not null, calls integer not null,
+  primary key(scope,bucket)
+);
+revoke all on private.restaurant_google_search_budget from public,anon,authenticated,service_role;
+create function public.reserve_restaurant_google_search(p_units integer)
+returns boolean language plpgsql security definer set search_path='' as $$
+begin
+  if p_units is null or p_units not between 1 and 5 then return false; end if;
+  insert into private.restaurant_google_search_budget as b values('day',date_trunc('day',now(),'UTC'),p_units)
+  on conflict(scope,bucket) do update set calls=b.calls+excluded.calls where b.calls+excluded.calls<=2000;
+  if not found then return false; end if;
+  insert into private.restaurant_google_search_budget as b values('minute',date_trunc('minute',now()),p_units)
+  on conflict(scope,bucket) do update set calls=b.calls+excluded.calls where b.calls+excluded.calls<=60;
+  return found;
+end $$;
+revoke all on function public.reserve_restaurant_google_search(integer) from public,anon,authenticated;
+grant execute on function public.reserve_restaurant_google_search(integer) to service_role;
+
+-- Both search endpoints only submit food places already validated by Google.
+-- Project the input onto the licensed fields. Never retain names or addresses.
+create function public.record_google_food_place_evidence(p_places jsonb)
+returns void language sql security definer set search_path='' as $$
+  insert into private.guest_restaurant_evidence as e(place_id,latitude,longitude,expires_at)
+  select distinct on (p.place_id) p.place_id,
+    case when p.latitude between -90 and 90 and p.longitude between -180 and 180
+      and (p.latitude<>0 or p.longitude<>0) then p.latitude end,
+    case when p.latitude between -90 and 90 and p.longitude between -180 and 180
+      and (p.latitude<>0 or p.longitude<>0) then p.longitude end,
+    now()+interval '5 minutes'
+  from jsonb_to_recordset(case when jsonb_typeof(p_places)='array' then
+    case when jsonb_array_length(p_places)<=100 then p_places else '[]'::jsonb end
+    else '[]'::jsonb end) p(place_id text,latitude double precision,longitude double precision)
+  where p.place_id ~ '^[A-Za-z0-9_-]{1,255}$'
+  order by p.place_id,p.latitude nulls last,p.longitude nulls last
+  on conflict(place_id) do update set
+    latitude=case when excluded.latitude is null and e.expires_at>now() then e.latitude else excluded.latitude end,
+    longitude=case when excluded.longitude is null and e.expires_at>now() then e.longitude else excluded.longitude end,
+    expires_at=case when excluded.latitude is null and e.latitude is not null and e.expires_at>now()
+      then e.expires_at else excluded.expires_at end;
+$$;
+revoke all on function public.record_google_food_place_evidence(jsonb) from public,anon,authenticated;
+grant execute on function public.record_google_food_place_evidence(jsonb) to service_role;
+
 create table private.guest_restaurant_pins (
   restaurant_id uuid primary key references public.restaurants(id) on delete cascade,
   expires_at timestamptz not null
@@ -33,27 +90,9 @@ revoke all on private.guest_restaurant_pins,private.guest_restaurant_create_budg
 
 create function private.guest_restaurant_cached_place(p_place text,p_require_pin boolean)
 returns jsonb language sql stable security definer set search_path='' as $$
-  select p.item from public.edge_response_cache c
-  cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'restaurants')='array'
-    then c.payload->'restaurants' else '[]'::jsonb end) p(item)
-  where c.expires_at>now() and c.created_at>=now()-interval '5 minutes'
-    and c.payload->>'mode' in ('nearby','search','autocomplete')
-    and jsonb_typeof(c.payload->'areas')='array' and jsonb_typeof(c.payload->'searched_points')='number'
-    and (c.payload->'restaurants') @> jsonb_build_array(jsonb_build_object('google_place_id',p_place))
-    and p.item->>'google_place_id'=p_place and length(btrim(p.item->>'name')) between 1 and 250
-    and exists(select 1 from jsonb_array_elements_text(case when jsonb_typeof(p.item->'types')='array'
-      then p.item->'types' else '[]'::jsonb end) t(kind)
-      where kind like '%\_restaurant' escape '\' or kind in
-      ('restaurant','bar','pub','cafe','coffee_shop','bakery','food_court','meal_takeaway','meal_delivery',
-       'wine_bar','brewery','bar_and_grill','cafeteria','deli','dessert_shop','ice_cream_shop','juice_shop',
-       'food','night_club','donut_shop','tea_house','sandwich_shop'))
-    and (not p_require_pin or (c.payload->>'mode' in ('search','nearby')
-      and jsonb_typeof(p.item->'latitude')='number' and jsonb_typeof(p.item->'longitude')='number'
-      and (p.item->'latitude') between '-90'::jsonb and '90'::jsonb
-      and (p.item->'longitude') between '-180'::jsonb and '180'::jsonb
-      and (p.item->'latitude'<>'0'::jsonb or p.item->'longitude'<>'0'::jsonb)))
-  order by (c.payload->>'mode' in ('search','nearby')) desc, c.created_at desc
-  limit 1;
+  select jsonb_build_object('latitude',e.latitude,'longitude',e.longitude)
+  from private.guest_restaurant_evidence e
+  where e.place_id=p_place and e.expires_at>now() and (not p_require_pin or e.latitude is not null);
 $$;
 
 -- Keep the released authenticated behavior and its dependency identity intact.
@@ -76,12 +115,6 @@ declare
   rid uuid;
   bucket_start timestamptz:=date_trunc('hour',now());
 begin
-  if auth.uid() is not null then
-    return query select * from private.create_google_restaurant(
-      p_name,p_google_place_id,p_address,p_formatted_address,p_city,p_state_region,p_postal_code,
-      p_latitude,p_longitude,p_google_primary_type,p_google_primary_type_name,p_google_maps_url);
-    return;
-  end if;
   if place_id is null or place_id !~ '^[A-Za-z0-9_-]{1,255}$' then
     raise exception 'Choose a restaurant from TableRec search results';
   end if;
@@ -98,16 +131,15 @@ begin
   return query select r.id,r.name from public.restaurants r where r.google_place_id=place_id;
   if found then return; end if;
 
+  if auth.uid() is null then
   insert into private.guest_restaurant_create_budget as b values(bucket_start,1)
   on conflict(bucket) do update set creates=b.creates+1 where b.creates<120;
   if not found then raise exception 'New restaurant pages are temporarily limited. Try again later.'; end if;
+  end if;
 
   pin:=private.guest_restaurant_cached_place(place_id,true);
-  insert into public.restaurants as r(name,google_place_id,address,formatted_address,city,state_region,postal_code,
-    latitude,longitude,google_primary_type,google_primary_type_name,google_maps_url,place_linked_at)
-  values(trusted->>'name',place_id,trusted->>'address',trusted->>'address',trusted->>'city',trusted->>'state_region',
-    trusted->>'postal_code',(pin->>'latitude')::double precision,(pin->>'longitude')::double precision,
-    trusted->>'primary_type',trusted->>'primary_type_name',trusted->>'google_maps_url',now())
+  insert into public.restaurants as r(name,google_place_id,latitude,longitude,place_linked_at)
+  values('Restaurant on TableRec',place_id,(pin->>'latitude')::double precision,(pin->>'longitude')::double precision,now())
   on conflict(google_place_id) do nothing returning r.id into rid;
   if rid is not null then
     insert into private.guest_restaurant_pins values(rid,case when pin is null then now() else now()+interval '29 days' end);
@@ -117,7 +149,7 @@ end $$;
 revoke all on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
 from public,anon,authenticated,service_role;
 grant execute on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
-to anon,authenticated;
+to anon,authenticated,service_role;
 
 -- Refresh only guest-created pins on the normal authenticated rating path.
 -- Run before the existing verifier. Its radius and logic stay untouched.
@@ -127,7 +159,7 @@ declare
   cached_pin jsonb;
   place_id text;
 begin
-  if new.visit_latitude is null or new.visit_longitude is null then return new; end if;
+  if tg_op='INSERT' and (new.visit_latitude is null or new.visit_longitude is null) then return new; end if;
   if not exists(select 1 from private.guest_restaurant_pins p
     where p.restaurant_id=new.restaurant_id and p.expires_at<=now()) then return new; end if;
   select r.google_place_id into place_id from public.restaurants r
@@ -158,18 +190,24 @@ begin
     update public.restaurants r set latitude=null,longitude=null where r.id=rid
       and exists(select 1 from private.guest_restaurant_pins p where p.restaurant_id=rid and p.expires_at<=now());
   end loop;
+  delete from private.guest_restaurant_evidence where expires_at<=now();
+  -- Retire old search-response payloads identified by the deployed writers'
+  -- envelope, leaving unrelated cache formats and all restaurant/user rows.
+  delete from public.edge_response_cache
+  where expires_at<=now() and payload->>'mode' in ('nearby','search','autocomplete')
+    and jsonb_typeof(payload->'restaurants')='array'
+    and jsonb_typeof(payload->'areas')='array' and jsonb_typeof(payload->'searched_points')='number';
+  delete from private.restaurant_google_search_budget where bucket<now()-interval '2 days';
   delete from private.guest_restaurant_create_budget where bucket<now()-interval '2 days';
 end $$;
 select cron.schedule('tablerec-guest-restaurant-pin-expiry','23 * * * *','select private.guest_restaurant_expire_pins()');
 revoke all on function private.guest_restaurant_cached_place(text,boolean),
   private.guest_restaurant_pin_before_rating(),private.guest_restaurant_expire_pins() from public,anon,authenticated,service_role;
 
--- Permissive policies are ORed; these legacy policies bypass the privacy-aware
--- policies already installed in production.
-drop policy "Ratings are viewable by everyone" on public.ratings;
-drop policy "Anyone can view rating comments" on public.rating_comments;
-drop policy "Anyone can view rating photos" on public.rating_photos;
+-- Keep the baseline permissive SELECT policies. The production safety
+-- policies are restrictive and require a permissive policy to admit any rows.
 alter policy "Anyone can view rating digs" on public.rating_digs using (
   exists(select 1 from public.ratings r where r.id=rating_digs.rating_id)
 );
+notify pgrst,'reload schema';
 commit;

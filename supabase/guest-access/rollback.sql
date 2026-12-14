@@ -1,10 +1,7 @@
--- Emergency admission rollback. Existing guest-created pages, ratings, privacy
--- protections and pin expiration remain operational.
+-- Disable guest admission without reviving obsolete Google metadata persistence.
+-- Existing pages and server-managed coordinate expiry remain operational.
 begin;
-drop function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text);
-alter function private.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
-  set schema public;
-grant execute on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
-to authenticated;
+revoke execute on function public.create_google_restaurant(text,text,text,text,text,text,text,double precision,double precision,text,text,text)
+from anon;
 notify pgrst,'reload schema';
 commit;
