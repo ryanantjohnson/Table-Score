@@ -68,5 +68,22 @@ begin
     raise exception 'A client still inherits the masked read grants; containment aborted';
   end if;
 end $$;
+-- Only the evidence source changes. Preserve the deployed RPC and its ACL.
+do $contributor$
+declare
+  original text:=pg_get_functiondef('public.get_account_contributor_status(uuid[])'::regprocedure);
+  revised text:=original;
+begin
+  if original is null or not exists(select 1 from pg_proc
+    where oid='public.get_account_contributor_status(uuid[])'::regprocedure and prosecdef) then
+    raise exception 'Expected production contributor RPC is missing';
+  end if;
+  revised := replace(revised, 'from public.ratings r join targets', 'from private.ratings r join targets');
+  if revised=original or position('from private.ratings r join targets' in revised)=0 then
+    raise exception 'Unexpected contributor RPC definition; abort containment';
+  end if;
+  execute revised;
+end $contributor$;
+
 notify pgrst,'reload schema';
 commit;

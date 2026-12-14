@@ -27,6 +27,13 @@ const restaurant = '00000000-0000-0000-0000-000000000004';
         best_dish text,would_return text,quick_take text,verified_visit boolean,visit_latitude float8, visit_longitude float8,
         created_at timestamptz, rating_count_before integer,unique_raters_before integer,community_score_before numeric,
         discovery_snapshot_at timestamptz);
+      create function public.get_account_contributor_status(p_user_ids uuid[])
+      returns table(user_id uuid,qualifying_ratings bigint) language sql security definer set search_path='' as $$
+        with targets as (select unnest(p_user_ids) id)
+        select r.user_id,count(*) from public.ratings r join targets t on t.id=r.user_id
+        where r.verified_visit and r.visit_latitude between -90 and 90
+          and r.visit_longitude between -180 and 180 group by r.user_id
+      $$;
       create table public.rating_comments(id int primary key,rating_id uuid references public.ratings(id));
       alter table public.ratings enable row level security;
       grant select on public.ratings,public.restaurants to anon,authenticated;
@@ -58,6 +65,7 @@ const restaurant = '00000000-0000-0000-0000-000000000004';
     const snapshot = (await query('select * from public.ratings order by id'));
     await db.exec(apply);
     assert.deepEqual(await query('select * from private.ratings order by id'),snapshot);
+    assert.equal((await query(`select qualifying_ratings::int n from public.get_account_contributor_status(array['${owner}'::uuid])`))[0].n,1);
     await db.exec('set role anon');
     let rows = await query('select * from public.ratings');
     assert.equal(rows.length,1);
