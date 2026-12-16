@@ -3778,6 +3778,7 @@ async function saveCity(){
 function updateArea(){
   document.getElementById("topLocation").innerHTML="&#128205; "+trCityHtml(area||"Set location");
   document.getElementById("locationCard").classList.toggle("hidden",!!area);
+  if(!currentUser&&tableRecActiveScreenId()==="home")void renderFollowingFeedGuest();
   renderProfile();
 }
 
@@ -7009,10 +7010,31 @@ function avatarMarkup(person,size=42){
   return `<div style="width:${size}px;height:${size}px;border-radius:50%;flex:0 0 ${size}px;background:var(--gold);color:#111;display:grid;place-items:center;font-weight:950;border:1px solid rgba(229,184,91,.55);${bg}">${url?"":initial}</div>`;
 }
 
-function renderFollowingFeedGuest(){
+let guestFeedRequest=0;
+async function renderFollowingFeedGuest(){
   const el=document.getElementById("followingFeed");
-  if(!el)return;
-  el.innerHTML='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted" style="font-size:13px">Browse restaurants without an account. Sign in to use Run It, rate, save places, or follow diners.</p><button class="primary" onclick="showScreen(&quot;discover&quot;)">Explore Restaurants</button><button class="secondary" onclick="openWhereToEat()">Run It — Sign In</button><button class="secondary" onclick="openAccount()">Create Account / Sign In</button></div>';
+  if(!el||currentUser)return;
+  const request=++guestFeedRequest,epoch=trAccountStateEpoch;
+  const current=()=>!currentUser&&request===guestFeedRequest&&epoch===trAccountStateEpoch;
+  const invite='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted">Create an account to rate, save, use Run It and follow diners.</p><button class="primary" onclick="openAccount()">Create Account / Sign In</button><button class="secondary" onclick="showScreen(&quot;discover&quot;)">Explore Restaurants</button></div>';
+  el.innerHTML='<div class="muted">Finding recent public ratings near you...</div>';
+  try{
+    if(!currentTableScoreCoords()&&!currentCity()){if(current())el.innerHTML='<div class="empty">Set your location in Discover to see nearby ratings.</div>'+invite;return;}
+    const {data:ratings,error}=await db.from("ratings").select("id,user_id,restaurant_id,overall_score,taste,quality,service,best_dish,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region,latitude,longitude)").order("created_at",{ascending:false}).limit(150);
+    if(error)throw error;
+    if(!current())return;
+    const local=(ratings||[]).filter(r=>r.restaurants&&isLocalRestaurant(r.restaurants));
+    const people=await getPublicProfilesSafe([...new Set(local.map(r=>r.user_id))]);
+    if(!current())return;
+    const map=new Map(people.filter(p=>p.is_private===false).map(p=>[p.id,p]));
+    const visible=local.filter(r=>map.has(r.user_id)).slice(0,25);
+    const photos=await getPhotosForRatings(visible.map(r=>r.id));
+    if(!current())return;
+    visible.forEach(r=>r._photos=photos.get(r.id)||[]);
+    el.innerHTML=(visible.length?'<div class="section-title">Recently rated near you</div>'+visible.map(r=>feedRatingCard(r,map.get(r.user_id))).join(""):'<div class="empty">No public ratings near you yet.</div>')+invite;
+    await applyAccountMarks(el);
+    if(current())await hydrateRatingEngagement(visible.map(r=>r.id));
+  }catch(error){console.warn("Guest feed:",error);if(current())el.innerHTML='<div class="empty">Nearby ratings are temporarily unavailable.</div>'+invite;}
 }
 
 const HOME_POLL_DECK=[
@@ -11887,6 +11909,7 @@ async function loadAccountMarks(userIds=[]){
       for(const id of batch){
         const row=(data||[]).find(r=>r.user_id===id);
         const marks=(row?.marks||[]).filter(k=>k==="og"||k==="first_round");
+        if(!row){const fallback=await db.from("account_marks").select("user_id,mark_type,is_active").eq("user_id",id).eq("is_active",true);if(epoch!==trAccountStateEpoch)return {};if(!fallback.error)for(const m of fallback.data||[]){if(["og","first_round"].includes(m.mark_type)&&!marks.includes(m.mark_type))marks.push(m.mark_type);}}
         if(row?.earned===true)marks.push("chefs_table");
         accountMarkCache.set(id,marks);
         contributorProgressCache.set(id,row||null);
