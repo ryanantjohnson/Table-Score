@@ -1,0 +1,26 @@
+name: TableRec Firebase Configuration Check
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/1.1]
+    paths:
+      - native/validate-firebase-config.py
+      - .github/workflows/tablerec-firebase-check.yml
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate Android configuration
+        env:
+          TR_FIREBASE_CONFIG: ${{ secrets.TABLEREC_FIREBASE_ANDROID_JSON }}
+        run: python3 native/validate-firebase-config.py android
+      - name: Validate iOS configuration
+        env:
+          TR_FIREBASE_CONFIG: ${{ secrets.TABLEREC_FIREBASE_IOS_PLIST }}
+        run: python3 native/validate-firebase-config.py ios
