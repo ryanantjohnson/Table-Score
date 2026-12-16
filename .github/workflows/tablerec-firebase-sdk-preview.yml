@@ -1,0 +1,35 @@
+name: TableRec Firebase SDK Preview
+on:
+  push:
+    branches: [release/1.1]
+    paths:
+      - .github/workflows/tablerec-firebase-sdk-preview.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependency-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Resolve compatible Firebase Messaging dependencies
+        working-directory: native
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --save-exact --no-audit --no-fund @capacitor-firebase/messaging@8 firebase@12
+          npm ls @capacitor/core @capacitor-firebase/messaging firebase
+          npm ci --no-audit --no-fund
+      - name: Preserve reviewed dependency candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: firebase-dependency-preview
+          path: |
+            native/package.json
+            native/package-lock.json
+          if-no-files-found: error
