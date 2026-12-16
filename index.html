@@ -4153,6 +4153,7 @@ async function loadRestaurantCommunityRatings(restaurantId){
 
 let restaurantReturnScrollY=0;
 function openRestaurantPageLocation(){
+  if(!selectedRestaurantId&&restaurantPreviewPlace){const p=restaurantPreviewPlace;const q=encodeURIComponent([p.name,p.address].filter(Boolean).join(" "));window.open(`https://www.google.com/maps/search/?api=1&query=${q}`,"_blank","noopener");return;}
   if(!selectedRestaurantId)return alert("Restaurant location is not available.");
   openRatingRestaurantLocation(selectedRestaurantId);
 }
@@ -4197,7 +4198,8 @@ function returnFromRestaurant(){
   }
 }
 
-async function openRestaurantById(id,{fromRating=false}={}){
+let restaurantPreviewPlace=null;
+async function openRestaurantById(id,{fromRating=false,previewPlace=null}={}){
   if(!fromRating&&ratingRestaurantReturn){ratingRestaurantReturn=null;closeRatingDetail();}
   const activeScreen=document.querySelector("section.screen.active");
   const sourceId=activeScreen?.id;
@@ -4205,22 +4207,27 @@ async function openRestaurantById(id,{fromRating=false}={}){
     restaurantReturnScreen=sourceId;
     if(sourceId==="discover")restaurantReturnScrollY=window.scrollY||0;
   }
-  let r=restaurantStats.find(x=>x.id===id);
-  if(!r){
+  let r=id?restaurantStats.find(x=>x.id===id):null;
+  if(!r&&id){
     const {data,error}=await db.from("restaurant_stats").select("*").eq("id",id).maybeSingle();
-    if(error||!data)return alert("I could not load that restaurant.");
+    if(error)return alert("I could not load that restaurant.");
     r=data;
+    if(!r){const {data:base,error:baseError}=await db.from("restaurants").select("id,name,city,state_region").eq("id",id).maybeSingle();if(baseError||!base)return alert("I could not load that restaurant.");r={...base};}
   }
+  if(!r&&previewPlace)r={...previewPlace,id:null};
+  if(!r)return;
+  if(r.rating_count==null){r={...r,rating_count:0,tablescore:null,consistency_score:null,score_30_days:null,score_90_days:null};dbCols.forEach(col=>{r[col]=null;});}
+  restaurantPreviewPlace=r.id?null:previewPlace;
   selectedRestaurantId=r.id;
   selectedRestaurantName=r.name;
   const restaurantPageName=document.getElementById("rName");
   restaurantPageName.textContent=r.name;
-  restaurantPageName.style.cursor=r.id?"pointer":"default";
-  restaurantPageName.onclick=r.id?()=>openRestaurantPageLocation():null;
-  restaurantPageName.title=r.id?"View restaurant location":"";
+  restaurantPageName.style.cursor=(r.id||restaurantPreviewPlace)?"pointer":"default";
+  restaurantPageName.onclick=(r.id||restaurantPreviewPlace)?()=>openRestaurantPageLocation():null;
+  restaurantPageName.title=(r.id||restaurantPreviewPlace)?"View restaurant location":"";
   document.getElementById("rMeta").textContent=[r.cuisine,[r.city,r.state_region].filter(Boolean).join(", ")].filter(Boolean).join(" - ")||"TableRec community ratings";
   const rMapBtn=document.getElementById("rMapBtn");
-  if(rMapBtn)rMapBtn.classList.toggle("hidden",!r.id);
+  if(rMapBtn)rMapBtn.classList.toggle("hidden",!r.id&&!restaurantPreviewPlace);
   document.getElementById("rScore").textContent=r.tablescore===null?"--":Number(r.tablescore).toFixed(2);
   document.getElementById("rRatingCount").textContent=r.rating_count?`${r.rating_count} community rating${r.rating_count===1?"":"s"}`:"No ratings yet";
   document.getElementById("rConsistency").textContent=r.consistency_score===null?"--":Math.round(Number(r.consistency_score))+"%";
@@ -4235,11 +4242,13 @@ async function openRestaurantById(id,{fromRating=false}={}){
   }).join("");
   updateSaveRestaurantButton();
   showScreen("restaurant");
-  await loadRestaurantCommunityRatings(r.id);
+  if(r.id)await loadRestaurantCommunityRatings(r.id);
+  else{document.getElementById("restaurantCommunitySummary").textContent="No community posts yet";document.getElementById("restaurantCommunityRatings").innerHTML='<div class="empty"><div class="section-title">Be the first to rate it</div></div>';}
 }
 
 async function startRating(name){
   if(!currentUser){openAccount(()=>startRating(name));return;}
+  if(name&&!selectedRestaurantId&&restaurantPreviewPlace){selectedGoogleRestaurant={...restaurantPreviewPlace,google_place_id:restaurantPreviewPlace.google_place_id||restaurantPreviewPlace.place_id};selectedRestaurantName=name;syncRateRestaurantPicker();resetScores();clearPendingRatingPhotos();showScreen("rate");return;}
 
   // Starting from the Home button means a brand-new restaurant choice.
   if(!name){
@@ -5191,13 +5200,13 @@ function openRestaurantActionDirections(){
 async function openRestaurantActionTableRec(){
   if(!restaurantActionPlace)return;
   try{
-    const restaurant=await restaurantActionTableRecRestaurant(true);
-    if(!restaurant?.id)throw new Error("Could not identify this restaurant.");
+    const place=restaurantActionPlace;
+    const restaurant=await restaurantActionTableRecRestaurant(!!currentUser);
     captureRestaurantFinderReturn();
     document.getElementById("restaurantActionModal")?.classList.add("hidden");
     document.getElementById("nearbyRestaurantModal")?.classList.add("hidden");
     unlockBackgroundScroll();
-    await openRestaurantById(restaurant.id);
+    await openRestaurantById(restaurant?.id||null,{previewPlace:place});
   }catch(err){
     console.error("View on TableRec:",err);
     alert(err?.message||"TableRec could not open this restaurant.");
@@ -5205,6 +5214,7 @@ async function openRestaurantActionTableRec(){
 }
 function rateRestaurantAction(){
   const r=restaurantActionPlace;if(!r)return;
+  if(!currentUser){openAccount(()=>rateRestaurantAction());return;}
   captureRestaurantFinderReturn();
   // Changing the restaurant inside an unfinished rating preserves its draft.
   // Starting a rating from any other screen starts a new, empty draft.
@@ -6115,6 +6125,7 @@ function setSavedView(view){
 }
 
 async function toggleSaveRestaurant(){
+  if(!selectedRestaurantId&&restaurantPreviewPlace){const p=restaurantPreviewPlace;if(!currentUser){openAccount(()=>toggleSaveRestaurant());return;}try{const saved=await tableRecRestaurantForPlace(p,true);if(!saved?.id)throw new Error("Could not identify this restaurant.");selectedRestaurantId=saved.id;restaurantPreviewPlace=null;}catch(err){alert(err.message);return;}}
   if(!selectedRestaurantId)return;
   if(!currentUser){
     openAccount(()=>toggleSaveRestaurant());
@@ -11263,9 +11274,10 @@ function renderWhereEatPick(r,cuisineLabel){
     <div class="where-result-meta">${esc(cuisine)}${price?` &nbsp;·&nbsp; ${price}`:""}${distance?` &nbsp;·&nbsp; ${distance}`:""}${address?`<br>${esc(address)}`:""}</div>
     <div id="whereTableRecHistory" class="muted" style="font-size:11px;margin-top:10px">Checking this exact location on TableRec...</div>
     <div class="where-result-actions">
-      <button id="whereViewRatingsBtn" class="secondary hidden" onclick="openWhereEatRatings()">View Ratings</button>
+      <button id="whereViewRatingsBtn" class="secondary" onclick="openWhereEatRatings()">View on TableRec</button>
       <button id="whereSaveBtn" class="secondary save-restaurant-btn" onclick="toggleSavePlace(whereEatPick,'whereSaveBtn')">&#9825; Save</button>
       <button class="secondary" onclick="chooseWhereEatRestaurant()">Rate It</button>
+      ${whereEatWebsite(r)?`<button class="secondary" onclick="openWhereEatWebsite()">Website</button>`:""}
       <button class="secondary" onclick="openWhereEatDirections()">Directions</button>
     </div>
   </div>`;
@@ -11314,10 +11326,17 @@ async function hydrateWhereEatTableRecHistory(r){
   }
 }
 async function openWhereEatRatings(){
-  if(!whereEatTableRecRestaurantId)return;
-  const id=whereEatTableRecRestaurantId;
-  closeWhereToEat();
-  await openRestaurantById(id);
+  const place=whereEatPick;
+  if(!place)return;
+  const btn=document.getElementById("whereViewRatingsBtn");
+  if(btn)btn.disabled=true;
+  try{
+    const restaurant=await tableRecRestaurantForPlace(place,!!currentUser);
+    if(whereEatPick!==place||!btn?.isConnected||document.getElementById("whereToEatModal")?.classList.contains("hidden"))return;
+    closeWhereToEat();
+    await openRestaurantById(restaurant?.id||null,{previewPlace:place});
+  }catch(err){console.error("Run It restaurant page:",err);alert("TableRec could not open this restaurant.");}
+  finally{if(btn)btn.disabled=false;}
 }
 function sleepWhere(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 function whereBurstMarkup(){
@@ -11494,6 +11513,7 @@ async function spinWhereToEat(){
 }
 function chooseWhereEatRestaurant(){
   if(!whereEatPick)return;
+  if(!currentUser){openAccount(()=>chooseWhereEatRestaurant());return;}
   selectedRestaurantId=null;
   selectedGoogleRestaurant={...whereEatPick};
   selectedRestaurantName=whereEatPick.name||"Restaurant";
@@ -11503,6 +11523,8 @@ function chooseWhereEatRestaurant(){
   closeWhereToEat();
   showScreen("rate");
 }
+function whereEatWebsite(r){try{const url=new URL(r?.website||r?.website_url||r?.websiteUri||r?.website_uri||"");return ["http:","https:"].includes(url.protocol)?url.href:"";}catch(_){return "";}}
+function openWhereEatWebsite(){const url=whereEatWebsite(whereEatPick);if(url)window.open(url,"_blank","noopener,noreferrer");}
 function openWhereEatDirections(){
   if(!whereEatPick)return;
   const q=encodeURIComponent(whereEatPick.address||whereEatPick.name||"");
