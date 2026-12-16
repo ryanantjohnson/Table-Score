@@ -3,9 +3,9 @@
   'use strict';
   // Change this ID and its copy together for each customer-facing release.
   // Store build numbers can differ across iOS and Android.
-  const releaseNotesId = 'guest-contributors-1';
+  const releaseNotesId = 'tablerec-1.1';
   const build = window.tableRecBuild;
-  const release = build ? `${releaseNotesId}:${build.platform}:${build.version}:${build.number}` : releaseNotesId;
+  const release = build ? `${releaseNotesId}:${build.version}` : releaseNotesId;
   function versionLabel() {
     if (build) return `Version ${build.version} · Build ${build.number}`;
     return 'Version ' + (typeof TABLESCORE_VERSION !== 'undefined' ? TABLESCORE_VERSION : '1.0') + ' · Web preview';
@@ -41,7 +41,7 @@
       #trIntro .tri-skip{border:0;padding:8px;color:#665c52}#trIntro .tri-art{width:120px;height:120px;margin:26px auto 20px;border-radius:32px;transform:rotate(-5deg);background:#ffe2bf;color:#d65012;border:2px solid #efba8d;box-shadow:6px 7px 0 #f2c29b;display:grid;place-items:center}#trIntro svg{width:90px;height:90px}
       #trIntro .tri-eyebrow{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:2px;color:#b84614;text-align:center;margin:0 0 10px}#trIntro h2{font-size:32px;line-height:1.08;letter-spacing:-1px;font-weight:1000;text-align:center;margin:0 0 16px}#trIntro .tri-copy{font-size:16px;line-height:1.55;text-align:center;margin:0;color:#665c52}
       #trIntro .tri-progress{display:flex;justify-content:center;gap:7px;margin:22px 0 8px}#trIntro .tri-dot{width:7px;height:7px;border-radius:10px;background:#e4cfba}#trIntro .tri-dot.active{width:23px;background:#d85013}#trIntro .tri-count{text-align:center;font-size:12px;color:#796b5f;margin:0 0 16px}
-      #trIntro .tri-actions{display:flex;gap:10px}#trIntro .tri-next{flex:1;background:#d85013;color:white;box-shadow:0 4px 0 #a63b0c}#trIntro button:focus-visible{outline:3px solid #242321;outline-offset:3px}#trIntro .tri-notes{list-style:none;margin:20px 0;padding:0;display:grid;gap:14px}#trIntro .tri-notes li{font-size:14px;line-height:1.45;border-left:3px solid #e66a25;padding-left:12px}#trIntro .tri-notes strong{display:block;font-size:15px;margin-bottom:2px}
+      #trIntro .tri-actions{display:flex;gap:10px}#trIntro .tri-next{flex:1;background:#d85013;color:white;box-shadow:0 4px 0 #a63b0c}#trIntro #triTitle:focus{outline:none}#trIntro button:focus-visible{outline:3px solid #242321;outline-offset:3px}#trIntro .tri-notes{list-style:none;margin:20px 0;padding:0;display:grid;gap:14px}#trIntro .tri-notes li{font-size:14px;line-height:1.45;border-left:3px solid #e66a25;padding-left:12px}#trIntro .tri-notes strong{display:block;font-size:15px;margin-bottom:2px}
       @media(max-height:650px){#trIntro .tri-card{padding:18px}#trIntro .tri-art{width:80px;height:80px;margin:12px auto 16px}#trIntro svg{width:64px;height:64px}#trIntro h2{font-size:27px}}
     `;
     document.head.append(style);
@@ -75,7 +75,7 @@
       (tour ? '' : '<p class="tri-count" id="triVersion"></p>') +
       '<p class="tri-copy" id="triBody">' + (tour ? slide[2] : 'A smoother start. More time for good food.') + '</p>' +
       (tour ? '<div class="tri-progress" aria-hidden="true">' + slides.map((_, i) => '<span class="tri-dot' + (i === page ? ' active' : '') + '"></span>').join('') + '</div><p class="tri-count">' + (page + 1) + ' of ' + slides.length + '</p>' :
-        '<ul class="tri-notes"><li><strong>Take a look around</strong>Browse restaurants, try Run It, and open Settings as a guest. Sign in when you want to contribute.</li><li><strong>Watch Run It happen</strong>The shuffle moves into view as soon as you start.</li><li><strong>Contributions worth recognizing</strong>Account badges now appear beside feed names. Earn Verified Contributor with 250 qualifying Verified Visit ratings across 25 restaurant locations, with up to 10 ratings per location counting.</li></ul>') +
+        '<ul class="tri-notes"><li><strong>Find your people</strong>Find and invite friends from the top of Discover.</li><li><strong>More ways to Run It</strong>Choose Pizza or Tacos, or let Surprise Me pick across cuisines. Sign in to get started.</li><li><strong>Keep the conversation going</strong>Tagged diners appear by their display names in comments. Tap a name to visit their profile.</li></ul>') +
       '<div class="tri-actions">' + (tour && page > 0 ? '<button data-action="back">Back</button>' : '') + '<button class="tri-next" data-action="next">' + (tour ? (page === slides.length - 1 ? 'Let’s eat' : 'Next') : 'Let’s eat') + '</button></div></section>';
     if (!tour) overlay.querySelector('#triVersion').textContent = versionLabel();
     overlay.querySelector('#triTitle').focus();
