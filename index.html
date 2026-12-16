@@ -2785,6 +2785,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="section-title" style="font-size:15px">Notifications</div>
       <div class="muted" style="font-size:11px;line-height:1.45;margin-top:4px">TableRec will keep an in-app notification history for account marks and important activity.</div>
       <div class="notification-permission">
+        <div style="font-weight:900">Alert preferences</div>
+        <div class="muted" style="font-size:11px;margin:4px 0">Applies to alerts on this device. Your in-app notification history stays available.</div>
+        <div id="trAlertPreferences"></div>
+      </div>
+      <div class="notification-permission">
         <div style="font-weight:900">Browser alerts</div>
         <div id="browserNotificationStatus" class="muted" style="font-size:10px;line-height:1.4;margin-top:3px">Checking support...</div>
         <button id="browserNotificationBtn" class="secondary" style="margin-top:9px" onclick="requestBrowserNotifications()">Enable Alerts</button>
@@ -10810,6 +10815,7 @@ async function loadNotifications({showSystemAlerts=false}={}){
   if(!trAccountRequestCurrent(accountId,accountEpoch))return;
   tableScoreNotifications=data||[];
   await loadPendingFollowRequests();
+  if(!trAccountRequestCurrent(accountId,accountEpoch))return;
   updateNotificationBadge();
   renderNotifications();
 
@@ -10986,7 +10992,13 @@ async function markAllNotificationsRead(){
   renderNotifications();
 }
 
+const trAlertCategories=[["social","Followers & follow requests"],["engagement","Reactions, comments & mentions"],["other","Account & other updates"]];
+function trAlertPrefs(){const defaults={social:true,engagement:true,other:true};if(!currentUser)return defaults;try{const stored=JSON.parse(localStorage.getItem("tr_alert_prefs_"+currentUser.id)||"{}");for(const key of Object.keys(defaults))if(typeof stored[key]==="boolean")defaults[key]=stored[key];}catch(_){}return defaults;}
+function trSetAlertPreference(key,value){if(!currentUser||!trAlertCategories.some(([k])=>k===key))return;try{localStorage.setItem("tr_alert_prefs_"+currentUser.id,JSON.stringify({...trAlertPrefs(),[key]:!!value}));}catch(_){alert("Could not save this alert preference.");renderTrAlertPreferences();}}
+function renderTrAlertPreferences(){const el=document.getElementById("trAlertPreferences");if(!el)return;const prefs=trAlertPrefs();el.innerHTML=trAlertCategories.map(([key,label])=>`<div class="settings-row"><div>${label}</div><label class="switch"><input type="checkbox" aria-label="${label}" ${prefs[key]?"checked":""} ${currentUser?"":"disabled"} onchange="trSetAlertPreference(\'${key}\',this.checked)"><span class="slider"></span></label></div>`).join("");}
+function trAlertCategory(type){const t=String(type||"").toLowerCase();if(/follow/.test(t))return "social";if(/dig|reaction|like|comment|mention|tag/.test(t))return "engagement";return "other";}
 function updateBrowserNotificationUI(){
+  renderTrAlertPreferences();
   const status=document.getElementById("browserNotificationStatus");
   const btn=document.getElementById("browserNotificationBtn");
   if(!status||!btn)return;
@@ -11022,9 +11034,10 @@ async function requestBrowserNotifications(){
 }
 
 function showBrowserNotification(n){
+  if(!currentUser||n.is_read||!trAlertPrefs()[trAlertCategory(n.type)])return;
   if(!("Notification" in window) || Notification.permission!=="granted")return;
   try{
-    const notice=new Notification(notificationDisplayText(n.title||"TableRec"),{body:notificationDisplayText(n.body),tag:"tablescore-"+n.id});
+    const notice=new Notification("TableRec",{body:"You have a new notification.",tag:"tablescore-"+n.id});
     notice.onclick=()=>{window.focus();notice.close();void openNotification(n.id);};
   }catch(e){
     console.warn("Browser notification unavailable:",e);
