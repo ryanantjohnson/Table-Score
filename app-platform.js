@@ -69,3 +69,42 @@
     }
   };
 })(window);
+
+/* Native push registration adapter. No registration or network traffic at startup.
+ * The caller must supply a reviewed account-binding service before enabling it.
+ * iOS must be configured to return FCM tokens, not raw APNs tokens. */
+(function(root){
+  const cap=root.Capacitor;
+  const available=()=>!!cap?.isNativePlatform?.()&&!!cap?.isPluginAvailable?.('PushNotifications');
+  let active=false;
+  root.tableRecPush={
+    get available(){return available();},
+    async permission(){
+      if(!available())return 'unavailable';
+      return (await cap.nativePromise('PushNotifications','checkPermissions',{})).receive;
+    },
+    async register({bindToken,onError}={}){
+      if(!available())throw new Error('Native notifications are unavailable in this build.');
+      if(typeof bindToken!=='function')throw new Error('Account binding is not configured.');
+      if(active)throw new Error('Registration is already active.');
+      active=true;
+      const handles=[];
+      let cancelled=false;
+      const stop=async()=>{cancelled=true;try{await Promise.allSettled(handles.map(h=>cap.nativePromise('PushNotifications','removeListener',h)));}finally{active=false;}};
+      try{
+        let state=await this.permission();
+        if(state==='prompt'||state==='prompt-with-rationale')state=(await cap.nativePromise('PushNotifications','requestPermissions',{})).receive;
+        if(state!=='granted'){await stop();return {status:state};}
+        for(const [eventName,callback] of [
+          ['registration',event=>{if(cancelled)return;const token=event?.value;if(typeof token!=='string'||!/^[A-Za-z0-9:_-]{20,4096}$/.test(token)){onError?.('Invalid registration token');return;}Promise.resolve().then(()=>{if(!cancelled)return bindToken(token);}).catch(()=>{if(!cancelled)onError?.('Device binding failed');});}],
+          ['registrationError',()=>{if(!cancelled)onError?.('Native registration failed');}]
+        ]){
+          const callbackId=await Promise.resolve(cap.nativeCallback('PushNotifications','addListener',{eventName},callback));
+          handles.push({eventName,callbackId});
+        }
+        await cap.nativePromise('PushNotifications','register',{});
+        return {status:'requested',stop};
+      }catch(error){await stop();throw error;}
+    }
+  };
+})(window);
