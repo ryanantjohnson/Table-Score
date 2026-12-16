@@ -3534,6 +3534,7 @@ function tableRecPushOrigin(){
   }
 }
 function tableRecBack(){
+  if(restoreWhereEatReturn(tableRecActiveScreenId()))return true;
   if(tableRecActiveScreenId()==="restaurant"&&restoreRatingAfterRestaurant())return true;
   if(["restaurant","rate"].includes(tableRecActiveScreenId())&&restoreRestaurantFinderAfterDrill())return true;
   const prev=tableRecNavStack.pop();
@@ -4195,6 +4196,7 @@ function restoreRatingAfterRestaurant(){
 }
 
 function returnFromRestaurant(){
+  if(restoreWhereEatReturn("restaurant"))return;
   if(restoreRatingAfterRestaurant())return;
   if(restoreRestaurantFinderAfterDrill())return;
   const target=restaurantReturnScreen||"home";
@@ -5235,6 +5237,7 @@ function rateRestaurantAction(){
   showScreen("rate");
 }
 function returnFromRate(){
+  if(restoreWhereEatReturn("rate"))return;
   if(restoreRestaurantFinderAfterDrill())return;
   showScreen("home");
 }
@@ -7007,7 +7010,7 @@ function avatarMarkup(person,size=42){
 function renderFollowingFeedGuest(){
   const el=document.getElementById("followingFeed");
   if(!el)return;
-  el.innerHTML='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted" style="font-size:13px">Browse restaurants and try Run It without an account. Sign in when you want to rate, save places, or follow diners.</p><button class="primary" onclick="showScreen(&quot;discover&quot;)">Explore Restaurants</button><button class="secondary" onclick="openWhereToEat()">Try Run It</button><button class="secondary" onclick="openAccount()">Create Account / Sign In</button></div>';
+  el.innerHTML='<div class="empty"><div class="section-title">Your food circle starts here</div><p class="muted" style="font-size:13px">Browse restaurants without an account. Sign in to use Run It, rate, save places, or follow diners.</p><button class="primary" onclick="showScreen(&quot;discover&quot;)">Explore Restaurants</button><button class="secondary" onclick="openWhereToEat()">Run It — Sign In</button><button class="secondary" onclick="openAccount()">Create Account / Sign In</button></div>';
 }
 
 const HOME_POLL_DECK=[
@@ -11182,7 +11185,7 @@ function startTableRecSocialSync(){
 }
 
 const WHERE_EAT_CUISINES=[
-  ["Mexican","mexican"],["Burgers","burger"],["BBQ","barbecue"],["Italian","italian"],
+  ["Mexican","mexican"],["Tacos","taco"],["Pizza","pizza"],["Burgers","burger"],["BBQ","barbecue"],["Italian","italian"],
   ["Chinese","chinese"],["Thai","thai"],["Sushi","sushi"],["Breakfast","breakfast"],
   ["Sandwiches","sandwich"],["Indian","indian"],["Mediterranean","mediterranean"],["American","american"]
 ];
@@ -11271,6 +11274,8 @@ function whereEatMatchesCuisine(r,key){
 
   const allowed={
     mexican:["mexican_restaurant","tex_mex_restaurant","taco_restaurant"],
+    taco:["taco_restaurant"],
+    pizza:["pizza_restaurant"],
     burger:["hamburger_restaurant"],
     barbecue:["barbecue_restaurant"],
     italian:["italian_restaurant"],
@@ -11399,6 +11404,9 @@ async function hydrateWhereEatTableRecHistory(r){
     if(note)note.textContent="TableRec rating history unavailable right now.";
   }
 }
+let whereEatReturn=null;
+function captureWhereEatReturn(target){const scroller=document.querySelector(".where-eat-sheet .tr-modal-scroll");whereEatReturn={target,origin:tableRecSnapshot(),stackLength:tableRecNavStack.length,scroll:scroller?.scrollTop||0,pick:whereEatPick};}
+function restoreWhereEatReturn(target){const state=whereEatReturn;if(!state||state.target!==target)return false;whereEatReturn=null;if(!currentUser||whereEatPick!==state.pick)return false;tableRecNavStack.length=Math.min(tableRecNavStack.length,state.stackLength);showScreen(state.origin.screen,{restore:true});window.scrollTo(0,state.origin.scrollY||0);lockBackgroundScroll();document.getElementById("whereToEatModal").classList.remove("hidden");document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.s==="runit"));requestAnimationFrame(()=>{const scroller=document.querySelector(".where-eat-sheet .tr-modal-scroll");if(scroller)scroller.scrollTop=state.scroll;});return true;}
 async function openWhereEatRatings(){
   const place=whereEatPick;
   if(!place)return;
@@ -11407,8 +11415,10 @@ async function openWhereEatRatings(){
   try{
     const restaurant=await tableRecRestaurantForPlace(place,!!currentUser);
     if(whereEatPick!==place||!btn?.isConnected||document.getElementById("whereToEatModal")?.classList.contains("hidden"))return;
+    captureWhereEatReturn("restaurant");
     closeWhereToEat();
     await openRestaurantById(restaurant?.id||null,{previewPlace:place});
+    if(tableRecActiveScreenId()!=="restaurant")restoreWhereEatReturn("restaurant");
   }catch(err){console.error("Run It restaurant page:",err);alert("TableRec could not open this restaurant.");}
   finally{if(btn)btn.disabled=false;}
 }
@@ -11508,6 +11518,14 @@ function diverseWherePool(pool){
   }
   return [...byConcept.values()];
 }
+function whereCuisineGroup(r){
+  const type=String(r.primary_type||"").toLowerCase();
+  if(/chinese|thai|japanese|sushi|korean|vietnamese|asian|ramen|indonesian|filipino/.test(type))return "east-asian";
+  if(/mexican|taco|tex_mex/.test(type))return "mexican";
+  if(/italian|pizza/.test(type))return "italian";
+  if(/american|hamburger|steak|barbecue/.test(type))return "american";
+  return type&&type!=="restaurant"?type:"other";
+}
 function chooseFreshWherePick(pool){
   const recentPlaces=new Set(whereRecentKeys());
   const recentConcepts=new Set(whereRecentConcepts());
@@ -11524,6 +11542,10 @@ function chooseFreshWherePick(pool){
   if(!source.length)source=concepts;
   // Final fallback preserves functionality in extremely small markets.
   if(!source.length)source=pool;
+  if(whereEatMode==="surprise"&&source.length){
+    const groups=new Map();for(const r of source){const k=whereCuisineGroup(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
+    const keys=[...groups.keys()];source=groups.get(keys[Math.floor(Math.random()*keys.length)]);
+  }
   const weights=source.map(r=>{
     const text=[r.primary_type,...(r.types||[])].join(" ");
     const quick=/fast_food_restaurant/.test(text)||/\b(mcdonald|burger king|wendy|taco bell|subway|whataburger|jack in the box|sonic drive|chick-fil-a|popeyes|raising cane)\b/i.test(r.name||"");
@@ -11608,6 +11630,7 @@ function chooseWhereEatRestaurant(){
   syncRateRestaurantPicker();
   resetScores();
   clearPendingRatingPhotos();
+  captureWhereEatReturn("rate");
   closeWhereToEat();
   showScreen("rate");
 }
@@ -11928,10 +11951,10 @@ async function loadChefsTableStatus(){
 }
 async function openChefsTableAdmin(){await openChefsTableApplication();}
 
-const TABLESCORE_VERSION="5.58.43";
+const TABLESCORE_VERSION=window.tableRecBuild?.version||"1.1";
 const tableRecLaunchVersion=document.getElementById("trLaunchVersion");
 if(tableRecLaunchVersion)tableRecLaunchVersion.textContent="Version "+TABLESCORE_VERSION;
-const TABLESCORE_BUILD_LABEL="TableRec - Guest Access and Earned Contributors";
+const TABLESCORE_BUILD_LABEL=window.tableRecBuild?.number?"Build "+window.tableRecBuild.number:"Development";
 const TABLESCORE_OG_USER_ID="493a7069-d9df-4e16-906d-ef3279a6bfee";
 let viewedManagedMarks=[];
 
