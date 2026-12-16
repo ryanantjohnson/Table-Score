@@ -2455,6 +2455,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <button id="rMapBtn" class="secondary hidden"
                 style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
                 onclick="openRestaurantPageLocation()">View Restaurant Map</button>
+        <button id="rWebsiteBtn" class="secondary hidden" style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px">Website</button>
         <button id="saveRestaurantHeroBtn" class="secondary save-restaurant-btn"
                 style="width:auto;padding:7px 11px;margin-top:9px;font-size:11px"
                 onclick="toggleSaveRestaurant()">&#9825; Save</button>
@@ -2462,7 +2463,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
     <div class="stats2" style="margin-top:10px">
       <div class="stat"><div class="stat-label">TABLEREC</div><div id="rScore" class="stat-value">--</div><div id="rRatingCount" class="muted" style="font-size:11px">No ratings yet</div></div>
-      <div class="stat"><div class="stat-label">CONSISTENCY</div><div id="rConsistency" class="stat-value cons">--</div><div class="cons" style="font-size:11px;font-weight:850">Calculated automatically</div></div>
+      <div class="stat"><div class="stat-label">CONSISTENCY</div><div id="rConsistency" class="stat-value cons">--</div><div id="rConsistencyNote" class="cons" style="font-size:11px;font-weight:850">Not enough ratings</div></div>
     </div>
     <div class="card">
       <div class="section-title">Trend</div>
@@ -3708,7 +3709,7 @@ function showScreen(id,options={}){
     renderExplore();
     setTimeout(()=>initExploreDiscoveryMap(),80);
   }
-  if(id==="home"){ loadFollowingFeed(); renderHomeEngagement(); }
+  if(id==="home"&&(!options.restore||!document.getElementById("followingFeed")?.children.length)){ loadFollowingFeed(); renderHomeEngagement(); }
   if(!options.restore)window.scrollTo(0,0);
 }
 
@@ -4201,9 +4202,7 @@ function returnFromRestaurant(){
   if(restoreRestaurantFinderAfterDrill())return;
   const target=restaurantReturnScreen||"home";
   showScreen(target,{restore:true});
-  if(target==="discover"){
-    requestAnimationFrame(()=>window.scrollTo({top:restaurantReturnScrollY||0,behavior:"auto"}));
-  }
+  requestAnimationFrame(()=>window.scrollTo({top:restaurantReturnScrollY||0,behavior:"auto"}));
 }
 
 let restaurantPreviewPlace=null;
@@ -4213,7 +4212,7 @@ async function openRestaurantById(id,{fromRating=false,previewPlace=null}={}){
   const sourceId=activeScreen?.id;
   if(sourceId && sourceId!=="restaurant"){
     restaurantReturnScreen=sourceId;
-    if(sourceId==="discover")restaurantReturnScrollY=window.scrollY||0;
+    restaurantReturnScrollY=window.scrollY||0;
   }
   let r=id?restaurantStats.find(x=>x.id===id):null;
   if(!r&&id){
@@ -4236,9 +4235,11 @@ async function openRestaurantById(id,{fromRating=false,previewPlace=null}={}){
   document.getElementById("rMeta").textContent=[r.cuisine,[r.city,r.state_region].filter(Boolean).join(", ")].filter(Boolean).join(" - ")||"TableRec community ratings";
   const rMapBtn=document.getElementById("rMapBtn");
   if(rMapBtn)rMapBtn.classList.toggle("hidden",!r.id&&!restaurantPreviewPlace);
+  const websiteBtn=document.getElementById("rWebsiteBtn");const website=whereEatWebsite(previewPlace)||whereEatWebsite(r);if(websiteBtn){websiteBtn.classList.toggle("hidden",!website);websiteBtn.onclick=website?()=>window.open(website,"_blank","noopener,noreferrer"):null;}
   document.getElementById("rScore").textContent=r.tablescore===null?"--":Number(r.tablescore).toFixed(2);
   document.getElementById("rRatingCount").textContent=r.rating_count?`${r.rating_count} community rating${r.rating_count===1?"":"s"}`:"No ratings yet";
-  document.getElementById("rConsistency").textContent=r.consistency_score===null?"--":Math.round(Number(r.consistency_score))+"%";
+  document.getElementById("rConsistency").textContent=Number(r.rating_count)<3||r.consistency_score==null||!Number.isFinite(Number(r.consistency_score))?"--":Math.round(Number(r.consistency_score))+"%";
+  document.getElementById("rConsistencyNote").textContent=Number(r.rating_count)<3?"Not enough ratings":r.consistency_score==null?"Awaiting calculation":"Calculated automatically";
   document.getElementById("trend30").textContent=r.score_30_days===null?"--":Number(r.score_30_days).toFixed(2);
   document.getElementById("trend90").textContent=r.score_90_days===null?"--":Number(r.score_90_days).toFixed(2);
   document.getElementById("trendAll").textContent=r.tablescore===null?"--":Number(r.tablescore).toFixed(2);
@@ -6703,19 +6704,20 @@ async function hydrateRenderedCommentMentions(names=[]){
   const unique=[...new Set((names||[]).map(n=>String(n||"").toLowerCase()).filter(Boolean))];
   await Promise.all(unique.map(async name=>{
     try{
-      let userId="";
+      let userId="",displayName="";
       if(profile?.username&&String(profile.username).toLowerCase()===name&&currentUser?.id){
-        userId=currentUser.id;
+        userId=currentUser.id;displayName=profile.display_name||"";
       }else{
         const {data,error}=await db.rpc("search_people_predictive",{p_query:name,p_limit:20});
         if(error)return;
         const hit=(data||[]).find(u=>String(u.username||"").toLowerCase()===name);
-        userId=hit?.id||"";
+        userId=hit?.id||"";displayName=hit?.display_name||"";
       }
       if(!userId)return;
       document.querySelectorAll(".comment-mention[data-mention-username]").forEach(el=>{
         if(String(el.dataset.mentionUsername||"").toLowerCase()===name){
           el.dataset.mentionUserId=userId;
+          if(displayName){el.textContent=displayName;el.setAttribute("aria-label","Open "+displayName+" profile");}
         }
       });
     }catch(err){
