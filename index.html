@@ -4208,8 +4208,13 @@ async function openRestaurantById(id,{fromRating=false}={}){
   let r=restaurantStats.find(x=>x.id===id);
   if(!r){
     const {data,error}=await db.from("restaurant_stats").select("*").eq("id",id).maybeSingle();
-    if(error||!data)return alert("I could not load that restaurant.");
-    r=data;
+    if(error)return alert("I could not load that restaurant.");
+    if(data){r=data;}else{
+      const {data:base,error:baseError}=await db.from("restaurants").select("id,name,city,state_region").eq("id",id).maybeSingle();
+      if(baseError||!base)return alert("I could not load that restaurant.");
+      r={...base,rating_count:0,tablescore:null,consistency_score:null,score_30_days:null,score_90_days:null};
+      dbCols.forEach(col=>{r[col]=null;});
+    }
   }
   selectedRestaurantId=r.id;
   selectedRestaurantName=r.name;
@@ -11263,7 +11268,7 @@ function renderWhereEatPick(r,cuisineLabel){
     <div class="where-result-meta">${esc(cuisine)}${price?` &nbsp;·&nbsp; ${price}`:""}${distance?` &nbsp;·&nbsp; ${distance}`:""}${address?`<br>${esc(address)}`:""}</div>
     <div id="whereTableRecHistory" class="muted" style="font-size:11px;margin-top:10px">Checking this exact location on TableRec...</div>
     <div class="where-result-actions">
-      <button id="whereViewRatingsBtn" class="secondary hidden" onclick="openWhereEatRatings()">View Ratings</button>
+      <button id="whereViewRatingsBtn" class="secondary" onclick="openWhereEatRatings()">View on TableRec</button>
       <button id="whereSaveBtn" class="secondary save-restaurant-btn" onclick="toggleSavePlace(whereEatPick,'whereSaveBtn')">&#9825; Save</button>
       <button class="secondary" onclick="chooseWhereEatRestaurant()">Rate It</button>
       <button class="secondary" onclick="openWhereEatDirections()">Directions</button>
@@ -11314,10 +11319,22 @@ async function hydrateWhereEatTableRecHistory(r){
   }
 }
 async function openWhereEatRatings(){
-  if(!whereEatTableRecRestaurantId)return;
-  const id=whereEatTableRecRestaurantId;
-  closeWhereToEat();
-  await openRestaurantById(id);
+  const place=whereEatPick;
+  if(!place)return;
+  const btn=document.getElementById("whereViewRatingsBtn");
+  if(btn)btn.disabled=true;
+  try{
+    const restaurant=await tableRecRestaurantForPlace(place,true);
+    if(!restaurant?.id)throw new Error("Could not identify this restaurant.");
+    if(whereEatPick!==place||!btn?.isConnected)return;
+    closeWhereToEat();
+    await openRestaurantById(restaurant.id);
+  }catch(err){
+    console.error("Run It View on TableRec:",err);
+    alert(err?.message||"TableRec could not open this restaurant.");
+  }finally{
+    if(btn)btn.disabled=false;
+  }
 }
 function sleepWhere(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 function whereBurstMarkup(){
