@@ -6258,23 +6258,9 @@ async function syncRatingCommentsIfChanged(ratingId){
   const signature=(data||[]).map(c=>c.id).join("|");
   if(signature===ratingCommentSyncSignature)return;
 
-  const input=document.getElementById("ratingCommentInput");
-  const draft=input?.value||"";
-  const start=input?.selectionStart??draft.length;
-  const end=input?.selectionEnd??start;
-  const hadFocus=document.activeElement===input;
-
+  // Leave the existing composer (including selected mention spans) intact.
   ratingCommentSyncSignature=signature;
   await loadRatingComments(ratingId);
-  if(activeRatingDetailId!==ratingId)return;
-
-  const next=document.getElementById("ratingCommentInput");
-  if(next && draft){
-    next.value=draft;
-    try{next.setSelectionRange(start,end)}catch(e){}
-    if(hadFocus)next.focus();
-    resizeCommentComposer(next);
-  }
 }
 
 function startRatingCommentLiveSync(ratingId){
@@ -6608,11 +6594,15 @@ function closeRatingDetail(){
   modal.classList.remove("tr-enter","rating-detail-entering");
   activeRatingDetailId=null;
   activeRatingRestaurantId=null;
+  const composer=document.getElementById("ratingCommentComposer");
+  if(composer){composer.innerHTML="";delete composer.dataset.ratingId;delete composer.dataset.userId;}
   notificationCommentTarget=null;
   unlockBackgroundScroll();
 }
 
-async function loadRatingComments(ratingId){
+async function loadRatingComments(ratingId,knownMentions=[]){
+  const viewerId=currentUser?.id||null;
+  const isCurrent=()=>activeRatingDetailId===ratingId&&(currentUser?.id||null)===viewerId;
   const list=document.getElementById("ratingDetailComments");
   const count=document.getElementById("ratingDetailCommentCount");
   const composer=document.getElementById("ratingCommentComposer");
@@ -6623,6 +6613,7 @@ async function loadRatingComments(ratingId){
     .order("created_at",{ascending:true})
     .limit(100);
 
+  if(!isCurrent())return;
   if(error){
     console.error("rating comments:",error);
     list.innerHTML='<div class="muted" style="font-size:12px;padding:10px 0">Could not load comments.</div>';
@@ -6639,18 +6630,16 @@ async function loadRatingComments(ratingId){
   }catch(err){
     console.warn("comment profile hydration:",err);
   }
+  if(!isCurrent())return;
   const peopleMap=new Map((people||[]).map(p=>[p.id,p]));
 
   // Resolve every visible @mention once while the comment thread loads.
   // Rendered mention buttons then carry a concrete TableRec user id and do
   // not need another username search when tapped.
-  const mentionNames=[...new Set((comments||[]).flatMap(c=>{
-    const found=String(c.body||"").match(/(^|[\s(])@([A-Za-z0-9._-]{1,30})/g)||[];
-    return found.map(x=>x.trim().replace(/^@/,"").toLowerCase());
-  }).filter(Boolean))];
-  const mentionIdMap=new Map();
+  const mentionNames=[...new Set((comments||[]).flatMap(c=>commentMentionNames(c.body)))];
+  const mentionIdMap=new Map(knownMentions.map(m=>[m.username.toLowerCase(),{id:m.userId,displayName:m.displayName}]));
   if(profile?.username&&currentUser?.id){
-    mentionIdMap.set(String(profile.username).toLowerCase(),currentUser.id);
+    mentionIdMap.set(String(profile.username).toLowerCase(),{id:currentUser.id,displayName:profile.display_name||""});
   }
 
   if(!comments?.length){
@@ -6676,10 +6665,12 @@ async function loadRatingComments(ratingId){
 
   // Resolve mention IDs after comments are already visible. A slow/failed people
   // lookup can no longer hold the entire comment thread on "Loading comments...".
-  void hydrateRenderedCommentMentions(mentionNames);
+  void hydrateRenderedCommentMentions(mentionNames,isCurrent);
 
   if(currentUser){
-    composer.innerHTML=`<div class="comment-compose">
+    if(composer.dataset.ratingId!==ratingId||composer.dataset.userId!==viewerId||!document.getElementById("ratingCommentInput")){
+      hideMentionPortal();composer.dataset.ratingId=ratingId;composer.dataset.userId=viewerId;
+      composer.innerHTML=`<div class="comment-compose">
       <div class="mention-wrap">
         <textarea id="ratingCommentInput" maxlength="500" placeholder="Add a comment... Use @ to mention someone"
           oninput="resizeCommentComposer(this);queueMentionSuggestions('${ratingId}')" onfocus="resizeCommentComposer(this)"
@@ -6688,7 +6679,9 @@ async function loadRatingComments(ratingId){
       </div>
       <button class="primary" onclick="submitRatingComment('${ratingId}')">Post</button>
     </div>`;
+    }
   }else{
+    hideMentionPortal();delete composer.dataset.ratingId;delete composer.dataset.userId;
     composer.innerHTML='<button class="secondary" style="margin-top:10px" onclick="closeRatingDetail();openAccount()">Sign in to comment</button>';
   }
 
@@ -6707,7 +6700,7 @@ async function loadRatingComments(ratingId){
   void hydrateCommentDigs((comments||[]).map(c=>c.id)).catch(err=>console.warn("comment dig hydration:",err));
 }
 
-async function hydrateRenderedCommentMentions(names=[]){
+async function hydrateRenderedCommentMentions(names=[],isCurrent=()=>true){
   const unique=[...new Set((names||[]).map(n=>String(n||"").toLowerCase()).filter(Boolean))];
   await Promise.all(unique.map(async name=>{
     try{
@@ -6720,7 +6713,7 @@ async function hydrateRenderedCommentMentions(names=[]){
         const hit=(data||[]).find(u=>String(u.username||"").toLowerCase()===name);
         userId=hit?.id||"";displayName=hit?.display_name||"";
       }
-      if(!userId)return;
+      if(!userId||!isCurrent())return;
       document.querySelectorAll(".comment-mention[data-mention-username]").forEach(el=>{
         if(String(el.dataset.mentionUsername||"").toLowerCase()===name){
           el.dataset.mentionUserId=userId;
@@ -6751,38 +6744,83 @@ async function toggleCommentDig(commentId,ratingId){
   await hydrateCommentDigs([commentId]);
 }
 
+// Full names are displayed in the composer; canonical @usernames are saved for existing profile links and notifications.
+const mentionDrafts=new WeakMap();
+function syncMentionDraft(input){
+  let s=mentionDrafts.get(input);
+  if(!s){s={value:input.value,ranges:[],invalidAt:[]};mentionDrafts.set(input,s);return s;}
+  if(s.value===input.value)return s;
+  let prefix=0,suffix=0,old=s.value,next=input.value;
+  while(prefix<old.length&&prefix<next.length&&old[prefix]===next[prefix])prefix++;
+  while(suffix<old.length-prefix&&suffix<next.length-prefix&&old[old.length-1-suffix]===next[next.length-1-suffix])suffix++;
+  const oldEnd=old.length-suffix,delta=next.length-old.length;
+  const shift=pos=>pos<prefix?pos:pos>=oldEnd?pos+delta:null;
+  const invalid=s.invalidAt.map(shift).filter(pos=>pos!==null&&next[pos]==="@");
+  s.ranges=s.ranges.flatMap(r=>{
+    if(r.end<=prefix)return [r];
+    if(r.start>=oldEnd)return [{...r,start:r.start+delta,end:r.end+delta}];
+    const pos=shift(r.start);
+    if(pos!==null&&next[pos]==="@")invalid.push(pos);
+    return [];
+  }).filter(r=>next.slice(r.start,r.end)===r.label);
+  s.invalidAt=[...new Set(invalid)];
+  s.value=next;return s;
+}
+function bindMentionDraft(input,hit,user){
+  const username=String(user?.username||"");
+  if(!/^[A-Za-z0-9._-]{1,30}$/.test(username)||!user?.id)return null;
+  const displayName=String(user.display_name||username).replace(/\s+/g," ").trim()||username;
+  const label="@"+displayName,s=syncMentionDraft(input);
+  const next=input.value.slice(0,hit.start)+label+" "+input.value.slice(hit.end);
+  if(next.length>500)return null;
+  const delta=label.length+1-(hit.end-hit.start);
+  s.ranges=s.ranges.flatMap(r=>r.end<=hit.start?[r]:r.start>=hit.end?[{...r,start:r.start+delta,end:r.end+delta}]:[]);
+  s.invalidAt=s.invalidAt.flatMap(pos=>pos<hit.start?[pos]:pos>=hit.end?[pos+delta]:[]);
+  input.value=next;s.value=next;
+  s.ranges.push({start:hit.start,end:hit.start+label.length,label,username,userId:user.id,displayName});
+  s.ranges.sort((a,b)=>a.start-b.start);
+  return hit.start+label.length+1;
+}
+function serializeMentionDraft(input){
+  if(!input)return {body:"",mentions:[]};
+  const s=syncMentionDraft(input);
+  const mentions=s.ranges.filter(r=>input.value.slice(r.start,r.end)===r.label&&(r.start===0||/[\s(]/.test(input.value[r.start-1])));
+  let body=input.value;
+  const invalid=[...new Set([...s.invalidAt,...s.ranges.filter(r=>!mentions.includes(r)).map(r=>r.start)])];
+  const replacements=mentions.map(r=>({start:r.start,end:r.end,value:"@"+r.username+(/[A-Za-z0-9._-]/.test(input.value[r.end]||"")?"\u200b":"")}));
+  for(const pos of invalid)if(input.value[pos]==="@"&&!mentions.some(r=>pos>=r.start&&pos<r.end))replacements.push({start:pos,end:pos+1,value:"@\u200b"});
+  for(const r of replacements.sort((a,b)=>b.start-a.start))body=body.slice(0,r.start)+r.value+body.slice(r.end);
+  return {body:body.trim(),mentions};
+}
+function commentMentionNames(body){
+  return [...String(body||"").matchAll(/(?:^|[\s(])@([A-Za-z0-9._-]{1,30})/g)].map(m=>m[1].toLowerCase());
+}
 let mentionSearchTimer=null;
 let mentionSearchSequence=0;
 let mentionCandidates=[];
-
+let mentionCandidateContext=null;
 function activeMentionQuery(){
   const input=document.getElementById("ratingCommentInput");
   if(!input)return null;
-  const pos=input.selectionStart??input.value.length;
-  const before=input.value.slice(0,pos);
-  const m=before.match(/(?:^|\s)@([\p{L}\p{M}\p{N}._-][\p{L}\p{M}\p{N}._\-\x27’ ]{0,79})$/u);
+  const s=syncMentionDraft(input),pos=input.selectionStart??input.value.length;
+  if(input.selectionEnd!==undefined&&input.selectionEnd!==pos)return null;
+  const m=input.value.slice(0,pos).match(/(?:^|[\s(])@([\p{L}\p{M}\p{N}._-][\p{L}\p{M}\p{N}._\-\x27’ ]{0,79})$/u);
   if(!m)return null;
-  return {query:m[1],start:pos-m[1].length-1,end:pos};
+  const start=pos-m[1].length-1;
+  if(s.ranges.some(r=>r.start===start))return null;
+  return {query:m[1],start,end:pos};
 }
-
 function queueMentionSuggestions(){
-  clearTimeout(mentionSearchTimer);
+  hideMentionPortal();
   const hit=activeMentionQuery();
-  if(!hit||hit.query.length<1){
-    mentionSearchSequence++;
-    mentionCandidates=[];
-    hideMentionPortal();
-    return;
-  }
-  mentionSearchTimer=setTimeout(()=>loadMentionSuggestions(hit.query.trim()),180);
+  if(!hit||!hit.query.trim())return;
+  const seq=mentionSearchSequence,input=document.getElementById("ratingCommentInput"),userId=currentUser?.id;
+  mentionSearchTimer=setTimeout(()=>loadMentionSuggestions(hit.query.trim(),seq,input,userId,hit),180);
 }
-
 function hideMentionPortal(){
+  clearTimeout(mentionSearchTimer);mentionSearchSequence++;mentionCandidates=[];mentionCandidateContext=null;
   const portal=document.getElementById("mentionPortal");
-  if(portal){
-    portal.classList.remove("show");
-    portal.innerHTML="";
-  }
+  if(portal){portal.classList.remove("show");portal.innerHTML="";}
 }
 
 function positionMentionPortal(){
@@ -6822,38 +6860,31 @@ function positionMentionPortal(){
   portal.style.top=Math.max(vTop+margin,top)+"px";
 }
 
-async function loadMentionSuggestions(q){
+async function loadMentionSuggestions(q,seq,input,userId,hit){
   const portal=document.getElementById("mentionPortal");
-  if(!portal||!currentUser)return;
-  const seq=++mentionSearchSequence;
-  const {data,error}=await db.rpc("search_people_predictive",{p_query:q,p_limit:8});
-  if(seq!==mentionSearchSequence)return;
-  if(error||!data?.length){
-    mentionCandidates=[];
-    hideMentionPortal();
-    return;
-  }
-  mentionCandidates=data;
-  portal.innerHTML=data.map((u,i)=>`<button type="button" class="mention-portal-option" onclick="insertMention(${i})">
+  if(!portal||!userId||seq!==mentionSearchSequence)return;
+  let data,error;
+  try{({data,error}=await db.rpc("search_people_predictive",{p_query:q,p_limit:8}));}catch(e){error=e;}
+  const active=activeMentionQuery();
+  if(seq!==mentionSearchSequence||currentUser?.id!==userId||document.getElementById("ratingCommentInput")!==input||!active||active.start!==hit.start||active.end!==hit.end||active.query!==hit.query)return;
+  if(error||!data?.length){hideMentionPortal();return;}
+  mentionCandidates=data.filter(u=>u?.id&&/^[A-Za-z0-9._-]{1,30}$/.test(String(u.username||"")));
+  if(!mentionCandidates.length){hideMentionPortal();return;}
+  mentionCandidateContext={input,userId,hit};
+  portal.innerHTML=mentionCandidates.map((u,i)=>`<button type="button" class="mention-portal-option" onclick="insertMention(${i})">
     ${avatarMarkup(u,32)}
     <span style="min-width:0"><b>${esc(u.display_name||u.username||"TableRec User")}</b><br><span class="row-meta">@${esc(u.username||"")}</span></span>
   </button>`).join("");
   portal.classList.add("show");
   requestAnimationFrame(()=>{positionMentionPortal();setTimeout(positionMentionPortal,140);});
 }
-
 function insertMention(i){
-  const u=mentionCandidates[i];
-  const input=document.getElementById("ratingCommentInput");
-  const hit=activeMentionQuery();
-  if(!u?.username||!input||!hit)return;
-  input.value=input.value.slice(0,hit.start)+"@"+u.username+" "+input.value.slice(hit.end);
-  const pos=hit.start+u.username.length+2;
-  input.focus();
-  input.setSelectionRange(pos,pos);
-  hideMentionPortal();
-  mentionCandidates=[];
-  resizeCommentComposer(input);
+  const u=mentionCandidates[i],context=mentionCandidateContext,input=document.getElementById("ratingCommentInput"),hit=activeMentionQuery();
+  if(!u||!input||!hit||!context||context.input!==input||context.userId!==currentUser?.id||context.hit.start!==hit.start||context.hit.end!==hit.end||context.hit.query!==hit.query)return;
+  const pos=bindMentionDraft(input,hit,u);
+  if(pos===null){alert("This mention would exceed the comment limit.");return;}
+  input.focus();input.setSelectionRange(pos,pos);
+  hideMentionPortal();resizeCommentComposer(input);
 }
 
 let mentionViewportTimer=null;
@@ -6874,15 +6905,15 @@ function handleMentionKeydown(e){
 }
 
 function renderCommentBody(body,mentionIdMap=new Map()){
-  const safe=esc(body||"");
-  return safe.replace(/(^|[\s(])@([A-Za-z0-9._-]{1,30})/g,
-    (all,prefix,username)=>{
-      const userId=mentionIdMap.get(String(username).toLowerCase())||"";
-      const attrs=userId
-        ?`data-mention-user-id="${esc(userId)}" data-mention-username="${esc(username)}"`
-        :`data-mention-username="${esc(username)}"`;
-      return `${prefix}<button type="button" class="comment-mention" ${attrs} aria-label="Open @${esc(username)} profile">@${esc(username)}</button>`;
-    });
+  const raw=String(body||""),re=/(^|[\s(])@([A-Za-z0-9._-]{1,30})/g;
+  let result="",last=0;
+  for(const m of raw.matchAll(re)){
+    const [all,prefix,username]=m,person=mentionIdMap.get(username.toLowerCase()),userId=person?.id||"",label=person?.displayName||"@"+username;
+    const attrs=userId?`data-mention-user-id="${esc(userId)}" data-mention-username="${esc(username)}"`:`data-mention-username="${esc(username)}"`;
+    result+=esc(raw.slice(last,m.index))+esc(prefix)+`<button type="button" class="comment-mention" ${attrs} aria-label="Open ${esc(label)} profile">${esc(label)}</button>`;
+    last=m.index+all.length;
+  }
+  return result+esc(raw.slice(last));
 }
 
 async function openMentionedProfileById(userId,username=""){
@@ -6943,9 +6974,9 @@ let postingRatingComment=false;
 async function submitRatingComment(ratingId){
   if(!currentUser)return openAccount(()=>openRatingDetail(ratingId));
   const input=document.getElementById("ratingCommentInput");
-  const body=(input?.value||"").trim();
+  const {body,mentions}=serializeMentionDraft(input);
   if(!body)return;
-  if(body.length>500)return alert("Comments can be up to 500 characters.");
+  if(body.length>500||(input?.value||"").trim().length>500)return alert("Comments can be up to 500 characters.");
 
   if(postingRatingComment)return;
   postingRatingComment=true;
@@ -6961,11 +6992,11 @@ async function submitRatingComment(ratingId){
 
   // The comment is already saved. Notification/refresh failures must not invite
   // another submission of the same text.
-  input.value="";
+  input.value="";mentionDrafts.delete(input);hideMentionPortal();
   resizeCommentComposer(input);
   const enhancements=await Promise.allSettled([
     db.rpc("notify_comment_mentions",{p_comment_id:newComment.id}),
-    loadRatingComments(ratingId)
+    loadRatingComments(ratingId,mentions)
   ]);
   if(enhancements[1].status==="rejected")alert("Your comment was saved. Reopen the comments to refresh the list.");
   }catch(error){alert("Could not post comment. Check your connection and try again.");}
