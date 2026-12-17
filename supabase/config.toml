@@ -4,3 +4,6 @@ verify_jwt = false
 
 [functions.guest-where-to-eat]
 verify_jwt = false
+
+[functions.run-it-website]
+verify_jwt = true

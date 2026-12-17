@@ -1,0 +1,8 @@
+# Run It website lookup – 1.1 (staging only)
+- Existing website links open directly. An authenticated click on Find website requests only the selected Google Place ID, then allows a second click to open the validated URL. No lookup during a spin; no guest lookup or provider retries.
+- Only the Place Details (New) `websiteUri` field is requested, an Enterprise-priced field. No persistent website cache.
+- `supabase/run-it-website-setup.sql` installs the service-only budget RPC and disabled control row. This must run only when explicitly targeting the intended database; never apply from an app build.
+- Requires the existing `public.reserve_restaurant_google_search(integer)` shared quota RPC and `public.consume_edge_rate_limit` in the target database. If either is unavailable, the lookup fails closed. The current live project must not be modified as part of staging work.
+- Both `RUN_IT_WEBSITE_LOOKUP_ENABLED=true` and a deliberately allocated monthly request cap with `enabled=true` in `private.run_it_website_control` are required. Defaults are off and zero. Leave both off until the Owner Control Center's shared $150 monthly spending controls and emergency shutdown have been integrated and provider pricing verified. The feature-specific request count alone does **not** guarantee a global dollar cap across other services.
+- No paid Google test is required for automated tests. Use `node --test supabase/functions/run-it-website/handler.test.mjs tests/run-it-website.test.mjs` from the repository root. Live lookup and real-device testing are pending explicit activation.
+- Deploy to staging only; verify staging app backend configuration before any device test. Do not merge or deploy production for staging verification.
