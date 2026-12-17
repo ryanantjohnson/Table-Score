@@ -11399,7 +11399,7 @@ function renderWhereEatPick(r,cuisineLabel){
       <button id="whereViewRatingsBtn" class="secondary" onclick="openWhereEatRatings()">View on TableRec</button>
       <button id="whereSaveBtn" class="secondary save-restaurant-btn" onclick="toggleSavePlace(whereEatPick,'whereSaveBtn')">&#9825; Save</button>
       <button class="secondary" onclick="chooseWhereEatRestaurant()">Rate It</button>
-      ${whereEatWebsite(r)?`<button class="secondary" onclick="openWhereEatWebsite()">Website</button>`:""}
+      <button id="whereWebsiteBtn" class="secondary" onclick="openWhereEatWebsite()">${whereEatWebsite(r)?"Website":"Find website"}</button>
       <button class="secondary" onclick="openWhereEatDirections()">Directions</button>
     </div>
   </div>`;
@@ -11678,7 +11678,27 @@ function chooseWhereEatRestaurant(){
   showScreen("rate");
 }
 function whereEatWebsite(r){try{const url=new URL(r?.website||r?.website_url||r?.websiteUri||r?.website_uri||"");return ["http:","https:"].includes(url.protocol)?url.href:"";}catch(_){return "";}}
-function openWhereEatWebsite(){const url=whereEatWebsite(whereEatPick);if(url)window.open(url,"_blank","noopener,noreferrer");}
+async function openWhereEatWebsite(){
+  const place=whereEatPick;
+  if(!place)return;
+  const existing=whereEatWebsite(place);
+  if(existing){window.open(existing,"_blank","noopener,noreferrer");return;}
+  const btn=document.getElementById("whereWebsiteBtn");
+  if(!btn||btn.disabled||!currentUser)return;
+  const placeId=place.google_place_id||place.place_id;
+  if(!placeId){alert("This restaurant does not have a linked website listing.");return;}
+  btn.disabled=true;btn.textContent="Finding website...";
+  try{
+    const {data}=await tableRecInvokeRestaurant("where-to-eat",{body:{mode:"website",place_id:placeId}});
+    if(whereEatPick!==place||!btn.isConnected)return;
+    const url=whereEatWebsite(data);
+    if(!url){btn.textContent="No website listed";return;}
+    place.website=url;
+    btn.textContent="Open website";
+  }catch(error){
+    if(btn.isConnected){btn.textContent="Find website";alert("Website lookup is temporarily unavailable. Directions are still available.");}
+  }finally{if(btn.isConnected)btn.disabled=false;}
+}
 function openWhereEatDirections(){
   if(!whereEatPick)return;
   const q=encodeURIComponent(whereEatPick.address||whereEatPick.name||"");
