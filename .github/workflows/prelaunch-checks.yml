@@ -2,7 +2,7 @@ name: TableRec prelaunch checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'release/1.1', 'fix/1.1-build-67-recovery']
   workflow_dispatch:
 permissions:
   contents: read
