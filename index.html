@@ -2874,8 +2874,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
 
     <div id="founderControlCenter" class="card hidden">
-      <div class="kicker">FOUNDER ACCESS</div><div class="section-title">Founder Control Center</div>
-      <p class="muted" style="font-size:12px">Manage your community and restaurant records.</p>
+      <div style="background:#f36f21;color:#fff8f0;border-radius:18px;padding:16px;margin-bottom:12px"><div style="font-size:11px;font-weight:900;letter-spacing:2px">FOUNDER ACCESS</div><div style="font-size:23px;font-weight:950">THE OWNER’S TABLE</div><div style="font-size:12px;margin-top:4px">Your business. Your community.</div></div>
+      <div class="section-title">Business overview</div>
+      <div id="ownerMetricsStatus" class="muted" role="status" style="font-size:12px;margin:8px 0">Select refresh to load available metrics.</div>
+      <div id="ownerMetricsGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div>
+      <button class="secondary" onclick="refreshOwnerMetrics()">Refresh overview</button>
+      <div class="section-title" style="margin-top:16px">Financial &amp; API controls</div>
+      <p class="muted" style="font-size:12px">Billing data and global spending controls are not connected yet. Monthly Google budget target: $150 (not an enforced dollar cap).</p>
+      <div class="section-title" style="margin-top:16px">Community management</div>
       <button class="primary" onclick="openFounderTool('people')">Manage First Round Members</button>
       <p class="muted" style="font-size:11px">Find a member and open their profile to grant or revoke First Round.</p>
       <button class="secondary" onclick="openFounderTool('reports')">Review Community Reports</button>
@@ -9311,6 +9317,33 @@ function unlockBackgroundScroll(){
   window.scrollTo(0,modalScrollLockY);
 }
 
+let ownerMetricsRequest=0;
+async function refreshOwnerMetrics(){
+  const request=++ownerMetricsRequest;
+  const status=document.getElementById("ownerMetricsStatus"),grid=document.getElementById("ownerMetricsGrid");
+  if(!status||!grid)return;
+  grid.replaceChildren();
+  if(!isOGAccount()){status.textContent="";return;}
+  const ownerId=currentUser.id;
+  status.textContent="Loading overview…";
+  try{
+    const results=await Promise.allSettled([
+      db.from("restaurants").select("id",{count:"exact",head:true}),
+      db.from("ratings").select("id",{count:"exact",head:true}),
+      db.from("ratings").select("id",{count:"exact",head:true}).eq("verified_visit",true)
+    ]);
+    if(request!==ownerMetricsRequest||!isOGAccount()||currentUser.id!==ownerId)return;
+    const labels=["Visible restaurants","Visible ratings","Visible verified visits"];
+    results.forEach((result,i)=>{
+      const cell=document.createElement("div");cell.style.cssText="border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0";
+      const value=document.createElement("div");value.style.cssText="font-size:23px;font-weight:950";
+      value.textContent=result.status==="fulfilled"&&!result.value.error&&Number.isSafeInteger(result.value.count)?result.value.count.toLocaleString():"Unavailable";
+      const label=document.createElement("div");label.className="muted";label.style.fontSize="11px";label.textContent=labels[i];
+      cell.append(value,label);grid.append(cell);
+    });
+    status.textContent="Counts reflect records accessible to this account, not company-wide totals.";
+  }catch(e){if(request===ownerMetricsRequest&&isOGAccount())status.textContent="Overview unavailable. Try again.";}
+}
 function openFounderTool(tool){
   if(!isOGAccount())return;
   if(tool==="people"){closeSettings();openPeopleFinder();}
