@@ -2308,6 +2308,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 /* V5.58.29: consistent people controls and clearance above fixed navigation. */
 .app{padding-bottom:calc(var(--tr-nav-height,calc(98px + env(safe-area-inset-bottom,0px))) + 24px)!important}
+#discover{padding-bottom:24px}
+#peopleFinderModal{place-items:center;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(16px + env(safe-area-inset-bottom,0px))}
+#peopleFinderModal>.sheet{margin:0;max-height:calc(100dvh - 48px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--sheetBg);color:var(--ink)}
 .people-row{display:grid!important;grid-template-columns:40px minmax(0,1fr) 112px;gap:10px;align-items:center}
 .people-row>button:first-child{width:40px}
 .people-row .row-name,.people-row .row-meta{overflow-wrap:anywhere}
@@ -6763,7 +6766,7 @@ function activeMentionQuery(){
   if(!input)return null;
   const pos=input.selectionStart??input.value.length;
   const before=input.value.slice(0,pos);
-  const m=before.match(/(?:^|\s)@([A-Za-z0-9._-]{1,30})$/);
+  const m=before.match(/(?:^|\s)@([\p{L}\p{M}\p{N}._-][\p{L}\p{M}\p{N}._\-\x27’ ]{0,79})$/u);
   if(!m)return null;
   return {query:m[1],start:pos-m[1].length-1,end:pos};
 }
@@ -6777,7 +6780,7 @@ function queueMentionSuggestions(){
     hideMentionPortal();
     return;
   }
-  mentionSearchTimer=setTimeout(()=>loadMentionSuggestions(hit.query),180);
+  mentionSearchTimer=setTimeout(()=>loadMentionSuggestions(hit.query.trim()),180);
 }
 
 function hideMentionPortal(){
@@ -10083,12 +10086,17 @@ function openHomePeopleSearch(){
 function openPeopleFinder(){
   const modal=document.getElementById("peopleFinderModal");
   if(!modal)return;
+  if(!modal.classList.contains("hidden"))return;
+  lockBackgroundScroll();
   modal.classList.remove("hidden");
   void loadPeopleSuggestions();
-  setTimeout(()=>document.getElementById("peopleSearch")?.focus(),120);
 }
 function closePeopleFinder(){
-  document.getElementById("peopleFinderModal")?.classList.add("hidden");
+  const modal=document.getElementById("peopleFinderModal");
+  if(!modal||modal.classList.contains("hidden"))return;
+  if(modal.contains(document.activeElement))document.activeElement.blur();
+  modal.classList.add("hidden");
+  unlockBackgroundScroll();
 }
 
 let peopleSearchTimer=null;
@@ -12263,11 +12271,11 @@ if(document.readyState==="loading"){
 </div>
 
 <div id="peopleFinderModal" class="modal hidden" onclick="if(event.target===this)closePeopleFinder()">
-  <div id="socialCard" class="sheet">
+  <div id="socialCard" class="sheet" role="dialog" aria-modal="true" aria-labelledby="peopleFinderTitle">
     <div class="section-head">
       <div>
         <div class="kicker">TableRec Social</div>
-        <div class="section-title" style="font-size:25px">Find People</div>
+        <div id="peopleFinderTitle" class="section-title" style="font-size:25px">Find People</div>
         <div class="muted" style="font-size:11px;margin-top:2px">Search TableRec members by name or username</div>
       </div>
       <button class="tr-close-control secondary" style="width:auto;padding:9px 13px" onclick="closePeopleFinder()">Close</button>
