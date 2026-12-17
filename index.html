@@ -2870,6 +2870,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
     </div>
 
+    <div id="founderControlCenter" class="card hidden">
+      <div class="kicker">FOUNDER ACCESS</div><div class="section-title">Founder Control Center</div>
+      <p class="muted" style="font-size:12px">Manage your community and restaurant records.</p>
+      <button class="primary" onclick="openFounderTool('people')">Manage First Round Members</button>
+      <p class="muted" style="font-size:11px">Find a member and open their profile to grant or revoke First Round.</p>
+      <button class="secondary" onclick="openFounderTool('reports')">Review Community Reports</button>
+      <button class="secondary" onclick="openFounderTool('restaurants')">Restaurant Identity Cleanup</button>
+      <button class="secondary" onclick="openFounderTool('badges')">Secret Badge Lab</button>
+    </div>
     <div id="restaurantCleanupCard" class="card hidden">
       <div class="section-head">
         <div>
@@ -9274,7 +9283,15 @@ function unlockBackgroundScroll(){
   window.scrollTo(0,modalScrollLockY);
 }
 
+function openFounderTool(tool){
+  if(!isOGAccount())return;
+  if(tool==="people"){closeSettings();openPeopleFinder();}
+  else if(tool==="reports")trOpenModeration();
+  else if(tool==="restaurants")openRestaurantCleanup();
+  else if(tool==="badges")openSecretBadgeLab();
+}
 function openSettings(){
+  document.getElementById("founderControlCenter")?.classList.toggle("hidden",!isOGAccount());
   document.getElementById("trModeratorControls")?.classList.toggle("hidden",!isOGAccount());
   const versionEl=document.getElementById("settingsAppVersion");
   const buildEl=document.getElementById("settingsBuildLabel");
