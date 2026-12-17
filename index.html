@@ -2389,10 +2389,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="card">
       <div class="section-head">
         <div>
-          <div class="section-title">New to TableRec</div>
-          <div class="muted" style="font-size:11px;margin-top:2px">Nearby restaurants still building enough community history to rank</div>
+          <div class="section-title">Recently Rated Nearby</div>
+          <div class="muted" style="font-size:11px;margin-top:2px">The latest community ratings within 10 miles</div>
         </div>
-        <button class="linkbtn" onclick="setExploreFilter('new');showScreen('explore')">See all &rsaquo;</button>
+        <button class="linkbtn" onclick="setExploreFilter('all');showScreen('explore')">Explore &rsaquo;</button>
       </div>
       <div id="newNearby" class="list"></div>
     </div>
@@ -3792,6 +3792,7 @@ function updateArea(){
   document.getElementById("locationCard").classList.toggle("hidden",!!area);
   if(!currentUser&&tableRecActiveScreenId()==="home")void renderFollowingFeedGuest();
   renderProfile();
+  renderRecentlyRatedNearby();
 }
 
 async function loadRestaurantStats(){
@@ -3944,28 +3945,21 @@ function renderHomeRankings(){
     </div>`;
   }
 
-  // NEW TO TABLEREC: nearby restaurants that have not qualified for Top Rated.
-  const newEl=document.getElementById("newNearby");
-  const newer=local
-    .filter(r=>!topRankingEligible(r))
-    .sort((a,b)=>newRestaurantSortValue(b)-newRestaurantSortValue(a))
-    .slice(0,4);
-
-  if(!newer.length){
-    newEl.innerHTML='<div class="empty"><div class="section-title">Find something new</div><p class="muted" style="font-size:13px">No nearby TableRec restaurants are building history yet. Browse the 15-mile discovery map to find your next spot.</p><button class="secondary" onclick="openExploreMap()">View Restaurant Map</button></div>';
-  }else{
-    newEl.innerHTML=newer.map(r=>{
-      const score=r.tablescore===null?"--":Number(r.tablescore).toFixed(2);
-      const diners=uniqueRaterCount(r);
-      return `<div class="row" onclick="openRestaurantById('${r.id}')">
-        <div>
-          <div class="row-name">${esc(r.name)}</div>
-          <div class="row-meta">${Number(r.rating_count||0)} rating${Number(r.rating_count||0)===1?"":"s"} / ${diners} unique diner${diners===1?"":"s"} - building history</div>
-        </div>
-        <div class="row-score">${score}</div>
-      </div>`;
-    }).join("");
-  }
+  renderRecentlyRatedNearby();
+}
+function recentlyRatedNearbyRows(rows,coords){
+  if(!tableRecUsableGpsCoords(coords))return [];
+  return rows.map(r=>({r,stamp:Date.parse(r.last_rating_at||""),distance:tableRecMilesBetween(coords.latitude,coords.longitude,r.latitude,r.longitude)}))
+    .filter(x=>Number(x.r.rating_count)>0&&Number.isFinite(x.stamp)&&Number.isFinite(x.distance)&&x.distance>=0&&x.distance<=10)
+    .sort((a,b)=>b.stamp-a.stamp||a.distance-b.distance||String(a.r.id).localeCompare(String(b.r.id))).slice(0,4);
+}
+function renderRecentlyRatedNearby(){
+  const el=document.getElementById("newNearby");
+  if(!el)return;
+  const coords=currentTableScoreCoords();
+  const rows=recentlyRatedNearbyRows(restaurantStats,coords);
+  if(!rows.length){el.innerHTML='<div class="empty"><div class="section-title">'+(tableRecUsableGpsCoords(coords)?"No nearby ratings yet":"Set your location")+'</div><p class="muted">Recent restaurant ratings within 10 miles will appear here.</p><button class="secondary" onclick="openExploreMap()">Explore restaurants</button></div>';return;}
+  el.innerHTML=rows.map(({r,distance})=>`<div class="row" onclick="openRestaurantById('${r.id}')"><div><div class="row-name">${esc(r.name)}</div><div class="row-meta">${esc(timeAgo(r.last_rating_at))} · ${distance.toFixed(1)} mi · ${Number(r.rating_count)} ratings</div></div><div class="row-score">${r.tablescore==null?"--":Number(r.tablescore).toFixed(2)}</div></div>`).join("");
 }
 function renderExplore(){
   const el=document.getElementById("exploreList");
