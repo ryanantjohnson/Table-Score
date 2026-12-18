@@ -1,0 +1,30 @@
+-- Apply to a reviewed target only; never run automatically from the iOS build.
+-- Staging applied and tested on 2026-12-17. Production has NOT been changed.
+begin;
+alter table public.rating_digs add column if not exists reaction_type text not null default 'dig' check (reaction_type in ('dig','yum','love','fire','need','gem'));
+do $$ begin
+ if not exists (select 1 from pg_index i where i.indrelid='public.rating_digs'::regclass and i.indisunique and i.indpred is null and i.indexprs is null and i.indnkeyatts=2 and (select array_agg(a.attname::text order by a.attname::text) from unnest(i.indkey::smallint[]) with ordinality k(attnum,ord) join pg_attribute a on a.attrelid=i.indrelid and a.attnum=k.attnum where k.ord<=i.indnkeyatts)=array['rating_id','user_id']) then
+  create unique index rating_digs_rating_user_unique on public.rating_digs(rating_id,user_id);
+ end if;
+end $$;
+-- Preserve existing read and insert policies, constraints and notification triggers.
+drop policy if exists "tr_reaction_update_own" on public.rating_digs;
+create policy "tr_reaction_update_own" on public.rating_digs for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and exists(select 1 from private.ratings r where r.id = rating_id));
+drop policy if exists "tr_reaction_delete_own" on public.rating_digs;
+create policy "tr_reaction_delete_own" on public.rating_digs for delete to authenticated using (user_id = (select auth.uid()));
+revoke update on public.rating_digs from authenticated,anon;
+grant update(reaction_type) on public.rating_digs to authenticated;
+create or replace function public.set_rating_reaction(p_rating_id uuid,p_reaction text) returns void language plpgsql security invoker set search_path = '' as $$
+declare actor uuid := auth.uid();
+begin
+ if actor is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false) then raise exception 'Sign in required' using errcode='42501'; end if;
+ if p_reaction is null then
+   delete from public.rating_digs where rating_id=p_rating_id and user_id=actor;
+ elsif p_reaction in ('dig','yum','love','fire','need','gem') then
+   insert into public.rating_digs(rating_id,user_id,reaction_type) values(p_rating_id,actor,p_reaction)
+    on conflict(rating_id,user_id) do update set reaction_type=excluded.reaction_type;
+ else raise exception 'Invalid reaction' using errcode='22023'; end if;
+end; $$;
+revoke all on function public.set_rating_reaction(uuid,text) from public,anon;
+grant execute on function public.set_rating_reaction(uuid,text) to authenticated;
+commit;
