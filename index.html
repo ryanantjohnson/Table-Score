@@ -2810,7 +2810,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <div style="font-weight:900">Rating reminders</div>
           <label class="switch"><input id="trRatingReminderToggle" type="checkbox" aria-label="Rating reminders" onchange="trSetRatingReminder(this.checked)"><span class="slider"></span></label>
         </div>
-        <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Optional: get a reminder around 30 minutes into a likely visit to a restaurant, café, or other dining spot. Uses Apple’s visit detection and Apple Maps nearby-place matching. iOS decides when to report a visit, so reminders may arrive later or be skipped if a location cannot be matched confidently. No location history is sent to TableRec. Your notification preview may name the venue. Reminders never verify or post a rating.</div>
+        <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Optional: get a reminder around 30 minutes into a likely visit to a restaurant, café, or other dining spot. Uses Apple’s visit detection and Apple Maps nearby-place matching. iOS decides when to report a visit, so reminders may arrive around 30 minutes or shortly after you leave, or be skipped if a location cannot be matched confidently. No location history is sent to TableRec. Your notification preview may name the venue. Reminders never verify or post a rating.</div>
         <div id="trRatingReminderStatus" role="status" class="muted" style="font-size:11px;line-height:1.4;margin-top:6px">Off</div>
         <button id="trRatingReminderContinue" class="secondary hidden" style="margin-top:8px" onclick="trSetRatingReminder(true)">Continue setup</button>
       </div>
@@ -3434,6 +3434,7 @@ function trSyncAccountState(user=currentUser){
   if(id===trAccountStateUserId)return trAccountStateEpoch;
   trAccountStateUserId=id;trAccountStateEpoch++;
   void trSyncRatingReminderAccount(user);
+  if(id)void trRefreshPush();
   if(typeof trCloseDiggers==="function")trCloseDiggers();
   trCloseReactions();trReactionCancel();document.getElementById("trReactionTip")?.remove();
   closeOwnerTable(false);document.getElementById("founderControlCenter")?.classList.toggle("hidden",user?.id!==TABLESCORE_OG_USER_ID);
@@ -6099,6 +6100,7 @@ function maybeOpenVerifiedDeleteFlow(){
 }
 
 async function signOut(){
+  await trUnbindPushOnSignOut();
   trSyncAccountState(null);
   currentUser=null;
   document.getElementById("trProfileNameModal")?.classList.add("hidden");
@@ -11503,9 +11505,62 @@ async function markAllNotificationsRead(){
 
 const trAlertCategories=[["social","Followers & follow requests"],["engagement","Reactions, comments & mentions"],["other","Account & other updates"]];
 function trAlertPrefs(){const defaults={social:true,engagement:true,other:true};if(!currentUser)return defaults;try{const stored=JSON.parse(localStorage.getItem("tr_alert_prefs_"+currentUser.id)||"{}");for(const key of Object.keys(defaults))if(typeof stored[key]==="boolean")defaults[key]=stored[key];}catch(_){}return defaults;}
-function trSetAlertPreference(key,value){if(!currentUser||!trAlertCategories.some(([k])=>k===key))return;try{localStorage.setItem("tr_alert_prefs_"+currentUser.id,JSON.stringify({...trAlertPrefs(),[key]:!!value}));}catch(_){alert("Could not save this alert preference.");renderTrAlertPreferences();}}
+function trSetAlertPreference(key,value){if(!currentUser||!trAlertCategories.some(([k])=>k===key))return;try{localStorage.setItem("tr_alert_prefs_"+currentUser.id,JSON.stringify({...trAlertPrefs(),[key]:!!value}));void trRefreshPush();}catch(_){alert("Could not save this alert preference.");renderTrAlertPreferences();}}
 function renderTrAlertPreferences(){const el=document.getElementById("trAlertPreferences");if(!el)return;const prefs=trAlertPrefs();el.innerHTML=trAlertCategories.map(([key,label])=>`<div class="settings-row"><div>${label}</div><label class="switch"><input type="checkbox" aria-label="${label}" ${prefs[key]?"checked":""} ${currentUser?"":"disabled"} onchange="trSetAlertPreference(\'${key}\',this.checked)"><span class="slider"></span></label></div>`).join("");}
 function trAlertCategory(type){const t=String(type||"").toLowerCase();if(/follow/.test(t))return "social";if(/dig|reaction|like|comment|mention|tag/.test(t))return "engagement";return "other";}
+let trPushBusy=false,trPushRevision=0;
+async function trPushRPC(action,native,prefs){
+  const {data,error}=await db.functions.invoke("ios-push",{body:{action,installation_id:native.installation_id,...(action==="bind"?{token:native.token,prefs}: {})}});
+  if(error)throw Error("Push service unavailable");
+  return data;
+}
+function trPushOptKey(user){return "tr_ios_push_opt_"+user.id;}
+async function trRefreshPush(request=false,disable=false){
+  const status=document.getElementById("browserNotificationStatus"),btn=document.getElementById("browserNotificationBtn");
+  const user=currentUser,bridge=window.tableRecPush;
+  if(!status||!btn||trPushBusy||!window.Capacitor?.isNativePlatform?.())return;
+  if(!user||user.is_anonymous||!bridge?.available){status.textContent="Sign in on the latest iPhone build to enable device alerts.";btn.classList.add("hidden");return;}
+  const revision=++trPushRevision;trPushBusy=true;
+  const valid=()=>revision===trPushRevision&&currentUser?.id===user.id;
+  let label="Device alerts are not available yet.",action=null;
+  try{
+    btn.disabled=true;
+    const native=await bridge.status();if(!valid())return;
+    if(!native.entitled){label="This build is not signed for remote push. In-app alerts and local reminders are separate.";return;}
+    const opt=localStorage.getItem(trPushOptKey(user))==="yes";
+    if(disable){
+      const info=await trPushRPC("unbind",native);if(!valid())return;
+      localStorage.removeItem(trPushOptKey(user));label="Device alerts are off.";action="enable";return;
+    }
+    const remote=await trPushRPC("status",native);if(!valid())return;
+    if(remote?.status==="unavailable"){label="Remote push delivery is not enabled yet.";return;}
+    if(native.authorization==="denied"){
+      await trPushRPC("unbind",native).catch(()=>{});label="iPhone notifications are blocked. Enable them in iPhone Settings.";return;
+    }
+    if(request||opt){
+      const registered=await bridge.register(request);if(!valid())return;
+      if(registered.status!=="registered"){label="Device registration: "+registered.status+". Try again.";action="enable";return;}
+      const result=await trPushRPC("bind",registered,trAlertPrefs());if(!valid())return;
+      if(result?.status==="enabled"){
+        localStorage.setItem(trPushOptKey(user),"yes");
+        label="Device registered. Lock Screen and banners follow iPhone notification settings.";action="disable";return;
+      }
+      label="Device registration could not be completed.";action="enable";return;
+    }
+    label="Enable device alerts for real TableRec activity.";action="enable";
+  }catch(_){label="Remote push is not ready. In-app notifications are still available.";}
+  finally{
+    trPushBusy=false;
+    if(valid()){status.textContent=label;btn.classList.toggle("hidden",!action);btn.textContent=action==="disable"?"Disable Device Alerts":"Enable Device Alerts";btn.disabled=false;btn.onclick=()=>void trRefreshPush(action==="enable",action==="disable");}
+  }
+}
+async function trUnbindPushOnSignOut(){
+  trPushRevision++;
+  const user=currentUser,bridge=window.tableRecPush;if(!user||!bridge?.available)return;
+  try{
+    await Promise.race([(async()=>{const native=await bridge.status();if(native.entitled)await trPushRPC("unbind",native);})(),new Promise(resolve=>setTimeout(resolve,4000))]);
+  }catch(_){}
+}
 function updateBrowserNotificationUI(){
   renderTrAlertPreferences();
   const status=document.getElementById("browserNotificationStatus");
@@ -11517,8 +11572,7 @@ function updateBrowserNotificationUI(){
   trUpdateNativeAlertTestUI();
   void trRefreshRatingReminderUI();
   if(native){
-    status.textContent="In-app notifications are working. Remote push delivery is not connected yet.";
-    btn.classList.add("hidden");
+    void trRefreshPush();
     return;
   }
   btn.classList.remove("hidden");
@@ -11606,7 +11660,7 @@ async function trSetRatingReminder(enabled){
   }
 }
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden&&!document.getElementById("settingsModal")?.classList.contains("hidden"))void trRefreshRatingReminderUI();
+  if(!document.hidden){void trRefreshPush();if(!document.getElementById("settingsModal")?.classList.contains("hidden"))void trRefreshRatingReminderUI();}
 });
 let trNativeAlertTestPending=false,trNativeAlertTestEpoch=0;
 function trUpdateNativeAlertTestUI(){
