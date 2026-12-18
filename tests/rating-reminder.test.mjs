@@ -30,7 +30,7 @@ test("no permission or registration at startup; native adapter only invokes expl
 test("settings default off, block guests, show required permissions and opt-out",async()=>{
  const dom=new JSDOM("<body>"+markup+"</body>",{url:"https://test.example"});
  const d=dom.window.document,calls=[];
- let state={supported:true,enabled:false,notifications:false,location:"whenInUse",precise:true};
+ let state={supported:true,enabled:false,notifications:false,location:"whenInUse",precise:true,monitoring:false};
  const adapter={available:true,status:async()=>({...state}),syncAccount:async id=>calls.push(["sync",id]),setEnabled:async(enabled,account)=>{calls.push(["toggle",enabled,account]);state={...state,enabled};return {...state};}};
  const ctx={window:{tableRecRatingReminders:adapter},document:d,currentUser:null,console};
  vm.createContext(ctx);vm.runInContext(code,ctx);
@@ -49,6 +49,8 @@ test("settings default off, block guests, show required permissions and opt-out"
  state.location="always";state.precise=false;await vm.runInContext("trRefreshRatingReminderUI()",ctx);
  assert.match(d.getElementById("trRatingReminderStatus").textContent,/Precise Location/);
  state.precise=true;await vm.runInContext("trRefreshRatingReminderUI()",ctx);
+ assert.match(d.getElementById("trRatingReminderStatus").textContent,/waiting for visit monitoring to start/);
+ state.monitoring=true;state.lastCheck="awaitingVisit";await vm.runInContext("trRefreshRatingReminderUI()",ctx);
  assert.match(d.getElementById("trRatingReminderStatus").textContent,/30-minute visits.*two reminders per day/);
  await vm.runInContext("trSetRatingReminder(false)",ctx);await new Promise(r=>setImmediate(r));
  assert.equal(d.getElementById("trRatingReminderToggle").checked,false);
