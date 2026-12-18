@@ -107,7 +107,7 @@
     const query = new URLSearchParams(location.search);
     if (hash.has('access_token') || hash.has('error') || hash.has('type') || query.has('code') || query.has('recovery') || query.has('error')) return true;
     const launch = document.getElementById('trLaunch');
-    if (document.body.classList.contains('booting') || (launch && !launch.classList.contains('hidden') && getComputedStyle(launch).display !== 'none') || window.tableRecLocationIntroBusy) return true;
+    if (document.body.classList.contains('booting') || (launch && !launch.classList.contains('hidden') && getComputedStyle(launch).display !== 'none') || window.tableRecLocationIntroBusy || window.tableRecPushIntroBusy) return true;
     return [...document.querySelectorAll('.modal, .account-mark-overlay')].some(el => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none');
   }
   function maybeOpen() {
