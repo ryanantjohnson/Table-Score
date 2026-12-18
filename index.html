@@ -2783,7 +2783,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <p class="muted">Get to know TableRec, or catch up on the latest improvements.</p>
       <button class="secondary" onclick="closeSettings();window.TableRecIntro?.open('tour')">Take the quick tour</button>
       <button class="secondary" onclick="closeSettings();window.TableRecIntro?.open('news')">What’s new</button>
-      <button class="secondary" onclick="window.TableRecFeedback.open()">Suggestion Box</button>
+      <button id="settingsSuggestionBtn" class="secondary" onclick="window.TableRecFeedback.open(this)">Suggestion Box</button>
     </div>
     <div class="card" data-account-only>
       <div class="section-title">Community Safety</div>
