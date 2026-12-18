@@ -43,7 +43,7 @@ dom=setup();w=dom.window;
 Object.defineProperty(w,'localStorage',{get(){throw new Error('Storage disabled');}});
 w.TableRecIntro.maybeOpen();assert(w.document.getElementById('trIntro'));
 w.TableRecIntro.close();w.TableRecIntro.maybeOpen();assert(!w.document.getElementById('trIntro'));dom.window.close();
-// Only customer-facing version changes trigger notes; replay shows current build.
+// Both store-version and native-build updates show release notes once; replay shows current build.
 dom=setup({tr_intro_release:seen});w=dom.window;
 w.tableRecBuild={platform:'iOS',version:'1.0',number:'25.1'};
 w.eval(code);w.TableRecIntro.maybeOpen();
@@ -54,8 +54,15 @@ w.tableRecBuild={platform:'iOS',version:'1.0',number:'25.1'};w.eval(code);w.Tabl
 assert(!w.document.getElementById('trIntro'));dom.window.close();
 dom=setup({tr_intro_release:buildSeen});w=dom.window;
 w.tableRecBuild={platform:'iOS',version:'1.0',number:'26.1'};w.eval(code);w.TableRecIntro.maybeOpen();
-assert(!w.document.getElementById('trIntro'));w.TableRecIntro.open('news');
-assert.equal(w.document.getElementById('triVersion').textContent,'Version 1.0 · Build 26.1');dom.window.close();
+assert.equal(w.document.getElementById('triVersion').textContent,'Version 1.0 · Build 26.1');
+w.TableRecIntro.close();const build26Seen=w.localStorage.getItem('tr_intro_release');dom.window.close();
+dom=setup({tr_intro_release:build26Seen});w=dom.window;
+w.tableRecBuild={platform:'iOS',version:'1.0',number:'26.1'};w.eval(code);w.TableRecIntro.maybeOpen();
+assert(!w.document.getElementById('trIntro'));dom.window.close();
+// The launch element is retained with display:none on later app launches.
+dom=setup({tr_intro_release:'older-release'});w=dom.window;
+w.document.body.insertAdjacentHTML('beforeend','<div id="trLaunch" style="display:none"></div>');
+w.TableRecIntro.maybeOpen();assert.equal(w.document.getElementById('triTitle').textContent,'What’s new');dom.window.close();
 dom=setup({tr_intro_release:buildSeen});w=dom.window;
 w.tableRecBuild={platform:'iOS',version:'1.1',number:'67.1'};w.eval(code);w.TableRecIntro.maybeOpen();
 assert.equal(w.document.getElementById('triVersion').textContent,'Version 1.1 · Build 67.1');dom.window.close();

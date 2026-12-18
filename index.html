@@ -2874,19 +2874,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
 
     <div id="founderControlCenter" class="card hidden">
-      <div style="background:#f36f21;color:#fff8f0;border-radius:18px;padding:16px;margin-bottom:12px"><div style="font-size:11px;font-weight:900;letter-spacing:2px">FOUNDER ACCESS</div><div style="font-size:23px;font-weight:950">THE OWNER’S TABLE</div><div style="font-size:12px;margin-top:4px">Your business. Your community.</div></div>
-      <div class="section-title">Business overview</div>
-      <div id="ownerMetricsStatus" class="muted" role="status" style="font-size:12px;margin:8px 0">Select refresh to load available metrics.</div>
-      <div id="ownerMetricsGrid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div>
-      <button class="secondary" onclick="refreshOwnerMetrics()">Refresh overview</button>
-      <div class="section-title" style="margin-top:16px">Financial &amp; API controls</div>
-      <p class="muted" style="font-size:12px">Billing data and global spending controls are not connected yet. Monthly Google budget target: $150 (not an enforced dollar cap).</p>
-      <div class="section-title" style="margin-top:16px">Community management</div>
-      <button class="primary" onclick="openFounderTool('people')">Manage First Round Members</button>
-      <p class="muted" style="font-size:11px">Find a member and open their profile to grant or revoke First Round.</p>
-      <button class="secondary" onclick="openFounderTool('reports')">Review Community Reports</button>
-      <button class="secondary" onclick="openFounderTool('restaurants')">Restaurant Identity Cleanup</button>
-      <button class="secondary" onclick="openFounderTool('badges')">Secret Badge Lab</button>
+      <button id="ownerTableEntry" type="button" class="tr-owner-entry" onclick="openOwnerTable()" aria-haspopup="dialog">
+        <span><span class="tr-owner-kicker">FOUNDER ACCESS</span><strong>THE OWNER’S TABLE</strong><span>Your business. Your community.</span></span><span aria-hidden="true" class="tr-owner-chevron">›</span>
+      </button>
     </div>
     <div id="restaurantCleanupCard" class="card hidden">
       <div class="section-head">
@@ -2962,6 +2952,40 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
     </div>
   </div>
+</div>
+
+<style>
+.tr-owner-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:#f36f21;color:#fff8f0;border:2px solid #c84e0f;border-radius:18px;padding:17px;box-shadow:0 4px 0 #a73c12;font:inherit}
+.tr-owner-entry strong{display:block;font-size:23px;line-height:1.14;font-weight:950;margin:6px 0}
+.tr-owner-entry span{display:block}.tr-owner-kicker{font-size:11px;letter-spacing:1.6px;font-weight:900}
+.tr-owner-chevron{font-size:39px;line-height:1;flex-shrink:0}
+#ownerTableModal{z-index:10044}
+#ownerTableModal>.sheet{display:flex;flex-direction:column;max-height:92dvh;max-width:620px;width:min(100%,620px);padding:0;overflow:hidden;background:var(--sheetBg);color:var(--ink)}
+#ownerTableModal .tr-modal-scroll{display:flex;flex-direction:column;gap:16px;padding:16px}
+.tr-owner-hero{padding:18px;border-radius:20px;background:#f36f21;color:#fff8f0;box-shadow:0 4px 0 #ae4617}
+.tr-owner-hero h2{font-size:27px;line-height:1.1;margin:6px 0;font-weight:950}
+.tr-owner-panel{padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.tr-owner-panel h3{font-size:18px;margin:0 0 8px;font-weight:900}
+.tr-owner-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.tr-owner-stat{border:1px solid var(--line);border-radius:14px;background:var(--card2);padding:12px;min-width:0}
+.tr-owner-stat strong{display:block;font-size:25px;color:var(--ink);font-weight:950;line-height:1.14;overflow-wrap:anywhere}
+.tr-owner-stat span{display:block;font-size:12px;color:var(--muted);margin-top:5px;line-height:1.3}
+.tr-owner-panel p{font-size:13px;line-height:1.45;margin:7px 0;color:var(--muted)}
+.tr-owner-budget{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:9px 0}
+.tr-owner-actions{display:grid;gap:8px}
+#ownerTableModal button:focus-visible,#ownerTableEntry:focus-visible{outline:3px solid var(--gold2);outline-offset:3px}
+</style>
+<div id="ownerTableModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ownerTableTitle" onclick="if(event.target===this)closeOwnerTable()">
+ <div class="sheet">
+  <div class="tr-modal-toolbar"><button class="secondary tr-close-control" style="width:auto" onclick="closeOwnerTable(true)">Back</button><strong>Owner dashboard</strong><button class="secondary tr-close-control" style="width:auto" onclick="closeOwnerTable(false)">Close</button></div>
+  <div class="tr-modal-scroll">
+   <div class="tr-owner-hero"><div class="tr-owner-kicker">FOUNDER ACCESS</div><h2 id="ownerTableTitle" tabindex="-1">THE OWNER’S TABLE</h2><div>Your business. Your community.</div></div>
+   <section class="tr-owner-panel"><h3>Business overview</h3><p id="ownerMetricsStatus" role="status" aria-live="polite">Loading company totals…</p><div id="ownerMetricsGrid" class="tr-owner-grid"></div><button id="ownerRefreshButton" class="secondary" onclick="refreshOwnerMetrics()">Refresh overview</button></section>
+   <section class="tr-owner-panel"><h3>Financial performance</h3><div class="tr-owner-budget"><span>Subscription revenue (MRR)</span><strong>Not connected</strong></div><div class="tr-owner-budget"><span>Restaurant revenue</span><strong>Not connected</strong></div><div class="tr-owner-budget"><span>Merchandise revenue</span><strong>Not connected</strong></div><div class="tr-owner-budget"><span>Expenses / net profit</span><strong>Not connected</strong></div><p>Actual billing integrations are needed. Access grants and First Round members are not paid revenue.</p></section>
+   <section class="tr-owner-panel"><h3>Google spending &amp; API controls</h3><div class="tr-owner-grid"><div class="tr-owner-stat"><strong>$150</strong><span>Monthly spending target</span></div><div class="tr-owner-stat"><strong id="ownerGoogleSpend">—</strong><span>Actual Google spend</span></div><div class="tr-owner-stat"><strong id="ownerHappyCalls">—</strong><span>Happy Hour staging requests this month</span></div><div class="tr-owner-stat"><strong id="ownerHappyStatus">—</strong><span>Happy Hour staging provider status</span></div></div><p id="ownerApiStatus">Billing reporting, global hard limits, alerts and the emergency API shutdown are not connected. No new paid requests are enabled here.</p></section>
+   <section class="tr-owner-panel"><h3>Community management</h3><div class="tr-owner-actions"><button class="primary" onclick="openFounderTool('people')">Manage First Round Members</button><button class="secondary" onclick="openFounderTool('reports')">Review Community Reports</button><button class="secondary" onclick="openFounderTool('restaurants')">Restaurant Identity Cleanup</button><button class="secondary" onclick="openFounderTool('badges')">Secret Badge Lab</button></div></section>
+  </div>
+ </div>
 </div>
 
 <div id="followRequestsModal" class="modal hidden" onclick="if(event.target===this)closeFollowRequests()">
@@ -3391,6 +3415,7 @@ function trSyncAccountState(user=currentUser){
   trAccountStateUserId=id;trAccountStateEpoch++;
   if(typeof trCloseDiggers==="function")trCloseDiggers();
   trCloseReactions();trReactionCancel();document.getElementById("trReactionTip")?.remove();
+  closeOwnerTable(false);document.getElementById("founderControlCenter")?.classList.toggle("hidden",user?.id!==TABLESCORE_OG_USER_ID);
   document.querySelectorAll("[data-reaction-more]").forEach(el=>el.hidden=true);
   equippedBadgeSlugs=[];
   availableBadges=[...STARTER_BADGES];
@@ -9346,40 +9371,105 @@ function unlockBackgroundScroll(){
   window.scrollTo(0,modalScrollLockY);
 }
 
-let ownerMetricsRequest=0;
-async function refreshOwnerMetrics(){
-  const request=++ownerMetricsRequest;
-  const status=document.getElementById("ownerMetricsStatus"),grid=document.getElementById("ownerMetricsGrid");
-  if(!status||!grid)return;
+let ownerMetricsRequest=0,ownerSettingsScroll=0;
+function ownerTableVisible(){const modal=document.getElementById("ownerTableModal");return !!modal&&!modal.classList.contains("hidden");}
+function resetOwnerTableValues(){
+  document.getElementById("ownerMetricsGrid")?.replaceChildren();
+  for(const id of ["ownerHappyCalls","ownerHappyStatus","ownerGoogleSpend"]){const el=document.getElementById(id);if(el)el.textContent="—";}
+  const status=document.getElementById("ownerMetricsStatus");if(status)status.textContent="Loading company totals…";
+  const refresh=document.getElementById("ownerRefreshButton");if(refresh)refresh.disabled=false;
+}
+function openOwnerTable(){
+  if(!isOGAccount())return;
+  const settings=document.getElementById("settingsModal"),modal=document.getElementById("ownerTableModal");
+  if(!modal)return;
+  ownerSettingsScroll=settings?.querySelector(".tr-modal-scroll")?.scrollTop||0;
+  settings?.classList.add("hidden");
+  lockBackgroundScroll();
+  resetOwnerTableValues();tableRecOpenModalFluid(modal);
+  const scroller=modal.querySelector(".tr-modal-scroll");if(scroller)scroller.scrollTop=0;
+  requestAnimationFrame(()=>document.getElementById("ownerTableTitle")?.focus({preventScroll:true}));
+  void refreshOwnerMetrics();
+}
+function closeOwnerTable(returnToSettings=false){
+  ++ownerMetricsRequest;
+  const modal=document.getElementById("ownerTableModal");
+  const wasOpen=modal&&!modal.classList.contains("hidden");
+  modal?.classList.add("hidden");resetOwnerTableValues();
+  if(!wasOpen)return;
+  if(returnToSettings&&isOGAccount()){
+    const settings=document.getElementById("settingsModal");settings?.classList.remove("hidden");
+    const scroller=settings?.querySelector(".tr-modal-scroll");if(scroller)scroller.scrollTop=ownerSettingsScroll;
+    document.getElementById("ownerTableEntry")?.focus({preventScroll:true});
+  }else if(!document.querySelector(".modal:not(.hidden)"))unlockBackgroundScroll();
+}
+function renderOwnerMetrics(data,source){
+  const grid=document.getElementById("ownerMetricsGrid"),status=document.getElementById("ownerMetricsStatus");
+  if(!grid||!status||!isOGAccount()||!ownerTableVisible())return;
   grid.replaceChildren();
-  if(!isOGAccount()){status.textContent="";return;}
-  const ownerId=currentUser.id;
-  status.textContent="Loading overview…";
+  const metrics=[
+    ["Registered accounts",data.registered_accounts],["Confirmed accounts",data.confirmed_accounts],
+    ["Signed in (30 days)",data.signed_in_30d],["New accounts (7 days)",data.new_7d],
+    ["First Round members",data.first_round_members],["Active Pro access grants",data.active_pro_grants],
+    [source==="snapshot"?"Visible ratings":"Ratings",data.ratings],[source==="snapshot"?"Visible verified visits":"Verified visits",data.verified_visits],
+    [source==="snapshot"?"Visible restaurants":"Restaurants",data.restaurants]
+  ];
+  for(const [label,n] of metrics){
+    const cell=document.createElement("div");cell.className="tr-owner-stat";
+    const value=document.createElement("strong"),name=document.createElement("span");value.textContent=Number.isSafeInteger(n)&&n>=0?n.toLocaleString():"—";name.textContent=label;cell.append(value,name);grid.append(cell);
+  }
+  const stamp=data.captured_at?new Date(data.captured_at):null;
+  const date=stamp&&Number.isFinite(stamp.getTime())?stamp.toLocaleString():"date unavailable";
+  status.textContent=source==="live"?"Company-wide totals · updated "+date:"Stored account snapshot ("+date+"). Rating and restaurant figures are visible to this account only. Live totals are not connected.";
+  const calls=document.getElementById("ownerHappyCalls"),happy=document.getElementById("ownerHappyStatus");
+  if(calls)calls.textContent=Number.isSafeInteger(data.happy_staging_requests)&&data.happy_staging_requests>=0?data.happy_staging_requests.toLocaleString():"—";
+  if(happy)happy.textContent=data.happy_staging_enabled===true?"Enabled":data.happy_staging_enabled===false?"Paused":"—";
+}
+async function refreshOwnerMetrics(){
+  const request=++ownerMetricsRequest,ownerId=currentUser?.id;
+  const status=document.getElementById("ownerMetricsStatus"),refresh=document.getElementById("ownerRefreshButton");
+  if(!status||!isOGAccount()||!ownerTableVisible())return;
+  const current=()=>request===ownerMetricsRequest&&currentUser?.id===ownerId&&isOGAccount()&&ownerTableVisible();
+  if(refresh)refresh.disabled=true;
+  status.textContent="Refreshing company totals…";
   try{
-    const results=await Promise.allSettled([
-      db.from("restaurants").select("id",{count:"exact",head:true}),
+    const response=await tableRecRequestDeadline(db.rpc("get_owner_table_overview"),12000,"Overview timed out");
+    if(!current())return;
+    if(!response.error&&response.data&&typeof response.data==="object"){
+      renderOwnerMetrics(response.data,"live");return;
+    }
+    if(!["PGRST202","42883"].includes(response.error?.code))throw response.error||new Error("Overview unavailable");
+    // Compatibility with existing production tables. Do not expose a fallback to unlisted accounts.
+    const access=await tableRecRequestDeadline(db.from("founder_control_access").select("user_id").eq("user_id",ownerId).maybeSingle(),10000);
+    if(!current())return;
+    if(access.error||access.data?.user_id!==ownerId)throw new Error("Founder authorization unavailable");
+    const month=new Date().toISOString().slice(0,7)+"-01";
+    const jobs=[
+      db.from("founder_growth_snapshot").select("accounts,new_7d,signed_in_30d,captured_at").eq("id",true).maybeSingle(),
+      db.from("account_marks").select("user_id",{count:"exact",head:true}).eq("mark_type","first_round").eq("is_active",true),
       db.from("ratings").select("id",{count:"exact",head:true}),
-      db.from("ratings").select("id",{count:"exact",head:true}).eq("verified_visit",true)
-    ]);
-    if(request!==ownerMetricsRequest||!isOGAccount()||currentUser.id!==ownerId)return;
-    const labels=["Visible restaurants","Visible ratings","Visible verified visits"];
-    results.forEach((result,i)=>{
-      const cell=document.createElement("div");cell.style.cssText="border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0";
-      const value=document.createElement("div");value.style.cssText="font-size:23px;font-weight:950";
-      value.textContent=result.status==="fulfilled"&&!result.value.error&&Number.isSafeInteger(result.value.count)?result.value.count.toLocaleString():"Unavailable";
-      const label=document.createElement("div");label.className="muted";label.style.fontSize="11px";label.textContent=labels[i];
-      cell.append(value,label);grid.append(cell);
-    });
-    status.textContent="Counts reflect records accessible to this account, not company-wide totals.";
-  }catch(e){if(request===ownerMetricsRequest&&isOGAccount())status.textContent="Overview unavailable. Try again.";}
+      db.from("ratings").select("id",{count:"exact",head:true}).eq("verified_visit",true),
+      db.from("restaurants").select("id",{count:"exact",head:true}),
+      db.from("happy_staging_control").select("enabled").eq("id",true).maybeSingle(),
+      db.from("happy_staging_monthly_budget").select("request_count").eq("month_start",month).maybeSingle()
+    ];
+    const results=await Promise.allSettled(jobs.map(job=>tableRecRequestDeadline(job,10000)));
+    if(!current())return;
+    const get=(i)=>results[i]?.status==="fulfilled"&&!results[i].value.error?results[i].value:null;
+    const snapshot=get(0)?.data||{};
+    renderOwnerMetrics({registered_accounts:snapshot.accounts,new_7d:snapshot.new_7d,signed_in_30d:snapshot.signed_in_30d,captured_at:snapshot.captured_at,first_round_members:get(1)?.count,ratings:get(2)?.count,verified_visits:get(3)?.count,restaurants:get(4)?.count,happy_staging_enabled:get(5)?.data?.enabled,happy_staging_requests:get(6)?.data?.request_count},"snapshot");
+  }catch(e){if(current())status.textContent="Overview could not load. Try Refresh overview.";}
+  finally{if(current()&&refresh)refresh.disabled=false;}
 }
 function openFounderTool(tool){
   if(!isOGAccount())return;
-  if(tool==="people"){closeSettings();openPeopleFinder();}
+  closeOwnerTable(false);
+  if(tool==="people")openPeopleFinder();
   else if(tool==="reports")trOpenModeration();
   else if(tool==="restaurants")openRestaurantCleanup();
   else if(tool==="badges")openSecretBadgeLab();
 }
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&ownerTableVisible()){event.preventDefault();closeOwnerTable(true);}});
 function openSettings(){
   document.getElementById("founderControlCenter")?.classList.toggle("hidden",!isOGAccount());
   document.getElementById("trModeratorControls")?.classList.toggle("hidden",!isOGAccount());
@@ -9407,11 +9497,7 @@ function openSettings(){
     updateSettingsPasswordResetUI();
     updateDeleteVerificationUI();
   },0);
-  const badgeLabCard=document.getElementById("secretBadgeLabCard");
-  if(badgeLabCard)badgeLabCard.classList.toggle("hidden",currentUser.id!==TABLESCORE_OG_USER_ID);
-  const cleanupCard=document.getElementById("restaurantCleanupCard");
-  if(cleanupCard)cleanupCard.classList.toggle("hidden",currentUser.id!==TABLESCORE_OG_USER_ID);
-  if(currentUser.id===TABLESCORE_OG_USER_ID)refreshRestaurantCleanupSummary();
+  // The owner tools now live inside their own dedicated dashboard, not Settings.
   renderTitlePicker();
   document.getElementById("privateAccountToggle").checked=!!profile?.is_private;
   document.getElementById("settingsArea").innerHTML=trCityHtml(profile?.home_city||area||"Not set");

@@ -3,9 +3,10 @@
   'use strict';
   // Change this ID and its copy together for each customer-facing release.
   // Store build numbers can differ across iOS and Android.
-  const releaseNotesId = 'tablerec-1.1';
+  const releaseNotesId = 'tablerec-1.1-owner-and-social';
   const build = window.tableRecBuild;
-  const release = build ? `${releaseNotesId}:${build.version}` : releaseNotesId;
+  // Native installs include the actual store build, so every TestFlight or store update shows notes once.
+  const release = build ? `${releaseNotesId}:${build.platform}:${build.version}:${build.number}` : releaseNotesId;
   function versionLabel() {
     if (build) return `Version ${build.version} · Build ${build.number}`;
     return 'Version ' + (typeof TABLESCORE_VERSION !== 'undefined' ? TABLESCORE_VERSION : '1.0') + ' · Web preview';
@@ -73,9 +74,9 @@
       '<p class="tri-eyebrow">' + (tour ? slide[1] : 'A little fresh sauce') + '</p>' +
       '<h2 id="triTitle" tabindex="-1">' + (tour ? slide[0] : 'What’s new') + '</h2>' +
       (tour ? '' : '<p class="tri-count" id="triVersion"></p>') +
-      '<p class="tri-copy" id="triBody">' + (tour ? slide[2] : 'A smoother start. More time for good food.') + '</p>' +
+      '<p class="tri-copy" id="triBody">' + (tour ? slide[2] : 'Thanks for being part of the first table. Here’s what changed.') + '</p>' +
       (tour ? '<div class="tri-progress" aria-hidden="true">' + slides.map((_, i) => '<span class="tri-dot' + (i === page ? ' active' : '') + '"></span>').join('') + '</div><p class="tri-count">' + (page + 1) + ' of ' + slides.length + '</p>' :
-        '<ul class="tri-notes"><li><strong>Find your people</strong>Find and invite friends from the top of Discover.</li><li><strong>More ways to Run It</strong>Choose Pizza or Tacos, or let Surprise Me pick across cuisines. Sign in to get started.</li><li><strong>Keep the conversation going</strong>Tagged diners appear by their display names in comments. Tap a name to visit their profile.</li></ul>') +
+        '<ul class="tri-notes"><li><strong>A cleaner feed</strong>First Round and founder marks now live on profile pages, keeping the feed focused on food.</li><li><strong>Keep the conversation going</strong>Search for a diner by name or username when mentioning them. Tagged diners appear by their display names in comments.</li><li><strong>Find your people</strong>Find and invite friends from Discover, and revisit your favorite restaurants and ratings.</li></ul>') +
       '<div class="tri-actions">' + (tour && page > 0 ? '<button data-action="back">Back</button>' : '') + '<button class="tri-next" data-action="next">' + (tour ? (page === slides.length - 1 ? 'Let’s eat' : 'Next') : 'Let’s eat') + '</button></div></section>';
     if (!tour) overlay.querySelector('#triVersion').textContent = versionLabel();
     overlay.querySelector('#triTitle').focus();
@@ -105,14 +106,23 @@
     const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
     const query = new URLSearchParams(location.search);
     if (hash.has('access_token') || hash.has('error') || hash.has('type') || query.has('code') || query.has('recovery') || query.has('error')) return true;
-    if (document.body.classList.contains('booting') || document.getElementById('trLaunch') || window.tableRecLocationIntroBusy) return true;
+    const launch = document.getElementById('trLaunch');
+    if (document.body.classList.contains('booting') || (launch && !launch.classList.contains('hidden') && getComputedStyle(launch).display !== 'none') || window.tableRecLocationIntroBusy) return true;
     return [...document.querySelectorAll('.modal, .account-mark-overlay')].some(el => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none');
   }
   function maybeOpen() {
+    clearTimeout(timer);
     if (shownThisSession || read(seenKey) === release || overlay) return;
     if (busy() || document.hidden) { timer = setTimeout(maybeOpen, 1500); return; }
     shownThisSession = true;
     open(returning ? 'news' : 'tour');
   }
   window.TableRecIntro = { open, close, maybeOpen };
+  // Independent startup trigger: even if a noncritical app-init job fails, the
+  // release notice retries safely once the launch screen/task has closed.
+  const start = () => { clearTimeout(timer); timer = setTimeout(maybeOpen, 3200); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true});
+  else start();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+  window.addEventListener('pageshow', start);
 })();
