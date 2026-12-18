@@ -18,6 +18,7 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
     private var owner: String? { defaults.string(forKey: prefix + "owner") }
     private var enabled: Bool { defaults.bool(forKey: prefix + "enabled") }
     private var monitoring = false
+    private var lastCheck = "awaitingVisit"
     private var generation = 0
     private var consentEpoch = 0
     private var visitEpoch = 0
@@ -52,9 +53,9 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
         @unknown default: return "unknown"
         }
     }
-    func restore() {
+    func restore(completion: (() -> Void)? = nil) {
         if enabled { defaults.set(cooldowns(), forKey: prefix + "cooldowns") }
-        refreshMonitoring()
+        refreshMonitoring(completion: completion)
     }
     func syncAccount(_ account: String?) {
         // Never carry opt-in or reminder history to a different or signed-out account.
@@ -67,6 +68,7 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
         defaults.removeObject(forKey: prefix + "owner")
         defaults.removeObject(forKey: prefix + "cooldowns")
         stopMonitoring()
+        lastCheck = "awaitingVisit"
         // Device-wide daily budgets intentionally survive account switches.
         center.getDeliveredNotifications { notifications in
             let ids = notifications.map { $0.request.identifier }.filter { $0.hasPrefix(self.prefix + "notice.") }
@@ -89,14 +91,12 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
                             if granted && self.enabled && self.owner == account && self.consentEpoch == expected {
                                 self.requestLocationPermission()
                             }
-                            self.refreshMonitoring()
-                            self.status(completion)
+                            self.refreshMonitoring { self.status(completion) }
                         }
                     }
                 } else {
                     if self.notificationAllowed(settings.authorizationStatus) { self.requestLocationPermission() }
-                    self.refreshMonitoring()
-                    self.status(completion)
+                    self.refreshMonitoring { self.status(completion) }
                 }
             }
         }
@@ -115,6 +115,7 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
                 completion([
                     "enabled": self.enabled,
                     "monitoring": self.monitoring,
+                    "lastCheck": self.lastCheck,
                     "location": self.authorizationName(self.manager.authorizationStatus),
                     "precise": self.manager.accuracyAuthorization == .fullAccuracy,
                     "notifications": self.notificationAllowed(settings.authorizationStatus),
@@ -124,13 +125,14 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
             }
         }
     }
-    private func refreshMonitoring() {
+    private func refreshMonitoring(completion: (() -> Void)? = nil) {
         guard enabled, owner != nil, authorizedLocation, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else {
-            stopMonitoring(); return
+            stopMonitoring(); completion?(); return
         }
         let expected = generation
         center.getNotificationSettings { settings in
             DispatchQueue.main.async {
+                defer { completion?() }
                 guard self.generation == expected, self.enabled, self.owner != nil, self.authorizedLocation else { return }
                 if self.notificationAllowed(settings.authorizationStatus) {
                     if !self.monitoring { self.manager.startMonitoringVisits(); self.monitoring = true }
@@ -142,6 +144,7 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
         generation += 1
         manager.stopMonitoringVisits()
         monitoring = false
+        lastCheck = "awaitingVisit"
         cancelVisit()
         lastAttemptArrival = nil
     }
@@ -196,13 +199,13 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
         let position = CLLocation(latitude: visit.coordinate.latitude, longitude: visit.coordinate.longitude)
         if visit.departureDate < Date.distantFuture {
             // Departure or region exit invalidates any still-pending notification.
-            if search != nil, let attempted = lastAttemptArrival, abs(visit.arrivalDate.timeIntervalSince(attempted)) < 600 { cancelVisit(); return }
+            if search != nil, let attempted = lastAttemptArrival, abs(visit.arrivalDate.timeIntervalSince(attempted)) < 600 { lastCheck = "departed"; cancelVisit(); return }
             let currentRegion = manager.monitoredRegions.first { $0.identifier == regionID } as? CLCircularRegion
             let center = candidate?.coordinate ?? currentRegion?.center
             let arrival = candidate?.arrival ?? (defaults.object(forKey: prefix + "arrival") as? Date)
             if let point = center, let started = arrival, visit.departureDate >= started,
                position.distance(from: CLLocation(latitude: point.latitude, longitude: point.longitude)) <= 120 {
-                cancelVisit()
+                lastCheck = "departed"; cancelVisit()
             }
             return
         }
@@ -217,12 +220,13 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
         }
     }
     private func handleArrival(_ visit: CLVisit, position: CLLocation) {
+        guard lastAttemptArrival != visit.arrivalDate else { return }
+        lastCheck = "visitReceived"
         guard TableRecReminderPolicy.hasAccurateVisit(visit.horizontalAccuracy),
-              CLLocationCoordinate2DIsValid(visit.coordinate),
-              TableRecReminderPolicy.delay(arrival: visit.arrivalDate, now: Date()) != nil,
-              count("reminders") < TableRecReminderPolicy.maxRemindersPerDay,
-              count("lookups") < TableRecReminderPolicy.maxLookupsPerDay,
-              lastAttemptArrival != visit.arrivalDate else { return }
+              CLLocationCoordinate2DIsValid(visit.coordinate) else { lastCheck = "inaccurate"; return }
+        guard TableRecReminderPolicy.delay(arrival: visit.arrivalDate, now: Date()) != nil else { lastCheck = "stale"; return }
+        guard count("reminders") < TableRecReminderPolicy.maxRemindersPerDay else { lastCheck = "reminderLimit"; return }
+        guard count("lookups") < TableRecReminderPolicy.maxLookupsPerDay else { lastCheck = "lookupLimit"; return }
         let existing = manager.monitoredRegions.first { $0.identifier == regionID } as? CLCircularRegion
         if let existing = existing, existing.contains(visit.coordinate) { return }
         cancelVisit()
@@ -237,8 +241,8 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
             DispatchQueue.main.async {
                 guard self.search === lookup else { return }
                 self.search = nil
-                guard self.enabled, self.owner != nil, self.authorizedLocation, self.generation == expected,
-                      let response = response else { return }
+                guard self.enabled, self.owner != nil, self.authorizedLocation, self.generation == expected else { return }
+                guard let response = response else { self.lastCheck = "lookupFailed"; return }
                 let allowed: Set<MKPointOfInterestCategory> = [.restaurant, .cafe, .bakery, .brewery, .winery]
                 let places = response.mapItems.filter { item in
                     guard let category = item.pointOfInterestCategory else { return false }
@@ -247,12 +251,13 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
                 let distances = places.map { item in
                     position.distance(from: CLLocation(latitude: item.placemark.coordinate.latitude, longitude: item.placemark.coordinate.longitude))
                 }
-                guard let index = TableRecReminderPolicy.matchIndex(distances: distances) else { return }
+                guard let index = TableRecReminderPolicy.matchIndex(distances: distances) else { self.lastCheck = "ambiguous"; return }
                 let place = places[index], key = self.venueKey(place)
-                guard let rawName = place.name?.trimmingCharacters(in: .whitespacesAndNewlines), !rawName.isEmpty,
-                      self.canRemind(key) else { return }
+                guard let rawName = place.name?.trimmingCharacters(in: .whitespacesAndNewlines), !rawName.isEmpty else { self.lastCheck = "ambiguous"; return }
+                guard self.canRemind(key) else { self.lastCheck = "cooldown"; return }
                 let name = String(rawName.prefix(100))
                 let point = place.placemark.coordinate
+                self.lastCheck = "regionPending"
                 self.candidate = Candidate(arrival: visit.arrivalDate, key: key, name: name, coordinate: point)
                 let region = CLCircularRegion(center: point, radius: TableRecReminderPolicy.regionRadius, identifier: self.regionID)
                 region.notifyOnEntry = false
@@ -268,7 +273,7 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState, for region: CLRegion) {
         guard region.identifier == regionID, let visit = candidate else { return }
         guard state == .inside, enabled, authorizedLocation, owner != nil, canRemind(visit.key),
-              let delay = TableRecReminderPolicy.delay(arrival: visit.arrival, now: Date()) else { cancelVisit(); return }
+              let delay = TableRecReminderPolicy.delay(arrival: visit.arrival, now: Date()) else { lastCheck = "outside"; cancelVisit(); return }
         candidate = nil
         let expected = generation
         let id = prefix + "notice." + UUID().uuidString
@@ -292,7 +297,8 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
                         if !self.enabled || self.generation != expected || self.defaults.string(forKey: self.prefix + "pending") != id {
                             self.center.removePendingNotificationRequests(withIdentifiers: [id]); return
                         }
-                        if error != nil { self.cancelVisit(); return }
+                        if error != nil { self.lastCheck = "notificationFailed"; self.cancelVisit(); return }
+                        self.lastCheck = "scheduled"
                         // Reserve the cooldown on schedule. Cancelled visits conservatively count
                         // toward limits, so repeat visits cannot spam reminders.
                         var saved = self.cooldowns()
@@ -305,10 +311,10 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
         }
     }
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        if region.identifier == regionID { cancelVisit() }
+        if region.identifier == regionID { lastCheck = "departed"; cancelVisit() }
     }
     func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {
-        if region?.identifier == regionID { cancelVisit() }
+        if region?.identifier == regionID { lastCheck = "regionFailed"; cancelVisit() }
     }
 }
 
@@ -323,8 +329,8 @@ public class TableRecRatingRemindersPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
     @objc func status(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            TableRecRatingReminderService.shared.restore()
-            TableRecRatingReminderService.shared.status { call.resolve($0) }
+            let service = TableRecRatingReminderService.shared
+            service.restore { service.status { call.resolve($0) } }
         }
     }
     @objc func setEnabled(_ call: CAPPluginCall) {
