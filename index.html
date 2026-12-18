@@ -6280,7 +6280,7 @@ function engagementMarkup(ratingId,restaurantId=null){
   const save=restaurantId?`<button id="ratingSaveBtn-${ratingId}" data-restaurant-id="${restaurantId||""}" class="secondary engagement-btn rating-save-btn" onclick="event.stopPropagation();toggleSaveRatingRestaurant('${ratingId}','${restaurantId}')">&#9825; Save</button>`:"";
   return `<div class="engagement-row rating-action-row" onclick="event.stopPropagation()">
     <div class="rating-social-actions">
-      <button id="digBtn-${ratingId}" class="secondary engagement-btn" onclick="toggleDig('${ratingId}')">&#127860; Dig It <span id="digCount-${ratingId}">0</span></button>
+      <button id="digBtn-${ratingId}" class="secondary engagement-btn" onclick="if(!this.dataset.held)toggleDig('${ratingId}');delete this.dataset.held" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()">&#127860; <span data-reaction-label>Dig It</span> <span id="digCount-${ratingId}">0</span></button><button type="button" class="secondary engagement-btn" aria-label="More reactions" onclick="trOpenReactions(this,'${ratingId}')">⌃</button>
       <button class="secondary engagement-btn" onclick="openRatingDetail('${ratingId}')">&#128172; <span id="commentCount-${ratingId}">0</span></button>
     </div>
     ${save}
@@ -6364,6 +6364,20 @@ async function hydrateRatingEngagement(ratingIds){
   await trHydrateDigPreviews(ids,digCounts);
 }
 
+const trReactionChoices=[["dig","🍴","Dig It"],["yum","🤤","Yum"],["love","❤️","Love It"],["fire","🔥","Fire"],["need","👀","Need It"],["gem","💎","Hidden Gem"]];
+let trReactionTimer=0,trReactionOrigin=null;
+function trReactionCancel(){clearTimeout(trReactionTimer);trReactionOrigin=null;}
+function trReactionMove(e){if(trReactionOrigin&&Math.hypot(e.clientX-trReactionOrigin[0],e.clientY-trReactionOrigin[1])>10)trReactionCancel();}
+function trReactionHold(e,button,id){trReactionCancel();delete button.dataset.held;if(e.button!==0)return;trReactionOrigin=[e.clientX,e.clientY];trReactionTimer=setTimeout(()=>{button.dataset.held="1";trOpenReactions(button,id);},450);}
+function trOpenReactions(anchor,id){
+  document.getElementById("trReactionPicker")?.remove();
+  const menu=document.createElement("div");menu.id="trReactionPicker";menu.setAttribute("role","group");menu.setAttribute("aria-label","Choose reaction");
+  menu.style.cssText="position:fixed;z-index:99999;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;background:var(--inputBg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px #0004;width:min(290px,calc(100vw - 24px))";
+  for(const [key,icon,label] of trReactionChoices){const btn=document.createElement("button");btn.className="secondary";btn.style.cssText="margin:0;padding:8px 3px;font-size:11px";btn.textContent=icon+" "+label;btn.disabled=key!=="dig";btn.title=key==="dig"?"Dig It":"Requires reaction backend";btn.onclick=()=>{menu.remove();toggleDig(id);};menu.append(btn);}
+  const note=document.createElement("div");note.style.cssText="grid-column:1/-1;font-size:11px;text-align:center";note.textContent="Additional reactions are not enabled yet.";menu.append(note);
+  document.body.append(menu);const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(12,Math.min(rect.left,innerWidth-menu.offsetWidth-12))+"px";menu.style.top=Math.max(12,Math.min(rect.top-menu.offsetHeight-8,innerHeight-menu.offsetHeight-12))+"px";
+  const close=e=>{if(!menu.contains(e.target)&&e.target!==anchor){menu.remove();document.removeEventListener("pointerdown",close,true);}};setTimeout(()=>document.addEventListener("pointerdown",close,true),0);
+}
 const tableRecDigLocks=new Set();
 
 function paintDigState(ratingId,isDug,count){
