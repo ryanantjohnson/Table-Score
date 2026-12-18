@@ -29,7 +29,9 @@ public class TableRecNotificationTestPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve([
                 "authorization": self.authorization(settings.authorizationStatus),
                 "banners": settings.alertSetting == .enabled,
-                "lockScreen": settings.lockScreenSetting == .enabled
+                "lockScreen": settings.lockScreenSetting == .enabled,
+                "notificationCenter": settings.notificationCenterSetting == .enabled,
+                "scheduledDelivery": settings.scheduledDeliverySetting == .enabled
             ])
         }
     }
@@ -70,7 +72,10 @@ public class TableRecNotificationTestPlugin: CAPPlugin, CAPBridgedPlugin {
             if let error = error {
                 call.reject(error.localizedDescription)
             } else {
-                call.resolve(["status": "scheduled", "seconds": self.delay])
+                center.getPendingNotificationRequests { requests in
+                    let pending = requests.contains { $0.identifier == self.requestID }
+                    call.resolve(["status": pending ? "scheduled" : "notScheduled", "seconds": self.delay])
+                }
             }
         }
     }
