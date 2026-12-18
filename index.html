@@ -2801,9 +2801,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <div id="trAlertPreferences"></div>
       </div>
       <div class="notification-permission">
-        <div style="font-weight:900">Browser alerts</div>
+        <div id="browserNotificationHeading" style="font-weight:900">Browser alerts</div>
         <div id="browserNotificationStatus" class="muted" style="font-size:10px;line-height:1.4;margin-top:3px">Checking support...</div>
         <button id="browserNotificationBtn" class="secondary" style="margin-top:9px" onclick="requestBrowserNotifications()">Enable Alerts</button>
+      </div>
+      <div id="trNativeAlertTestRow" class="notification-permission hidden">
+        <div style="font-weight:900">Test iPhone notification</div>
+        <div id="trNativeAlertTestStatus" class="muted" role="status" style="font-size:11px;line-height:1.4;margin-top:4px">Schedule an on-device test to check your banner and Lock Screen settings. This does not test remote push.</div>
+        <button id="trNativeAlertTestBtn" class="secondary" style="margin-top:9px" onclick="trScheduleNativeAlertTest()">Send test in 15 seconds</button>
       </div>
     </div>
 
@@ -3416,7 +3421,8 @@ function trSyncAccountState(user=currentUser){
   if(typeof trCloseDiggers==="function")trCloseDiggers();
   trCloseReactions();trReactionCancel();document.getElementById("trReactionTip")?.remove();
   closeOwnerTable(false);document.getElementById("founderControlCenter")?.classList.toggle("hidden",user?.id!==TABLESCORE_OG_USER_ID);
-  document.querySelectorAll("[data-reaction-more]").forEach(el=>el.hidden=true);
+  document.querySelectorAll("[data-reaction-chevron]").forEach(el=>el.hidden=true);
+  document.querySelectorAll("[data-reaction-control]").forEach(el=>{el.setAttribute("aria-haspopup","false");el.setAttribute("aria-expanded","false");});
   equippedBadgeSlugs=[];
   availableBadges=[...STARTER_BADGES];
   availableTitles=[...STARTER_TITLES];
@@ -6307,7 +6313,7 @@ function engagementMarkup(ratingId,restaurantId=null){
   const save=restaurantId?`<button id="ratingSaveBtn-${ratingId}" data-restaurant-id="${restaurantId||""}" class="secondary engagement-btn rating-save-btn" onclick="event.stopPropagation();toggleSaveRatingRestaurant('${ratingId}','${restaurantId}')">&#9825; Save</button>`:"";
   return `<div class="engagement-row rating-action-row" onclick="event.stopPropagation()">
     <div class="rating-social-actions">
-      <button id="digBtn-${ratingId}" class="secondary engagement-btn" onclick="if(!this.dataset.held)toggleDig('${ratingId}');delete this.dataset.held" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointerleave="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()"><span data-reaction-icon>&#127860;</span> <span data-reaction-label>Dig It</span> <span id="digCount-${ratingId}">0</span></button><button type="button" class="secondary engagement-btn" data-reaction-more="${ratingId}" ${trReactionBackend===true?"":"hidden"} aria-label="More reactions (or hold Dig It)" onclick="trOpenReactions(this,'${ratingId}')">⌃</button>
+      <button id="digBtn-${ratingId}" type="button" class="secondary engagement-btn tr-reaction-control" data-reaction-control="${ratingId}" aria-haspopup="${trReactionBackend===true}" aria-expanded="false" onclick="trReactionButtonClick(event,this,'${ratingId}')" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointerleave="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()"><span data-reaction-icon>&#127860;</span> <span data-reaction-label>Dig It</span> <span id="digCount-${ratingId}">0</span><span class="tr-reaction-chevron" data-reaction-chevron ${trReactionBackend===true?"":"hidden"} aria-hidden="true">⌃</span></button>
       <button class="secondary engagement-btn" onclick="openRatingDetail('${ratingId}')">&#128172; <span id="commentCount-${ratingId}">0</span></button>
     </div>
     ${save}
@@ -6394,7 +6400,10 @@ async function hydrateRatingEngagement(ratingIds){
   ids.forEach(id=>{
     if(!tableRecDigLocks.has(id))paintDigState(id,myDigs.get(id)||null,digCounts.get(id)||0);
     if(!cErr)document.querySelectorAll('[id="commentCount-'+id+'"]').forEach(el=>el.textContent=commentCounts.get(id)||0);
-    document.querySelectorAll('[data-reaction-more="'+id+'"]').forEach(el=>el.hidden=trReactionBackend!==true);
+    document.querySelectorAll('[data-reaction-control="'+id+'"]').forEach(el=>{
+      el.setAttribute("aria-haspopup",String(trReactionBackend===true));
+      const arrow=el.querySelector("[data-reaction-chevron]");if(arrow)arrow.hidden=trReactionBackend!==true;
+    });
   });
   updateRatingSaveButtons();
   await trHydrateDigPreviews(ids,digCounts);
@@ -6409,6 +6418,15 @@ function trReactionHold(e,button,id){
   trReactionOrigin=[e.clientX,e.clientY];
   trReactionTimer=setTimeout(()=>{if(!button.isConnected)return;button.dataset.held="1";trOpenReactions(button,id);},450);
 }
+function trReactionButtonClick(e,button,id){
+  if(button.dataset.held){delete button.dataset.held;return;}
+  if(trReactionBackend===true&&(e.detail===0||e.target?.closest?.("[data-reaction-chevron]"))){
+    if(button.getAttribute("aria-expanded")==="true")trCloseReactions();
+    else trOpenReactions(button,id);
+    return;
+  }
+  return toggleDig(id);
+}
 function trCloseReactions(){if(trReactionMenuCleanup)trReactionMenuCleanup();}
 function trOpenReactions(anchor,id){
   if(trReactionBackend!==true)return;
@@ -6420,21 +6438,21 @@ function trOpenReactions(anchor,id){
     const btn=document.createElement("button");btn.type="button";btn.className="secondary";btn.style.cssText="margin:0;padding:8px 3px;font-size:11px";btn.textContent=icon+" "+label;btn.setAttribute("aria-pressed",String(active===key));btn.classList.toggle("dug",active===key);
     btn.onclick=()=>{trCloseReactions();void toggleDig(id,key);};menu.append(btn);
   }
-  document.body.append(menu);const rect=anchor.getBoundingClientRect();
+  document.body.append(menu);anchor.setAttribute("aria-expanded","true");const rect=anchor.getBoundingClientRect();
   menu.style.left=Math.max(12,Math.min(rect.left,innerWidth-menu.offsetWidth-12))+"px";menu.style.top=Math.max(12,Math.min(rect.top-menu.offsetHeight-8,innerHeight-menu.offsetHeight-12))+"px";
   const outside=e=>{if(!menu.contains(e.target)&&!anchor.contains(e.target))trCloseReactions();};
   const keydown=e=>{if(e.key==="Escape"){trCloseReactions();anchor.focus();}};
-  const cleanup=()=>{menu.remove();document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",keydown);window.removeEventListener("resize",cleanup);window.removeEventListener("scroll",cleanup,true);trReactionMenuCleanup=null;};
+  const cleanup=()=>{menu.remove();anchor.setAttribute("aria-expanded","false");document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",keydown);window.removeEventListener("resize",cleanup);window.removeEventListener("scroll",cleanup,true);trReactionMenuCleanup=null;};
   trReactionMenuCleanup=cleanup;document.addEventListener("pointerdown",outside,true);document.addEventListener("keydown",keydown);window.addEventListener("resize",cleanup);window.addEventListener("scroll",cleanup,true);
   try{navigator.vibrate?.(15);}catch(_){}
 }
 function trMaybeTeachReactions(){
   if(trReactionBackend!==true||!currentUser)return;
-  const key="tr_reaction_tip_v1:"+currentUser.id;
+  const key="tr_reaction_tip_v2:"+currentUser.id;
   try{if(localStorage.getItem(key))return;}catch(_){return;}
-  const btn=[...document.querySelectorAll("[data-reaction-more]")].find(el=>!el.hidden&&el.getBoundingClientRect().top>80&&el.getBoundingClientRect().bottom<innerHeight-70);
+  const btn=[...document.querySelectorAll("[data-reaction-control]")].find(el=>el.getAttribute("aria-haspopup")==="true"&&el.getBoundingClientRect().top>80&&el.getBoundingClientRect().bottom<innerHeight-70);
   if(!btn||document.getElementById("trReactionTip"))return;
-  const tip=document.createElement("button");tip.type="button";tip.id="trReactionTip";tip.textContent="Tap to Dig It or hold for more reactions. ×";tip.style.cssText="position:fixed;z-index:99998;background:#f36f21;color:#fff;border:0;border-radius:12px;padding:10px;font-weight:800;font-size:12px;width:min(270px,calc(100vw - 24px));box-shadow:0 4px 16px #0003";
+  const tip=document.createElement("button");tip.type="button";tip.id="trReactionTip";tip.textContent="Tap to Dig It; hold or tap the arrow for all six reactions. ×";tip.style.cssText="position:fixed;z-index:99998;background:#f36f21;color:#fff;border:0;border-radius:12px;padding:10px;font-weight:800;font-size:12px;width:min(270px,calc(100vw - 24px));box-shadow:0 4px 16px #0003";
   document.body.append(tip);const rect=btn.getBoundingClientRect();tip.style.left=Math.max(12,Math.min(rect.left-100,innerWidth-tip.offsetWidth-12))+"px";tip.style.top=Math.max(12,rect.top-tip.offsetHeight-8)+"px";
   const dismiss=()=>{tip.remove();window.removeEventListener("scroll",dismiss,true);};tip.onclick=dismiss;window.addEventListener("scroll",dismiss,true);setTimeout(dismiss,6500);try{localStorage.setItem(key,"1");}catch(_){}
 }
@@ -11287,6 +11305,16 @@ function updateBrowserNotificationUI(){
   const status=document.getElementById("browserNotificationStatus");
   const btn=document.getElementById("browserNotificationBtn");
   if(!status||!btn)return;
+  const native=!!window.Capacitor?.isNativePlatform?.();
+  const heading=document.getElementById("browserNotificationHeading");
+  if(heading)heading.textContent=native?"Device alerts":"Browser alerts";
+  trUpdateNativeAlertTestUI();
+  if(native){
+    status.textContent="In-app notifications are working. Remote push delivery is not connected yet.";
+    btn.classList.add("hidden");
+    return;
+  }
+  btn.classList.remove("hidden");
 
   if(!("Notification" in window)){
     status.textContent="This browser does not support page-level notification alerts. Full background push will come with TableRec's PWA/native notification service.";
@@ -11308,6 +11336,38 @@ function updateBrowserNotificationUI(){
   }
 }
 
+let trNativeAlertTestPending=false,trNativeAlertTestEpoch=0;
+function trUpdateNativeAlertTestUI(){
+  const row=document.getElementById("trNativeAlertTestRow");
+  const status=document.getElementById("trNativeAlertTestStatus");
+  const button=document.getElementById("trNativeAlertTestBtn");
+  if(!row||!status||!button)return;
+  const available=!!currentUser&&isOGAccount()&&!!window.tableRecNativeAlertTest?.available;
+  row.classList.toggle("hidden",!available);
+  if(!available||trNativeAlertTestPending)return;
+  const account=currentUser.id,epoch=++trNativeAlertTestEpoch;
+  window.tableRecNativeAlertTest.status().then(settings=>{
+    if(currentUser?.id!==account||!isOGAccount()||trNativeAlertTestPending||epoch!==trNativeAlertTestEpoch)return;
+    status.textContent=settings.authorization==="denied"
+      ?"Notifications are disabled. Allow them in iPhone Settings → Notifications → TableRec, then return here."
+      :"Schedule an on-device test to check banners and the Lock Screen. Remote push is not connected yet.";
+    button.disabled=settings.authorization==="denied";
+  }).catch(()=>{if(currentUser?.id===account&&!trNativeAlertTestPending&&epoch===trNativeAlertTestEpoch){status.textContent="Could not check notification permissions. Tap to try a device test.";button.disabled=false;}});
+}
+async function trScheduleNativeAlertTest(){
+  if(!currentUser||!isOGAccount()||!window.tableRecNativeAlertTest?.available||trNativeAlertTestPending)return;
+  const button=document.getElementById("trNativeAlertTestBtn"),status=document.getElementById("trNativeAlertTestStatus"),account=currentUser.id;
+  if(!button||!status)return;
+  trNativeAlertTestEpoch++;trNativeAlertTestPending=true;button.disabled=true;status.textContent="Checking iPhone permission…";
+  try{
+    const result=await window.tableRecNativeAlertTest.schedule();
+    if(currentUser?.id!==account||!isOGAccount())return;
+    if(result.status==="scheduled")status.textContent="Test scheduled in "+result.seconds+" seconds. Leave TableRec or lock your phone now. Repeat to test the other display type. This is a local test, not remote push.";
+    else status.textContent="Notifications are disabled. Allow them in iPhone Settings → Notifications → TableRec, then try again.";
+  }catch(error){
+    if(currentUser?.id===account&&isOGAccount())status.textContent="Could not schedule the local test. Check iPhone notification settings and try again.";
+  }finally{trNativeAlertTestPending=false;if(currentUser?.id===account)button.disabled=false;}
+}
 async function requestBrowserNotifications(){
   if(!("Notification" in window))return updateBrowserNotificationUI();
   try{
@@ -12832,7 +12892,9 @@ document.addEventListener("touchcancel",()=>{trPullGesture=null;if(!trRefreshing
 
 
 <style>
-[data-reaction-more][hidden]{display:none!important}
+[data-reaction-chevron][hidden]{display:none!important}
+.tr-reaction-control{display:inline-flex!important;align-items:center;gap:4px;white-space:nowrap}
+.tr-reaction-chevron{padding:4px 2px 4px 5px;font-size:15px;line-height:1;opacity:.85}
 .tr-dig-summary{display:block;width:100%;margin-top:10px;padding:8px 0;border:0;background:none;color:var(--muted);text-align:left;font-size:12px;line-height:1.4;cursor:pointer}
 .tr-dig-summary:hover,.tr-dig-summary:focus-visible{color:var(--gold2);text-decoration:underline}
 #trDiggersModal{z-index:10055}

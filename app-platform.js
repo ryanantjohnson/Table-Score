@@ -108,3 +108,20 @@
     }
   };
 })(window);
+
+/* Explicit iOS local alert diagnostic. Not a remote push registration. */
+(function(root){
+  const cap=root.Capacitor;
+  const available=()=>!!cap?.isNativePlatform?.()&&!!cap?.isPluginAvailable?.('TableRecNotificationTest');
+  root.tableRecNativeAlertTest={
+    get available(){return available();},
+    async status(){
+      if(!available())return {authorization:'unavailable'};
+      return cap.nativePromise('TableRecNotificationTest','status',{});
+    },
+    async schedule(){
+      if(!available())throw new Error('Device notification test is unavailable.');
+      return cap.nativePromise('TableRecNotificationTest','schedule',{});
+    }
+  };
+})(window);

@@ -215,9 +215,11 @@ jobs:
           class TableRecBridgeViewController: CAPBridgeViewController {
               override func capacitorDidLoad() {
                   bridge?.registerPluginInstance(TableRecContactsPlugin())
+                  bridge?.registerPluginInstance(TableRecNotificationTestPlugin())
               }
           }
           SWIFT
+          cp TableRecNotificationTest.swift ios/App/App/TableRecNotificationTest.swift
           ruby <<'RUBY'
           require 'xcodeproj'
           project = Xcodeproj::Project.open('ios/App/App.xcodeproj')
@@ -227,6 +229,8 @@ jobs:
           abort 'Missing App group' unless group
           file = group.files.find { |item| item.path == 'TableRecContacts.swift' } || group.new_file('TableRecContacts.swift')
           app.source_build_phase.add_file_reference(file, true)
+          diagnostic = group.files.find { |item| item.path == 'TableRecNotificationTest.swift' } || group.new_file('TableRecNotificationTest.swift')
+          app.source_build_phase.add_file_reference(diagnostic, true)
           project.save
           RUBY
           python3 - <<'PYTHON'
