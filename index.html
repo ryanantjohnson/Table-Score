@@ -2810,7 +2810,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <div style="font-weight:900">Rating reminders</div>
           <label class="switch"><input id="trRatingReminderToggle" type="checkbox" aria-label="Rating reminders" onchange="trSetRatingReminder(this.checked)"><span class="slider"></span></label>
         </div>
-        <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Optional: get a reminder around 30 minutes into a likely visit to a restaurant, café, or other dining spot. Uses Apple’s visit detection and Apple Maps nearby-place matching. No location history is sent to TableRec. Your notification preview may name the venue. Reminders never verify or post a rating.</div>
+        <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Optional: get a reminder around 30 minutes into a likely visit to a restaurant, café, or other dining spot. Uses Apple’s visit detection and Apple Maps nearby-place matching. iOS decides when to report a visit, so reminders may arrive later or be skipped if a location cannot be matched confidently. No location history is sent to TableRec. Your notification preview may name the venue. Reminders never verify or post a rating.</div>
         <div id="trRatingReminderStatus" role="status" class="muted" style="font-size:11px;line-height:1.4;margin-top:6px">Off</div>
         <button id="trRatingReminderContinue" class="secondary hidden" style="margin-top:8px" onclick="trSetRatingReminder(true)">Continue setup</button>
       </div>
@@ -11571,7 +11571,9 @@ function trPaintRatingReminderState(state){
     return;
   }
   if(!state.precise){status.textContent="Enable Precise Location in iPhone Settings to avoid inaccurate reminders.";return;}
-  status.textContent="Enabled — approximate 30-minute visits. Up to two reminders per day, one per venue per day.";
+  if(!state.monitoring){status.textContent="Permission granted — waiting for visit monitoring to start. Refresh Settings in a moment.";return;}
+  const reasons={awaitingVisit:"Waiting for iOS to report a visit.",visitReceived:"Visit detected; checking whether it is a food establishment.",inaccurate:"Last visit location was not accurate enough.",stale:"Last visit timing could not be confirmed.",lookupLimit:"Daily place lookup limit reached.",reminderLimit:"Daily reminder limit reached.",lookupFailed:"Apple Maps could not return nearby places.",ambiguous:"No single nearby food establishment could be identified confidently.",cooldown:"A reminder for this venue was recently scheduled.",regionPending:"Food establishment matched; checking whether you are still there.",outside:"Could not confirm you were still at the venue.",scheduled:"A rating reminder was scheduled.",departed:"Left the venue; pending reminder cancelled.",regionFailed:"iOS could not monitor the venue.",notificationFailed:"iOS could not schedule the reminder."};
+  status.textContent="Monitoring active — approximate 30-minute visits. "+(reasons[state.lastCheck]||reasons.awaitingVisit)+" Up to two reminders per day.";
 }
 async function trRefreshRatingReminderUI(){
   const row=document.getElementById("trRatingReminderSettings");
@@ -11618,9 +11620,11 @@ function trUpdateNativeAlertTestUI(){
   const account=currentUser.id,epoch=++trNativeAlertTestEpoch;
   window.tableRecNativeAlertTest.status().then(settings=>{
     if(currentUser?.id!==account||!isOGAccount()||trNativeAlertTestPending||epoch!==trNativeAlertTestEpoch)return;
-    status.textContent=settings.authorization==="denied"
-      ?"Notifications are disabled. Allow them in iPhone Settings → Notifications → TableRec, then return here."
-      :"Schedule an on-device test to check banners and the Lock Screen. Remote push is not connected yet.";
+    if(settings.authorization==="denied"){
+      status.textContent="Notifications are disabled. Allow them in iPhone Settings → Notifications → TableRec, then return here.";
+    }else if(["authorized","provisional","ephemeral"].includes(settings.authorization)){
+      status.textContent="iPhone settings: Lock Screen "+(settings.lockScreen?"ON":"OFF")+" · Banners "+(settings.banners?"ON":"OFF")+" · Notification Center "+(settings.notificationCenter?"ON":"OFF")+". "+(settings.scheduledDelivery?"Scheduled Summary may delay alerts. ":"")+"A Focus mode can also silence alerts. This test is local, not remote push.";
+    }else{status.textContent="Tap the test button to request notification permission. Remote push is not connected yet.";}
     button.disabled=settings.authorization==="denied";
   }).catch(()=>{if(currentUser?.id===account&&!trNativeAlertTestPending&&epoch===trNativeAlertTestEpoch){status.textContent="Could not check notification permissions. Tap to try a device test.";button.disabled=false;}});
 }
@@ -11633,6 +11637,7 @@ async function trScheduleNativeAlertTest(){
     const result=await window.tableRecNativeAlertTest.schedule();
     if(currentUser?.id!==account||!isOGAccount())return;
     if(result.status==="scheduled")status.textContent="Test scheduled in "+result.seconds+" seconds. Leave TableRec or lock your phone now. Repeat to test the other display type. This is a local test, not remote push.";
+    else if(result.status==="notScheduled")status.textContent="iPhone did not confirm the test was scheduled. Try again.";
     else status.textContent="Notifications are disabled. Allow them in iPhone Settings → Notifications → TableRec, then try again.";
   }catch(error){
     if(currentUser?.id===account&&isOGAccount())status.textContent="Could not schedule the local test. Check iPhone notification settings and try again.";
