@@ -27,6 +27,7 @@ export function createAPNsTransport({teamId,keyId,privateKey,topic,environment,f
   return tokenPromise;
  }
  return {
+  async validate(){try{await providerToken();return true;}catch{return false;}},
   async send({deviceToken,notificationId,createdAt}) {
    if(!validAPNsDeviceToken(deviceToken)||!UUID.test(notificationId))return {status:"invalid_input"};
    const now=Math.floor(clock()/1000),created=Math.floor(Date.parse(createdAt)/1000);
