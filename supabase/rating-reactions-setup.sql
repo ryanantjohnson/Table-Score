@@ -1,5 +1,7 @@
 -- Apply to a reviewed target only; never run automatically from the iOS build.
--- Staging applied and tested on 2026-12-17. Production has NOT been changed.
+-- Staging and production applied and verified on 2026-12-17 with founder approval.
+-- Production verification preserved all 158 prior Dig It records; all six choices,
+-- switching, removal, and rejection of an invalid choice passed a rollback test.
 begin;
 alter table public.rating_digs add column if not exists reaction_type text not null default 'dig' check (reaction_type in ('dig','yum','love','fire','need','gem'));
 do $$ begin
