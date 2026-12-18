@@ -261,8 +261,7 @@ jobs:
           source, count = re.subn(pattern, r'\1\n        TableRecRatingReminderService.shared.restore()', source, count=1)
           if count != 1:
               raise SystemExit('Expected generated AppDelegate launch hook')
-          # Capacitor's generated callbacks forward APNs registration to its bridge.
-          # Preserve those callbacks and add ours; generate callbacks if absent.
+          # Preserve Capacitor registration callbacks and forward to our native plugin.
           for signature, statement in [
               ('didRegisterForRemoteNotificationsWithDeviceToken', 'TableRecPushService.shared.registered(deviceToken)'),
               ('didFailToRegisterForRemoteNotificationsWithError', 'TableRecPushService.shared.failed()')
@@ -481,7 +480,7 @@ jobs:
           project = Xcodeproj::Project.open('ios/App/App.xcodeproj')
           app = project.targets.find { |target| target.name == 'App' }
           abort 'Missing App target' unless app
-          # Only request the production APNs entitlement if the actual profile permits it.
+          # Request production APNs only if the actual profile permits it.
           push = ENV['TR_SIGNED'] == 'true' && ENV['TR_APNS_ENTITLED'] == 'true'
           info_path = 'ios/App/App/Info.plist'
           info = Xcodeproj::Plist.read_from_path(info_path)
@@ -491,182 +490,7 @@ jobs:
             settings = config.build_settings
             if push
               entitlements = settings['CODE_SIGN_ENTITLEMENTS'] || 'App/TableRecPush.entitlements'
-              abort 'Unexpected entitlements path' if entitlements.include?(' = ENV.fetch('TR_BUNDLE_ID')
-            settings['DEVELOPMENT_TEAM'] = ENV.fetch('TR_TEAM_ID')
-            settings['MARKETING_VERSION'] = ENV.fetch('TR_VERSION')
-            settings['CURRENT_PROJECT_VERSION'] = ENV.fetch('TR_BUILD_NUMBER')
-            settings['TARGETED_DEVICE_FAMILY'] = '1'
-            if ENV['TR_SIGNED'] == 'true'
-              settings['CODE_SIGN_STYLE'] = 'Manual'
-              settings['CODE_SIGN_IDENTITY'] = 'Apple Distribution'
-              settings['PROVISIONING_PROFILE_SPECIFIER'] = ENV.fetch('TR_PROFILE_UUID')
-            end
-          end
-          project.save
-          RUBY
-
-      - name: Archive for physical iPhone
-        working-directory: native
-        env:
-          TR_SIGNED: ${{ inputs.signed_release }}
-        run: |
-          set -euo pipefail
-          set --
-          if [[ "$TR_SIGNED" != true ]]; then
-            set -- CODE_SIGNING_ALLOWED=NO
-          fi
-          xcodebuild -workspace ios/App/App.xcworkspace -scheme App \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath build/TableRec.xcarchive \
-            "$@" archive
-          python3 - <<'PY'
-          import os, plistlib
-          from pathlib import Path
-
-          path = Path('build/TableRec.xcarchive/Products/Applications/App.app/Info.plist')
-          info = plistlib.loads(path.read_bytes())
-          expected = {
-              'CFBundleIdentifier': os.environ['TR_BUNDLE_ID'],
-              'CFBundleShortVersionString': os.environ['TR_VERSION'],
-              'CFBundleVersion': os.environ['TR_BUILD_NUMBER']
-          }
-          for key, value in expected.items():
-              if info.get(key) != value:
-                  raise SystemExit('Unexpected archive metadata: ' + key)
-          if info.get('UIDeviceFamily') != [1]:
-              raise SystemExit('Expected an iPhone-only app.')
-          if not info.get('NSCameraUsageDescription'):
-              raise SystemExit('Camera usage explanation is missing from the archive.')
-          print('Archive bundle ID, version, build number, camera permission and iPhone target verified.')
-          PY
-
-      - name: Export signed App Store IPA
-        if: inputs.signed_release
-        working-directory: native
-        run: |
-          set -euo pipefail
-          xcodebuild -exportArchive -archivePath build/TableRec.xcarchive \
-            -exportOptionsPlist "$RUNNER_TEMP/tablerec-export.plist" \
-            -exportPath build/release
-          mkdir -p release-artifacts
-          python3 - <<'PY'
-          from pathlib import Path
-          import shutil
-
-          files = list(Path('build/release').glob('*.ipa'))
-          if len(files) != 1:
-              raise SystemExit('Expected exactly one exported IPA.')
-          shutil.copyfile(files[0], 'release-artifacts/TableRec.ipa')
-          PY
-          codesign --verify --deep --strict build/TableRec.xcarchive/Products/Applications/App.app
-
-      - name: Save signed IPA
-        if: inputs.signed_release
-        uses: actions/upload-artifact@v4
-        with:
-          name: TableRec-iOS-Release-${{ github.run_id }}-${{ github.run_attempt }}
-          path: native/release-artifacts/TableRec.ipa
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Validate and upload to Apple
-        if: inputs.upload_to_apple
-        env:
-          TR_API_KEY_ID: ${{ secrets.TABLEREC_APPLE_API_KEY_ID }}
-          TR_API_ISSUER_ID: ${{ secrets.TABLEREC_APPLE_API_ISSUER_ID }}
-          TR_API_PRIVATE_KEY: ${{ secrets.TABLEREC_APPLE_API_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os, re, uuid, subprocess
-          from pathlib import Path
-
-          key_id = os.environ['TR_API_KEY_ID']
-          issuer = os.environ['TR_API_ISSUER_ID']
-          if not re.fullmatch(r'[A-Z0-9]{10}', key_id):
-              raise SystemExit('Apple API Key ID must be the 10-character ID for the downloaded key, without spaces.')
-          try:
-              uuid.UUID(issuer)
-          except ValueError:
-              raise SystemExit('Apple API Issuer ID must be the UUID from the Team Keys page.')
-          if issuer != issuer.strip():
-              raise SystemExit('Remove extra spaces from the Apple API Issuer ID.')
-          key = os.environ['TR_API_PRIVATE_KEY'].strip() + '\n'
-          if not key.startswith('-----BEGIN PRIVATE KEY-----\n') or not key.rstrip().endswith('-----END PRIVATE KEY-----'):
-              raise SystemExit('Copy the complete .p8 text, including BEGIN and END lines and original line breaks.')
-          folder = Path.home() / '.appstoreconnect/private_keys'
-          folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-          path = folder / ('AuthKey_' + key_id + '.p8')
-          path.write_text(key)
-          path.chmod(0o600)
-          result = subprocess.run(
-              ['openssl', 'pkey', '-in', str(path), '-noout'],
-              capture_output=True
-          )
-          if result.returncode:
-              raise SystemExit('Invalid Apple API private key. Check the complete downloaded .p8 text.')
-          PY
-          xcrun altool --validate-app -f native/release-artifacts/TableRec.ipa -t ios \
-            --apiKey "$TR_API_KEY_ID" --apiIssuer "$TR_API_ISSUER_ID"
-          xcrun altool --upload-app -f native/release-artifacts/TableRec.ipa -t ios \
-            --apiKey "$TR_API_KEY_ID" --apiIssuer "$TR_API_ISSUER_ID"
-
-      - name: Record result
-        env:
-          TR_SIGNED: ${{ inputs.signed_release }}
-          TR_UPLOAD: ${{ inputs.upload_to_apple }}
-        run: |
-          python3 - <<'PY'
-          import os
-
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as report:
-              report.write('## TableRec iOS build passed\n\n')
-              report.write('Version ' + os.environ['TR_VERSION'] + ', build ' + os.environ['TR_BUILD_NUMBER'] + '.\n\n')
-              if os.environ['TR_SIGNED'] == 'true':
-                  report.write('Signed App Store IPA saved in the run artifacts.\n\n')
-              else:
-                  report.write('Unsigned physical-iPhone archive compiled successfully. It cannot be installed or uploaded.\n\n')
-              if os.environ['TR_UPLOAD'] == 'true':
-                  report.write('Upload command completed. Apple processing must finish before the build appears in TestFlight. This workflow does not submit for App Review or publish the app.\n\n')
-              report.write('Real-device testing of authentication, photos and location remains required.\n')
-          PY
-
-      - name: Remove temporary signing material
-        if: always()
-        run: |
-          if [[ -f "$RUNNER_TEMP/tablerec-signing.keychain-db" ]]; then
-            security delete-keychain "$RUNNER_TEMP/tablerec-signing.keychain-db" || true
-          fi
-          python3 - <<'PY'
-          import os, plistlib
-          from pathlib import Path
-
-          directory = Path(os.environ['RUNNER_TEMP'])
-          profile = directory / 'tablerec-profile.plist'
-          if profile.exists():
-              uuid = plistlib.loads(profile.read_bytes()).get('UUID')
-              if uuid:
-                  for root in [
-                      Path.home() / 'Library/MobileDevice/Provisioning Profiles',
-                      Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles'
-                  ]:
-                      (root / (uuid + '.mobileprovision')).unlink(missing_ok=True)
-          for filename in [
-              'tablerec.p12',
-              'tablerec-distribution.cer',
-              'tablerec-distribution.pem',
-              'tablerec-encrypted-private-key.pem',
-              'tablerec.mobileprovision',
-              'tablerec-profile.plist',
-              'tablerec-export.plist'
-          ]:
-              (directory / filename).unlink(missing_ok=True)
-          folder = Path.home() / '.appstoreconnect/private_keys'
-          if folder.exists():
-              for path in folder.glob('AuthKey_*.p8'):
-                  path.unlink()
-          PY
-) || entitlements.start_with?('/')
+              abort 'Unexpected entitlements path' if entitlements.include?('$') || entitlements.start_with?('/')
               ent_path = File.join('ios/App', entitlements)
               values = File.exist?(ent_path) ? Xcodeproj::Plist.read_from_path(ent_path) : {}
               values['aps-environment'] = 'production'
