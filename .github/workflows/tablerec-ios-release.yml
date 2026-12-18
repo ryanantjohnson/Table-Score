@@ -216,10 +216,13 @@ jobs:
               override func capacitorDidLoad() {
                   bridge?.registerPluginInstance(TableRecContactsPlugin())
                   bridge?.registerPluginInstance(TableRecNotificationTestPlugin())
+                  bridge?.registerPluginInstance(TableRecRatingRemindersPlugin())
               }
           }
           SWIFT
           cp TableRecNotificationTest.swift ios/App/App/TableRecNotificationTest.swift
+          cp TableRecRatingReminders.swift ios/App/App/TableRecRatingReminders.swift
+          cp TableRecRatingReminderPolicy.swift ios/App/App/TableRecRatingReminderPolicy.swift
           ruby <<'RUBY'
           require 'xcodeproj'
           project = Xcodeproj::Project.open('ios/App/App.xcodeproj')
@@ -231,6 +234,10 @@ jobs:
           app.source_build_phase.add_file_reference(file, true)
           diagnostic = group.files.find { |item| item.path == 'TableRecNotificationTest.swift' } || group.new_file('TableRecNotificationTest.swift')
           app.source_build_phase.add_file_reference(diagnostic, true)
+          ['TableRecRatingReminders.swift', 'TableRecRatingReminderPolicy.swift'].each do |name|
+            reference = group.files.find { |item| item.path == name } || group.new_file(name)
+            app.source_build_phase.add_file_reference(reference, true)
+          end
           project.save
           RUBY
           python3 - <<'PYTHON'
@@ -242,7 +249,24 @@ jobs:
           s = s.replace('customClass="CAPBridgeViewController"', 'customClass="TableRecBridgeViewController"')
           s = s.replace('customModule="Capacitor"', 'customModule="App"')
           path.write_text(s)
+          # Core Location may relaunch the app for a visit or region event.
+          # Restore only a previously opted-in local reminder service.
+          import re
+          delegate = Path('ios/App/App/AppDelegate.swift')
+          source = delegate.read_text()
+          pattern = r'(func application\s*\([^)]*didFinishLaunchingWithOptions[^)]*\)\s*->\s*Bool\s*\{)'
+          source, count = re.subn(pattern, r'\1\n        TableRecRatingReminderService.shared.restore()', source, count=1)
+          if count != 1:
+              raise SystemExit('Expected generated AppDelegate launch hook')
+          delegate.write_text(source)
           PYTHON
+
+      - name: Test rating reminder timing and matching policy
+        working-directory: native
+        run: |
+          set -euo pipefail
+          swiftc -parse-as-library TableRecRatingReminderPolicy.swift tests/RatingReminderPolicyTest.swift -o "$RUNNER_TEMP/tablerec-reminder-policy-tests"
+          "$RUNNER_TEMP/tablerec-reminder-policy-tests"
 
       - name: Prepare approved icon and splash
         working-directory: native
@@ -311,7 +335,12 @@ jobs:
               'restaurants, choose RUN IT suggestions, and verify restaurant visits. '
               'You can browse a selected area without sharing your location.'
           )
-          info['NSLocationAlwaysAndWhenInUseUsageDescription'] = info['NSLocationWhenInUseUsageDescription']
+          info['NSLocationAlwaysAndWhenInUseUsageDescription'] = (
+              'If you turn on Rating Reminders, TableRec uses Apple’s visit detection '
+              'and nearby Apple Maps food-place matching to remind you to rate after '
+              'approximately 30 minutes, even when the app is closed. This is optional '
+              'and can be turned off in TableRec Settings.'
+          )
           if 'location' in info.get('UIBackgroundModes', []):
               raise SystemExit('Unexpected background location mode; review before building.')
           info['NSCameraUsageDescription'] = (

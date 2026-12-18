@@ -2805,6 +2805,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <div id="browserNotificationStatus" class="muted" style="font-size:10px;line-height:1.4;margin-top:3px">Checking support...</div>
         <button id="browserNotificationBtn" class="secondary" style="margin-top:9px" onclick="requestBrowserNotifications()">Enable Alerts</button>
       </div>
+      <div id="trRatingReminderSettings" class="notification-permission hidden">
+        <div class="settings-row">
+          <div style="font-weight:900">Rating reminders</div>
+          <label class="switch"><input id="trRatingReminderToggle" type="checkbox" aria-label="Rating reminders" onchange="trSetRatingReminder(this.checked)"><span class="slider"></span></label>
+        </div>
+        <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Optional: get a reminder around 30 minutes into a likely visit to a restaurant, café, or other dining spot. Uses Apple’s visit detection and Apple Maps nearby-place matching. No location history is sent to TableRec. Your notification preview may name the venue. Reminders never verify or post a rating.</div>
+        <div id="trRatingReminderStatus" role="status" class="muted" style="font-size:11px;line-height:1.4;margin-top:6px">Off</div>
+        <button id="trRatingReminderContinue" class="secondary hidden" style="margin-top:8px" onclick="trSetRatingReminder(true)">Continue setup</button>
+      </div>
       <div id="trNativeAlertTestRow" class="notification-permission hidden">
         <div style="font-weight:900">Test iPhone notification</div>
         <div id="trNativeAlertTestStatus" class="muted" role="status" style="font-size:11px;line-height:1.4;margin-top:4px">Schedule an on-device test to check your banner and Lock Screen settings. This does not test remote push.</div>
@@ -3418,6 +3427,7 @@ function trSyncAccountState(user=currentUser){
   const id=user?.id||null;
   if(id===trAccountStateUserId)return trAccountStateEpoch;
   trAccountStateUserId=id;trAccountStateEpoch++;
+  void trSyncRatingReminderAccount(user);
   if(typeof trCloseDiggers==="function")trCloseDiggers();
   trCloseReactions();trReactionCancel();document.getElementById("trReactionTip")?.remove();
   closeOwnerTable(false);document.getElementById("founderControlCenter")?.classList.toggle("hidden",user?.id!==TABLESCORE_OG_USER_ID);
@@ -11337,6 +11347,7 @@ function updateBrowserNotificationUI(){
   const heading=document.getElementById("browserNotificationHeading");
   if(heading)heading.textContent=native?"Device alerts":"Browser alerts";
   trUpdateNativeAlertTestUI();
+  void trRefreshRatingReminderUI();
   if(native){
     status.textContent="In-app notifications are working. Remote push delivery is not connected yet.";
     btn.classList.add("hidden");
@@ -11364,6 +11375,69 @@ function updateBrowserNotificationUI(){
   }
 }
 
+let trRatingReminderRevision=0,trRatingReminderBusy=false;
+function trReminderAccount(user=currentUser){
+  return user&&!user.is_anonymous&&user.id?user.id:null;
+}
+async function trSyncRatingReminderAccount(user=currentUser){
+  const bridge=window.tableRecRatingReminders;
+  if(!bridge?.available)return;
+  try{await bridge.syncAccount(trReminderAccount(user));}catch(error){console.warn("Rating reminder device state:",error?.message||"unavailable");}
+}
+function trPaintRatingReminderState(state){
+  const toggle=document.getElementById("trRatingReminderToggle"),status=document.getElementById("trRatingReminderStatus"),next=document.getElementById("trRatingReminderContinue");
+  if(!toggle||!status||!next)return;
+  toggle.checked=!!state.enabled;
+  toggle.disabled=trRatingReminderBusy||state.supported===false;
+  next.classList.add("hidden");
+  if(state.supported===false){status.textContent="Visit reminders aren’t supported on this device.";return;}
+  if(!state.enabled){status.textContent="Off — no background visit monitoring.";return;}
+  if(!state.notifications){
+    status.textContent="Allow TableRec notifications in iPhone Settings to receive reminders.";
+    if(!state.notificationDenied)next.classList.remove("hidden");
+    return;
+  }
+  if(state.location!=="always"){
+    status.textContent="To receive reminders while TableRec is closed, choose Always for TableRec location access in iPhone Settings.";
+    if(state.location!=="denied")next.classList.remove("hidden");
+    return;
+  }
+  if(!state.precise){status.textContent="Enable Precise Location in iPhone Settings to avoid inaccurate reminders.";return;}
+  status.textContent="Enabled — approximate 30-minute visits. Up to two reminders per day, one per venue per day.";
+}
+async function trRefreshRatingReminderUI(){
+  const row=document.getElementById("trRatingReminderSettings");
+  if(!row)return;
+  const bridge=window.tableRecRatingReminders,account=trReminderAccount();
+  const available=!!account&&!!bridge?.available;
+  row.classList.toggle("hidden",!available);
+  if(!available||trRatingReminderBusy)return;
+  const revision=++trRatingReminderRevision;
+  try{
+    const state=await bridge.status();
+    if(revision===trRatingReminderRevision&&account===trReminderAccount()&&!trRatingReminderBusy)trPaintRatingReminderState(state);
+  }catch(error){if(revision===trRatingReminderRevision&&account===trReminderAccount())document.getElementById("trRatingReminderStatus").textContent="Could not check device permissions. Try again.";}
+}
+async function trSetRatingReminder(enabled){
+  const account=trReminderAccount(),bridge=window.tableRecRatingReminders;
+  if(!account||!bridge?.available||trRatingReminderBusy)return;
+  const revision=++trRatingReminderRevision;
+  trRatingReminderBusy=true;
+  const toggle=document.getElementById("trRatingReminderToggle"),status=document.getElementById("trRatingReminderStatus"),next=document.getElementById("trRatingReminderContinue");
+  toggle.disabled=true;next.disabled=true;status.textContent=enabled?"Checking notification and location permissions…":"Stopping visit reminders…";
+  try{
+    const state=await bridge.setEnabled(!!enabled,account);
+    if(revision===trRatingReminderRevision&&account===trReminderAccount())trPaintRatingReminderState(state);
+  }catch(error){
+    if(account===trReminderAccount())status.textContent="Could not update reminder permissions. Reopen Settings to retry.";
+  }finally{
+    trRatingReminderBusy=false;next.disabled=false;toggle.disabled=false;
+    if(account===trReminderAccount())void trRefreshRatingReminderUI();
+  }
+}
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&!document.getElementById("settingsModal")?.classList.contains("hidden"))void trRefreshRatingReminderUI();
+});
 let trNativeAlertTestPending=false,trNativeAlertTestEpoch=0;
 function trUpdateNativeAlertTestUI(){
   const row=document.getElementById("trNativeAlertTestRow");
@@ -12021,6 +12095,7 @@ async function init(){
     console.error("session:",e);
     currentUser=null;
   }
+  void trSyncRatingReminderAccount(currentUser);
 
   let savedScreen=localStorage.getItem("ts_current_screen");
   if(savedScreen==="feed")savedScreen="home";

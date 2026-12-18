@@ -125,3 +125,27 @@
     }
   };
 })(window);
+
+/* iOS visit reminders: only an explicit user opt-in requests permissions. */
+(function(root){
+  const cap=root.Capacitor;
+  const available=()=>!!cap?.isNativePlatform?.()&&!!cap?.isPluginAvailable?.('TableRecRatingReminders');
+  const call=(method,options={})=>cap.nativePromise('TableRecRatingReminders',method,options);
+  let queue=Promise.resolve();
+  const serialize=work=>{
+    const result=queue.then(work);
+    queue=result.catch(()=>{});
+    return result;
+  };
+  root.tableRecRatingReminders={
+    get available(){return available();},
+    async status(){return available()?call('status'):{enabled:false,supported:false};},
+    // Send auth changes immediately, not behind a permission dialog that may be open.
+    async syncAccount(account){if(available())return call('syncAccount',account?{account}:{});},
+    async setEnabled(enabled,account){
+      if(!available())throw new Error('Rating reminders are unavailable.');
+      if(enabled&&!account)throw new Error('Sign in before enabling rating reminders.');
+      return serialize(()=>call('setEnabled',{enabled:!!enabled,account:account||''}));
+    }
+  };
+})(window);
