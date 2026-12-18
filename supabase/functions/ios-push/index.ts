@@ -5,7 +5,8 @@ import {makeHandler} from "./handler.mjs";
 const url=Deno.env.get("SUPABASE_URL")!;
 const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
-const enabled=Deno.env.get("TR_IOS_PUSH_ENABLED")==="true";
+// The database control row is the authoritative opt-in gate; the optional environment switch can additionally disable delivery.
+const enabled=Deno.env.get("TR_IOS_PUSH_ENABLED")!=="false";
 let transport: ReturnType<typeof createAPNsTransport>|undefined;
 if(enabled){
  try{
@@ -15,6 +16,8 @@ if(enabled){
    privateKey:Deno.env.get("TR_APNS_PRIVATE_KEY"),topic:"com.ryanantjohnson.tablerec",
    environment:"production",fetcher:(url: string,opts: RequestInit)=>fetch(url,{...opts,client})
   });
+  if(!await transport.validate()){transport=undefined;console.error("APNs signing key invalid or missing");}
+  else console.info("APNs production signing key initialized");
  }catch{console.error("APNs transport configuration unavailable");}
 }
 async function rpc(name:string,args:Record<string,unknown>={}){
@@ -23,7 +26,11 @@ async function rpc(name:string,args:Record<string,unknown>={}){
  return data;
 }
 Deno.serve(makeHandler({
- enabled,dispatchSecret:Deno.env.get("TR_IOS_PUSH_DISPATCH_SECRET")||"",
+ enabled,
+ async authorizeDispatcher(time:string|null, signature:string|null){
+  if(!time||!/^\d{10}$/.test(time)||!signature||!/^[0-9a-f]{64}$/.test(signature))return false;
+  return await rpc("tr_ios_push_authorize_dispatch",{p_time:time,p_signature:signature})===true;
+ },
  async verifyUser(authorization:string|null){
   if(!authorization?.startsWith("Bearer "))return null;
   const token=authorization.slice(7);
