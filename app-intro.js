@@ -3,7 +3,7 @@
   'use strict';
   // Change this ID and its copy together for each customer-facing release.
   // Store build numbers can differ across iOS and Android.
-  const releaseNotesId = 'tablerec-1.1-owner-and-social';
+  const releaseNotesId = 'tablerec-1.1-social-and-feedback';
   const build = window.tableRecBuild;
   // Native installs include the actual store build, so every TestFlight or store update shows notes once.
   const release = build ? `${releaseNotesId}:${build.platform}:${build.version}:${build.number}` : releaseNotesId;
@@ -76,7 +76,7 @@
       (tour ? '' : '<p class="tri-count" id="triVersion"></p>') +
       '<p class="tri-copy" id="triBody">' + (tour ? slide[2] : 'Thanks for being part of the first table. Here’s what changed.') + '</p>' +
       (tour ? '<div class="tri-progress" aria-hidden="true">' + slides.map((_, i) => '<span class="tri-dot' + (i === page ? ' active' : '') + '"></span>').join('') + '</div><p class="tri-count">' + (page + 1) + ' of ' + slides.length + '</p>' :
-        '<ul class="tri-notes"><li><strong>A cleaner feed</strong>First Round and founder marks now live on profile pages. Press and hold Dig It or tap its arrow to choose from six reactions.</li><li><strong>Keep the conversation going</strong>Search for a diner by name or username when mentioning them. Tagged diners appear by their display names in comments.</li><li><strong>Find your people</strong>Find and invite friends from Discover, and revisit your favorite restaurants and ratings.</li></ul>') +
+        '<ul class="tri-notes"><li><strong>A cleaner feed</strong>First Round and founder marks now live on profile pages. Tap the reaction arrow to choose from six food-themed reactions.</li><li><strong>Keep the conversation going</strong>Search for a diner by name or username when mentioning them. Tagged diners appear by their display names in comments.</li><li><strong>We’re listening</strong>Send feedback directly to TableRec from the Suggestion Box in Settings.</li></ul>') +
       '<div class="tri-actions">' + (tour && page > 0 ? '<button data-action="back">Back</button>' : '') + '<button class="tri-next" data-action="next">' + (tour ? (page === slides.length - 1 ? 'Let’s eat' : 'Next') : 'Let’s eat') + '</button></div></section>';
     if (!tour) overlay.querySelector('#triVersion').textContent = versionLabel();
     overlay.querySelector('#triTitle').focus();
