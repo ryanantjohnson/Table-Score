@@ -3165,11 +3165,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
 
     <div class="card" style="margin-top:10px">
-      <div id="ratingRestaurantMap" style="height:300px;border-radius:18px;overflow:hidden;background:#111"></div>
+      <div id="ratingRestaurantMap" style="height:300px;border-radius:18px;overflow:hidden;background:var(--card2);color:var(--ink)" aria-live="polite"></div>
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
-      <button class="secondary" onclick="centerRatingRestaurantMap()">Center Map</button>
+      <button id="ratingRestaurantMapCenter" class="secondary" onclick="centerRatingRestaurantMap()" disabled>Center Map</button>
       <button class="primary" onclick="openRatingRestaurantDirections()">Get Directions</button>
     </div>
 
@@ -9065,6 +9065,32 @@ function enableTableScoreLocation(){
 let ratingLocationRestaurant=null;
 let ratingRestaurantMapInstance=null;
 let ratingRestaurantMapMarker=null;
+let ratingRestaurantMapRequest=0;
+
+function ratingRestaurantHasCoordinates(r){
+  const lat=tableRecCoordinate(r?.latitude),lng=tableRecCoordinate(r?.longitude);
+  return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
+}
+function clearRatingRestaurantMap(){
+  ratingRestaurantMapMarker?.setMap(null);
+  ratingRestaurantMapInstance?.dispose?.();
+  const host=document.getElementById("ratingRestaurantMap");
+  if(host){host.replaceChildren();host._tableRecMap=null;}
+  ratingRestaurantMapMarker=null;
+  ratingRestaurantMapInstance=null;
+  const center=document.getElementById("ratingRestaurantMapCenter");
+  if(center){center.disabled=true;center.style.display="none";}
+}
+function showRatingRestaurantMapFallback(title,message){
+  clearRatingRestaurantMap();
+  const host=document.getElementById("ratingRestaurantMap");
+  if(host){
+    host.style.height="auto";host.style.minHeight="0";
+    host.innerHTML=`<div class="empty" style="padding:24px;color:var(--ink)"><div class="section-title">${esc(title)}</div><p style="font-size:13px;color:var(--muted);line-height:1.5;margin:8px 0 0">${esc(message)}</p></div>`;
+  }
+  const actions=document.getElementById("ratingRestaurantMapCenter")?.parentElement;
+  if(actions)actions.style.gridTemplateColumns="1fr";
+}
 
 function openActiveRatingRestaurantLocation(){
   if(!activeRatingRestaurantId)return alert("Restaurant location is not available for this rating.");
@@ -9073,15 +9099,18 @@ function openActiveRatingRestaurantLocation(){
 
 async function openRatingRestaurantLocation(restaurantId){
   if(!restaurantId)return;
+  const request=++ratingRestaurantMapRequest;
   try{
     const {data,error}=await db.from("restaurants")
       .select("id,name,address,formatted_address,city,state_region,postal_code,latitude,longitude,google_place_id,google_maps_url")
       .eq("id",restaurantId)
       .maybeSingle();
 
+    if(request!==ratingRestaurantMapRequest)return;
     if(error)throw error;
     if(!data)return alert("Restaurant location is not available yet.");
 
+    clearRatingRestaurantMap();
     ratingLocationRestaurant=data;
 
     const title=document.getElementById("ratingLocationTitle");
@@ -9094,24 +9123,23 @@ async function openRatingRestaurantLocation(restaurantId){
     if(title)title.textContent=data.name||"Restaurant";
     if(addressEl)addressEl.textContent=fullAddress||"Location not verified yet";
 
+    const hasCoords=ratingRestaurantHasCoordinates(data);
     if(note){
-      note.textContent=data.google_place_id
-        ? "This location is tied to the restaurant's verified Google Place record."
-        : "This older TableRec restaurant has not been linked to a verified Google Place yet.";
+      note.textContent=!data.google_place_id
+        ? "This restaurant has not been linked to a Google Place yet."
+        : hasCoords?"Location linked to the restaurant’s Google Place record.":"Google Place linked; map coordinates are not available yet.";
     }
 
     const directionsBtn=document.querySelector("#ratingRestaurantLocationModal .primary");
-    if(directionsBtn)directionsBtn.textContent=data.google_place_id?"Get Directions":"Find on Google Maps";
+    if(directionsBtn)directionsBtn.textContent=hasCoords?"Get Directions":data.google_place_id?"Open in Google Maps":"Find on Google Maps";
 
     document.getElementById("ratingRestaurantLocationModal")?.classList.remove("hidden");
 
-    if(Number.isFinite(tableRecCoordinate(data.latitude)) && Number.isFinite(tableRecCoordinate(data.longitude))){
-      await renderRatingRestaurantMap();
+    if(hasCoords){
+      await renderRatingRestaurantMap(request);
     }else{
-      const mapEl=document.getElementById("ratingRestaurantMap");
-      if(mapEl){
-        mapEl.innerHTML='<div class="empty" style="padding:28px"><div class="section-title">Location not linked yet</div><p class="muted" style="font-size:12px">You can still find this restaurant in Google Maps while TableRec verifies its exact location.</p></div>';
-      }
+      showRatingRestaurantMapFallback(data.google_place_id?"Map preview unavailable":"Location not linked yet",
+        data.google_place_id?"Open this restaurant in Google Maps using its linked location.":"Search for this restaurant in Google Maps.");
     }
   }catch(err){
     console.error("rating restaurant location:",err);
@@ -9120,20 +9148,26 @@ async function openRatingRestaurantLocation(restaurantId){
 }
 
 function closeRatingRestaurantLocation(){
+  ratingRestaurantMapRequest++;
+  clearRatingRestaurantMap();
+  ratingLocationRestaurant=null;
   document.getElementById("ratingRestaurantLocationModal")?.classList.add("hidden");
 }
 
-async function renderRatingRestaurantMap(){
+async function renderRatingRestaurantMap(request=ratingRestaurantMapRequest){
   const r=ratingLocationRestaurant;
-  if(!r)return;
+  if(!ratingRestaurantHasCoordinates(r))return;
 
   const lat=tableRecCoordinate(r.latitude), lng=tableRecCoordinate(r.longitude);
-  if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
 
   try{
     await loadGoogleMaps();
+    if(request!==ratingRestaurantMapRequest)return;
     const host=document.getElementById("ratingRestaurantMap");
     if(!host)return;
+    host.style.height="300px";
+    const actions=document.getElementById("ratingRestaurantMapCenter")?.parentElement;
+    if(actions)actions.style.gridTemplateColumns="1fr 1fr";
 
     const center={lat,lng};
 
@@ -9155,13 +9189,15 @@ async function renderRatingRestaurantMap(){
     });
 
     await ratingRestaurantMapInstance.ready;
-    setTimeout(()=>google.maps.event.trigger(ratingRestaurantMapInstance,"resize"),120);
+    if(request!==ratingRestaurantMapRequest)return;
+    const centerBtn=document.getElementById("ratingRestaurantMapCenter");
+    if(centerBtn){centerBtn.disabled=false;centerBtn.style.display="";}
+    const map=ratingRestaurantMapInstance;
+    setTimeout(()=>{if(request===ratingRestaurantMapRequest)google.maps.event.trigger(map,"resize");},120);
   }catch(err){
+    if(request!==ratingRestaurantMapRequest)return;
     console.error("rating map render:",err);
-    const host=document.getElementById("ratingRestaurantMap");
-    if(host){
-      host.innerHTML=`<div class="empty" style="padding:28px"><div class="section-title">Map unavailable</div><p class="muted" style="font-size:12px">${esc(err?.message||"Google Maps could not load.")}</p></div>`;
-    }
+    showRatingRestaurantMapFallback("Map temporarily unavailable","You can still open the restaurant in Google Maps below.");
   }
 }
 
@@ -9175,27 +9211,24 @@ function centerRatingRestaurantMap(){
   }
 }
 
+function ratingRestaurantMapsUrl(r){
+  if(!r)return "";
+  const query=[r.name,r.formatted_address||r.address,r.city,r.state_region].filter(Boolean).join(" ")||"Restaurant";
+  if(ratingRestaurantHasCoordinates(r)){
+    const destination=r.google_place_id?query:`${r.latitude},${r.longitude}`;
+    const params=new URLSearchParams({api:"1",destination});
+    if(r.google_place_id)params.set("destination_place_id",r.google_place_id);
+    return "https://www.google.com/maps/dir/?"+params;
+  }
+  if(r.google_place_id){
+    const params=new URLSearchParams({api:"1",query,query_place_id:r.google_place_id});
+    return "https://www.google.com/maps/search/?"+params;
+  }
+  return "https://www.google.com/maps/search/?"+new URLSearchParams({api:"1",query});
+}
 function openRatingRestaurantDirections(){
-  const r=ratingLocationRestaurant;
-  if(!r)return;
-
-  // Prefer the canonical Google Maps URL when available.
-  if(r.google_maps_url){
-    window.open(r.google_maps_url,"_blank","noopener");
-    return;
-  }
-
-  const lat=tableRecCoordinate(r.latitude), lng=tableRecCoordinate(r.longitude);
-  if(Number.isFinite(lat)&&Number.isFinite(lng)){
-    const q=encodeURIComponent(`${lat},${lng}`);
-    window.open(`https://www.google.com/maps/search/?api=1&query=${q}`,"_blank","noopener");
-    return;
-  }
-
-  const fallback=[r.name,r.formatted_address||r.address,r.city,r.state_region].filter(Boolean).join(" ");
-  if(fallback){
-    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallback)}`,"_blank","noopener");
-  }
+  const url=ratingRestaurantMapsUrl(ratingLocationRestaurant);
+  if(url)window.open(url,"_blank","noopener");
 }
 
 function ratingLocationButtonHtml(restaurantId, city, stateRegion){
