@@ -6369,7 +6369,7 @@ function engagementMarkup(ratingId,restaurantId=null){
   const save=restaurantId?`<button id="ratingSaveBtn-${ratingId}" data-restaurant-id="${restaurantId||""}" class="secondary engagement-btn rating-save-btn" onclick="event.stopPropagation();toggleSaveRatingRestaurant('${ratingId}','${restaurantId}')">&#9825; Save</button>`:"";
   return `<div class="engagement-row rating-action-row" onclick="event.stopPropagation()">
     <div class="rating-social-actions">
-      <button id="digBtn-${ratingId}" type="button" class="secondary engagement-btn tr-reaction-control" data-reaction-control="${ratingId}" aria-haspopup="${trReactionBackend===true}" aria-expanded="false" onclick="trReactionButtonClick(event,this,'${ratingId}')" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointerleave="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()"><span data-reaction-icon>&#127860;</span> <span data-reaction-label>Dig It</span><span class="tr-reaction-chevron" data-reaction-chevron ${trReactionBackend===true?"":"hidden"} aria-hidden="true">⌃</span></button>
+      <button id="digBtn-${ratingId}" type="button" class="secondary engagement-btn tr-reaction-control" data-reaction-control="${ratingId}" aria-haspopup="${trReactionBackend===true}" aria-expanded="false" onclick="trReactionButtonClick(event,this,'${ratingId}')" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointerleave="trReactionCancel()" onpointermove="trReactionMove(event)" onselectstart="return false" oncontextmenu="event.preventDefault();event.stopPropagation();return false"><span data-reaction-icon>&#127860;</span> <span data-reaction-label>Dig It</span><span class="tr-reaction-chevron" data-reaction-chevron ${trReactionBackend===true?"":"hidden"} aria-hidden="true">⌃</span></button>
       <button class="secondary engagement-btn" onclick="openRatingDetail('${ratingId}')">&#128172; <span id="commentCount-${ratingId}">0</span></button>
     </div>
     ${save}
@@ -6467,12 +6467,25 @@ async function hydrateRatingEngagement(ratingIds){
 }
 let trReactionTimer=0,trReactionOrigin=null;
 function trReactionCancel(){clearTimeout(trReactionTimer);trReactionOrigin=null;}
+function trClearReactionSelection(button){
+  // Do not disturb selections in reviews, comments, or other text fields.
+  const selection=window.getSelection?.();
+  if(selection&&!selection.isCollapsed&&(button.contains(selection.anchorNode)||button.contains(selection.focusNode))){
+    selection.removeAllRanges();
+  }
+}
 function trReactionMove(e){if(trReactionOrigin&&Math.hypot(e.clientX-trReactionOrigin[0],e.clientY-trReactionOrigin[1])>10)trReactionCancel();}
 function trReactionHold(e,button,id){
   trReactionCancel();delete button.dataset.held;
   if(e.button!==0||trReactionBackend!==true)return;
+  trClearReactionSelection(button);
   trReactionOrigin=[e.clientX,e.clientY];
-  trReactionTimer=setTimeout(()=>{if(!button.isConnected)return;button.dataset.held="1";trOpenReactions(button,id);},450);
+  trReactionTimer=setTimeout(()=>{
+    if(!button.isConnected)return;
+    trClearReactionSelection(button);
+    button.dataset.held="1";
+    trOpenReactions(button,id);
+  },450);
 }
 function trReactionButtonClick(e,button,id){
   if(button.dataset.held){delete button.dataset.held;return;}
@@ -6488,6 +6501,9 @@ function trOpenReactions(anchor,id){
   if(trReactionBackend!==true)return;
   trCloseReactions();
   const menu=document.createElement("div");menu.id="trReactionPicker";menu.setAttribute("role","group");menu.setAttribute("aria-label","Choose reaction");
+  const preventNativeReactionSelection=e=>{e.preventDefault();e.stopPropagation();};
+  menu.addEventListener("selectstart",preventNativeReactionSelection);
+  menu.addEventListener("contextmenu",preventNativeReactionSelection);
   menu.style.cssText="position:fixed;z-index:99999;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:6px;padding:8px;background:var(--inputBg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px #0004;width:min(310px,calc(100vw - 24px));box-sizing:border-box";
   const active=document.getElementById("digBtn-"+id)?.dataset.reaction||"";
   for(const [key,icon,label] of trReactionChoices){
@@ -13083,6 +13099,10 @@ document.addEventListener("touchcancel",()=>{trPullGesture=null;if(!trRefreshing
 <style>
 [data-reaction-chevron][hidden]{display:none!important}
 .tr-reaction-control{display:inline-flex!important;align-items:center;justify-content:center;gap:4px;white-space:nowrap;width:134px!important;flex:0 0 134px;box-sizing:border-box}
+ /* iOS/WKWebView must not show its text-selection handles or touch callout
+    on interactive reaction controls. Keep normal review/comment text selectable. */
+.tr-reaction-control,.tr-reaction-control *,#trReactionPicker,#trReactionPicker *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-user-drag:none}
+.tr-reaction-control,#trReactionPicker button{touch-action:manipulation}
 .tr-reaction-chevron{padding:4px 2px 4px 5px;font-size:15px;line-height:1;opacity:.85}
 #trReactionPicker .tr-reaction-option{box-sizing:border-box;margin:0!important;padding:5px 3px!important;width:100%!important;min-width:0!important;height:64px!important;min-height:64px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;overflow:hidden;font-size:11px!important;line-height:1.15}
 .tr-reaction-symbol{font-size:20px;line-height:1.1}
