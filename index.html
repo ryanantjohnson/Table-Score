@@ -4911,6 +4911,7 @@ async function openNearbyRestaurantPicker(){
 }
 
 function closeNearbyRestaurantPicker(){
+  restaurantPredictionTarget=null;
   hideRestaurantPredictions();
   document.getElementById("nearbyRestaurantModal").classList.add("hidden");
   if(document.getElementById("restaurantActionModal")?.classList.contains("hidden")){
@@ -4919,6 +4920,7 @@ function closeNearbyRestaurantPicker(){
 }
 
 function setRestaurantFinderMode(mode){
+  restaurantPredictionTarget=null;
   hideRestaurantPredictions();
   restaurantFinderMode=["search","nearby","map"].includes(mode)?mode:"search";
   const searchTab=document.getElementById("placeSearchTab");
@@ -4996,6 +4998,7 @@ function hideRestaurantPredictions(){
 }
 
 function queueRestaurantPredictions(){
+  restaurantPredictionTarget=null;
   clearTimeout(restaurantPredictionTimer);
   restaurantPredictionSeq++;
   const input=document.getElementById("globalRestaurantSearch");
@@ -5052,17 +5055,53 @@ async function loadRestaurantPredictions(query){
 }
 
 let restaurantActionPlace=null;
-function chooseRestaurantPrediction(index){
+let restaurantPredictionTarget=null;
+function restaurantPlaceId(r){return r?.google_place_id||r?.place_id||"";}
+function restaurantPredictionSearchText(r){
+  return [r?.name,r?.address].filter(Boolean).join(", ").slice(0,120);
+}
+async function chooseRestaurantPrediction(index){
   const r=restaurantPredictionRows[index];
   if(!r)return;
+  restaurantPredictionTarget=null;
   if(r.kind==="area"){
     const input=document.getElementById("globalRestaurantSearch");
     if(input)input.value="Restaurants in "+[r.name,r.address].filter(Boolean).join(", ");
     void searchRestaurantsAnywhere();
     return;
   }
-  // Keep the search query/results available so Close can return to them.
-  openRestaurantAction(r);
+  const placeId=restaurantPlaceId(r);
+  const complete=ratingRestaurantHasCoordinates(r)?r:nearbyGoogleRestaurants.find(p=>placeId&&restaurantPlaceId(p)===placeId&&ratingRestaurantHasCoordinates(p));
+  hideRestaurantPredictions();
+  if(complete){
+    openRestaurantAction({...complete,google_place_id:placeId});
+    return;
+  }
+  // Autocomplete returns names and IDs but not map coordinates.
+  // Reuse an exact existing restaurant when possible; never silently create
+  // a new restaurant from an incomplete prediction or issue a new Google call.
+  const sequence=restaurantPredictionSeq;
+  const status=document.getElementById("nearbyRestaurantStatus");
+  const input=document.getElementById("globalRestaurantSearch");
+  const query=restaurantPredictionSearchText(r);
+  if(input)input.value=query;
+  if(status)status.textContent="Checking saved restaurant...";
+  if(placeId){
+    try{
+      const {data,error}=await db.from("restaurants")
+        .select("id,name,google_place_id,address,formatted_address,city,state_region,postal_code,latitude,longitude,google_primary_type,google_primary_type_name,google_maps_url")
+        .eq("google_place_id",placeId).maybeSingle();
+      if(sequence!==restaurantPredictionSeq)return;
+      if(!error&&data&&ratingRestaurantHasCoordinates(data)){
+        if(status)status.textContent="Saved restaurant found.";
+        openRestaurantAction({...r,...data,address:data.formatted_address||data.address||r.address,primary_type:data.google_primary_type||r.primary_type,primary_type_name:data.google_primary_type_name||r.primary_type_name});
+        return;
+      }
+    }catch(err){console.warn("Saved restaurant lookup:",err);}
+  }
+  if(sequence!==restaurantPredictionSeq)return;
+  restaurantPredictionTarget={placeId,query};
+  if(status)status.textContent="Tap Search to load this restaurant’s exact location, then choose the result.";
 }
 function openRestaurantAction(r){
   tableRecPushOrigin();
@@ -5321,6 +5360,8 @@ async function searchRestaurantsAnywhere(){
 
   if(!query)return alert("Enter a restaurant name, city, or address.");
 
+  const target=restaurantPredictionTarget?.query===query?restaurantPredictionTarget:null;
+  restaurantPredictionTarget=null;
   restaurantFinderMode="search";
   if(list)list.innerHTML="";
   retry?.classList.add("hidden");
@@ -5339,6 +5380,11 @@ async function searchRestaurantsAnywhere(){
     if(data?.error)throw new Error(data.error);
 
     nearbyGoogleRestaurants=Array.isArray(data?.restaurants)?data.restaurants:[];
+    if(target?.placeId){
+      // Prioritize the exact suggestion ID, not a similar restaurant name.
+      // The user still chooses the actual search result.
+      nearbyGoogleRestaurants.sort((a,b)=>Number(restaurantPlaceId(b)===target.placeId)-Number(restaurantPlaceId(a)===target.placeId));
+    }
     renderNearbyRestaurantResults("restaurants");
   }catch(err){
     console.error("restaurant search:",err);
@@ -10603,6 +10649,13 @@ async function findOrCreateRestaurant(name){
 
     if(byPlace){
       return byPlace;
+    }
+
+    // An autocomplete prediction is not enough to create a new location.
+    // Require real coordinates for new records; preserve existing restaurant
+    // IDs and unfinished ratings. The user can use the existing Search button.
+    if(!ratingRestaurantHasCoordinates(place)){
+      throw new Error("This restaurant’s exact map location is missing. Choose Change, search for the restaurant, and select the full search result before saving.");
     }
 
     // Only the authenticated creation RPC resolves a new Google identity.
