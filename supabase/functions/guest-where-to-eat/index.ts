@@ -1,3 +1,4 @@
+import { createPlacesGate, restPlacesReserve, checkPlacesPriority, PLACES_CONTROL_MESSAGE } from "../_shared/google-places-control.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { guestCaller, guestBudget } from "../_shared/guest-access.ts";
 
@@ -52,6 +53,7 @@ Deno.serve(async req => {
     const rr=Array.isArray(rd)?rd[0]:rd, remaining=Number(rr?.remaining??0), reset=rr?.reset_at?String(rr.reset_at):null;
     const rateHeaders:Record<string,string>={"X-RateLimit-Limit":String(RATE_LIMIT),"X-RateLimit-Remaining":String(Math.max(0,remaining))}; if(reset)rateHeaders["X-RateLimit-Reset"]=reset;
     if(!rr?.allowed) return json({error:"Too many discovery requests. Please wait a moment and try again."},429,h,{...rateHeaders,"Retry-After":"60"});
+    const placesGate=createPlacesGate({reserve:restPlacesReserve({url,service})});
     const cuisine=String(body?.cuisine||"");
     const cuisineQueries:Record<string,string>={mexican:"Mexican restaurants",burger:"burger restaurants",barbecue:"barbecue restaurants",italian:"Italian restaurants",chinese:"Chinese restaurants",thai:"Thai restaurants",sushi:"sushi restaurants",breakfast:"breakfast and brunch restaurants",sandwich:"sandwich restaurants",indian:"Indian restaurants",mediterranean:"Mediterranean restaurants",american:"American restaurants"};
     if(cuisine&&!cuisineQueries[cuisine])return json({error:"Unknown cuisine"},400,h);
@@ -77,7 +79,7 @@ Deno.serve(async req => {
     async function searchPoint(p:{lat:number;lng:number;radiusM:number}){
       const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),GOOGLE_TIMEOUT_MS);
       try{
-        const res=await fetch("https://places.googleapis.com/v1/places:searchNearby",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":key!,"X-Goog-FieldMask":fieldMask},body:JSON.stringify({includedTypes:["restaurant"],maxResultCount:20,rankPreference:"POPULARITY",locationRestriction:{circle:{center:{latitude:p.lat,longitude:p.lng},radius:p.radiusM}}}),signal:controller.signal});
+        const res=await placesGate.fetch("https://places.googleapis.com/v1/places:searchNearby",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":key!,"X-Goog-FieldMask":fieldMask},body:JSON.stringify({includedTypes:["restaurant"],maxResultCount:20,rankPreference:"POPULARITY",locationRestriction:{circle:{center:{latitude:p.lat,longitude:p.lng},radius:p.radiusM}}}),signal:controller.signal});
         if(!res.ok){console.error("Google Nearby error",res.status);return;}
         const data=await res.json(); for(const place of data?.places||[]) if(place?.id) places.set(place.id,place);
       }catch(e){console.error("Google Nearby request failed",e);}finally{clearTimeout(timer);}
@@ -92,11 +94,12 @@ Deno.serve(async req => {
     async function searchCuisine(textQuery:string,pages:number){
       let pageToken:string|undefined;
       for(let page=0;page<pages;page++){
+        if(placesGate.denied){failures++;break;}
         if(calls>=MAX_SEARCH_POINTS||Date.now()-searchStarted>=20000){failures++;break;}
         calls++;
         const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),GOOGLE_TIMEOUT_MS);
         try{
-          const response=await fetch("https://places.googleapis.com/v1/places:searchText",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":key!,"X-Goog-FieldMask":fieldMask+",nextPageToken"},body:JSON.stringify({textQuery,includedType:"restaurant",strictTypeFiltering:true,pageSize:20,locationRestriction:{rectangle},...(pageToken?{pageToken}:{})}),signal:controller.signal});
+          const response=await placesGate.fetch("https://places.googleapis.com/v1/places:searchText",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":key!,"X-Goog-FieldMask":fieldMask+",nextPageToken"},body:JSON.stringify({textQuery,includedType:"restaurant",strictTypeFiltering:true,pageSize:20,locationRestriction:{rectangle},...(pageToken?{pageToken}:{})}),signal:controller.signal});
           if(!response.ok){failures++;break;}
           const data=await response.json();
           for(const p of data.places||[])if(p.id)places.set(p.id,p);
@@ -111,10 +114,12 @@ Deno.serve(async req => {
       for(let i=0;i<queries.length;i+=3)await Promise.all(queries.slice(i,i+3).map(q=>searchCuisine(q,1)));
       await searchCuisine("restaurants",3);
     }
+    if(placesGate.denied&&!places.size)return json({error:PLACES_CONTROL_MESSAGE,code:"google_places_"+placesGate.denied},503,h,rateHeaders);
     if(!places.size&&failures)return json({error:"Restaurant search is temporarily unavailable. Please try again."},502,h,rateHeaders);
     const priceMap:Record<string,number>={PRICE_LEVEL_FREE:1,PRICE_LEVEL_INEXPENSIVE:1,PRICE_LEVEL_MODERATE:2,PRICE_LEVEL_EXPENSIVE:3,PRICE_LEVEL_VERY_EXPENSIVE:4};
     const restaurants=[...places.values()].map((p:any)=>{const lat=Number(p?.location?.latitude),lng=Number(p?.location?.longitude),dist=Number.isFinite(lat)&&Number.isFinite(lng)?miles(latitude,longitude,lat,lng):9999;return {place_id:p.id,google_place_id:p.id,name:p?.displayName?.text||"Restaurant",address:p?.formattedAddress||"",latitude:lat,longitude:lng,distance_miles:Number(dist.toFixed(2)),primary_type:p?.primaryType||"",type:p?.primaryTypeDisplayName?.text||"Restaurant",types:Array.isArray(p?.types)?p.types:[],price_level:priceMap[p?.priceLevel]??null,google_price_level:p?.priceLevel||null,business_status:p?.businessStatus||null,dine_in:typeof p.dineIn==="boolean"?p.dineIn:null};}).filter((r:any)=>r.distance_miles<=radiusMiles+0.05&&r.business_status!=="CLOSED_PERMANENTLY"&&!/^(gas_station|convenience_store)$/.test(r.primary_type)&&! /\b(cefco|7[- ]eleven|circle k|quiktrip|race ?trac|speedway|love.s travel|pilot travel)\b/i.test(r.name)).slice(0,cuisine?50:500);
     const payload={restaurants,radius_miles:radiusMiles,searched_points:calls,cuisine,partial:failures>0,unique_places:restaurants.length};
+    if(placesGate.denied)return json({...payload,partial:true,cached:false,search_pause:placesGate.denied},200,h,rateHeaders);
     const {error:ce}=await sb.rpc("set_edge_cache",{p_cache_key:cacheKey,p_payload:payload,p_ttl_seconds:failures?30:300}); if(ce)console.error("Cache write error",ce.message);
     return json({...payload,cached:false},200,h,rateHeaders);
   } catch(e){console.error("where-to-eat error",e);return json({error:"Unexpected server error"},500,cors(req.headers.get("origin")));}

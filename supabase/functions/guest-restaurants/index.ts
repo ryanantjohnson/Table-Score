@@ -1,3 +1,4 @@
+import { createPlacesGate, restPlacesReserve, checkPlacesPriority, PLACES_CONTROL_MESSAGE } from "../_shared/google-places-control.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 import { guestCaller, guestBudget } from "../_shared/guest-access.ts";
 
@@ -276,6 +277,7 @@ Deno.serve(async (req) => {
     const remaining = Number(rateRow?.remaining ?? 0);
     const resetAt = rateRow?.reset_at ? String(rateRow.reset_at) : null;
 
+    const placesGate=createPlacesGate({reserve:restPlacesReserve({url:supabaseUrl,service:serviceRoleKey})});
     const rateHeaders: Record<string, string> = {
       "X-RateLimit-Limit": String(RATE_LIMIT_PER_MINUTE),
       "X-RateLimit-Remaining": String(Math.max(remaining, 0)),
@@ -383,12 +385,13 @@ Deno.serve(async (req) => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), GOOGLE_TIMEOUT_MS);
       try {
-        const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+        const response = await placesGate.fetch("https://places.googleapis.com/v1/places:autocomplete", {
           method: "POST",
           headers: {"Content-Type":"application/json","X-Goog-Api-Key":apiKey,"X-Goog-FieldMask":"suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.types"},
           body: JSON.stringify(googleBody), signal: controller.signal,
         });
         const text = await response.text();
+        if (placesGate.denied) return jsonResponse({error:PLACES_CONTROL_MESSAGE,code:"google_places_"+placesGate.denied},503,corsHeaders,rateHeaders);
         if (!response.ok) { console.error("Google Autocomplete error:", response.status, text.slice(0,1000)); return jsonResponse({error:"Restaurant suggestions request failed",status:response.status},502,corsHeaders,rateHeaders); }
         let data:any; try { data=JSON.parse(text); } catch { return jsonResponse({error:"Restaurant suggestions returned an invalid response"},502,corsHeaders,rateHeaders); }
         restaurants=(Array.isArray(data?.suggestions)?data.suggestions:[]).map((s:any)=>{
@@ -400,7 +403,7 @@ Deno.serve(async (req) => {
       // City suggestions require a separate collection request; restaurant arrays remain compatible with older clients.
       const areaController=new AbortController(),areaTimeout=setTimeout(()=>areaController.abort(),GOOGLE_TIMEOUT_MS);
       try{
-        const areaResponse=await fetch("https://places.googleapis.com/v1/places:autocomplete",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":apiKey,"X-Goog-FieldMask":"suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.types"},body:JSON.stringify({input:query,includedPrimaryTypes:["(cities)"]}),signal:areaController.signal});
+        const areaResponse=await placesGate.fetch("https://places.googleapis.com/v1/places:autocomplete",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":apiKey,"X-Goog-FieldMask":"suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.types"},body:JSON.stringify({input:query,includedPrimaryTypes:["(cities)"]}),signal:areaController.signal});
         if(areaResponse.ok){const data=await areaResponse.json();areas=(data.suggestions||[]).map((s:any)=>{const p=s.placePrediction;if(!p?.placeId)return null;return {kind:"area",google_place_id:p.placeId,name:p.structuredFormat?.mainText?.text||query,address:p.structuredFormat?.secondaryText?.text||"",types:p.types||[]};}).filter(Boolean).slice(0,2);}
       }catch{console.warn("City suggestions temporarily unavailable");}finally{clearTimeout(areaTimeout);}
     } else if (mode === "search") {
@@ -415,13 +418,14 @@ Deno.serve(async (req) => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), GOOGLE_TIMEOUT_MS);
       try {
-        const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        const response = await placesGate.fetch("https://places.googleapis.com/v1/places:searchText", {
           method: "POST",
           headers: {"Content-Type":"application/json","X-Goog-Api-Key":apiKey,"X-Goog-FieldMask":fieldMask},
           body: JSON.stringify(googleBody),
           signal: controller.signal,
         });
         const text = await response.text();
+        if (placesGate.denied) return jsonResponse({error:PLACES_CONTROL_MESSAGE,code:"google_places_"+placesGate.denied},503,corsHeaders,rateHeaders);
         if (!response.ok) {
           console.error("Google Places error:", response.status, text.slice(0,1000));
           return jsonResponse({error:"Restaurant search request failed",status:response.status},502,corsHeaders,rateHeaders);
@@ -441,7 +445,7 @@ Deno.serve(async (req) => {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), GOOGLE_TIMEOUT_MS);
         try {
-          const response = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
+          const response = await placesGate.fetch("https://places.googleapis.com/v1/places:searchNearby", {
             method:"POST",
             headers:{"Content-Type":"application/json","X-Goog-Api-Key":apiKey,"X-Goog-FieldMask":fieldMask},
             body:JSON.stringify({
@@ -482,6 +486,10 @@ Deno.serve(async (req) => {
       searched_points: searchedPoints,
     };
 
+    if(placesGate.denied){
+      if(!restaurants.length&&!areas.length)return jsonResponse({error:PLACES_CONTROL_MESSAGE,code:"google_places_"+placesGate.denied},503,corsHeaders,rateHeaders);
+      return jsonResponse({...payload,partial:true,cached:false,search_pause:placesGate.denied},200,corsHeaders,rateHeaders);
+    }
     const ttlSeconds = mode === "autocomplete" ? 120 : mode === "search" ? 300 : 180;
 
     const { error: cacheWriteError } = await supabase.rpc(

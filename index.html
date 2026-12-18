@@ -2995,8 +2995,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <div class="tr-modal-scroll">
    <div class="tr-owner-hero"><div class="tr-owner-kicker">FOUNDER ACCESS</div><h2 id="ownerTableTitle" tabindex="-1">THE OWNER’S TABLE</h2><div>Your business. Your community.</div></div>
    <section class="tr-owner-panel"><h3>Business overview</h3><p id="ownerMetricsStatus" role="status" aria-live="polite">Loading company totals…</p><div id="ownerMetricsGrid" class="tr-owner-grid"></div><button id="ownerRefreshButton" class="secondary" onclick="refreshOwnerMetrics()">Refresh overview</button></section>
+   <section class="tr-owner-panel"><h3>Google spending &amp; API controls</h3><div class="tr-owner-grid"><div class="tr-owner-stat"><strong>$150</strong><span>Monthly spending target (not a hard cap)</span></div><div class="tr-owner-stat"><strong id="ownerGoogleSpend">—</strong><span>Actual Google spend (not connected)</span></div><div class="tr-owner-stat"><strong id="ownerPlacesAttempts">—</strong><span>Places requests reserved this month (UTC)</span></div><div class="tr-owner-stat"><strong id="ownerPlacesActive">—</strong><span>Active search mode</span></div></div>
+   <p id="ownerApiStatus" role="status" aria-live="polite">Checking backend controls…</p>
+   <label for="ownerPlacesMode"><strong>Search control</strong></label><select id="ownerPlacesMode" disabled onchange="renderOwnerPlacesButtons()"><option value="normal">Normal — all eligible users</option><option value="conserve">Cost-saving — Pro priority</option><option value="paused">Emergency pause — no new Places lookups</option></select>
+   <p>Cost-saving restricts new Google Places lookups for free and guest users. Pro retains access within existing limits. Emergency pause stops new server-side Places requests for everyone; existing usable listings, sourced specials, ratings and saved places remain available. Map loads and already authorized requests are separate.</p>
+   <div class="tr-owner-actions"><button class="primary" id="ownerPlacesApply" disabled onclick="setOwnerPlacesMode()">Apply search mode</button><button class="secondary" id="ownerPlacesRefresh" onclick="refreshOwnerPlaces()">Refresh API controls</button></div>
+   <p>Actual billing, automatic dollar thresholds and map-service limits are not connected. Request totals are not billed dollars. Run It website lookup is not enabled by these controls.</p>
+   <div class="tr-owner-grid"><div class="tr-owner-stat"><strong id="ownerHappyCalls">—</strong><span>Happy Hour staging requests this month</span></div><div class="tr-owner-stat"><strong id="ownerHappyStatus">—</strong><span>Happy Hour staging provider status</span></div></div></section>
    <section class="tr-owner-panel"><h3>Financial performance</h3><div class="tr-owner-budget"><span>Subscription revenue (MRR)</span><strong>Not connected</strong></div><div class="tr-owner-budget"><span>Restaurant revenue</span><strong>Not connected</strong></div><div class="tr-owner-budget"><span>Merchandise revenue</span><strong>Not connected</strong></div><div class="tr-owner-budget"><span>Expenses / net profit</span><strong>Not connected</strong></div><p>Actual billing integrations are needed. Access grants and First Round members are not paid revenue.</p></section>
-   <section class="tr-owner-panel"><h3>Google spending &amp; API controls</h3><div class="tr-owner-grid"><div class="tr-owner-stat"><strong>$150</strong><span>Monthly spending target</span></div><div class="tr-owner-stat"><strong id="ownerGoogleSpend">—</strong><span>Actual Google spend</span></div><div class="tr-owner-stat"><strong id="ownerHappyCalls">—</strong><span>Happy Hour staging requests this month</span></div><div class="tr-owner-stat"><strong id="ownerHappyStatus">—</strong><span>Happy Hour staging provider status</span></div></div><p id="ownerApiStatus">Billing reporting, global hard limits, alerts and the emergency API shutdown are not connected. No new paid requests are enabled here.</p></section>
    <section class="tr-owner-panel"><h3>Community management</h3><div class="tr-owner-actions"><button class="primary" onclick="openFounderTool('people')">Manage First Round Members</button><button class="secondary" onclick="openFounderTool('reports')">Review Community Reports</button><button class="secondary" onclick="openFounderTool('restaurants')">Restaurant Identity Cleanup</button><button class="secondary" onclick="openFounderTool('badges')">Secret Badge Lab</button></div></section>
   </div>
  </div>
@@ -9522,6 +9528,66 @@ function unlockBackgroundScroll(){
   window.scrollTo(0,modalScrollLockY);
 }
 
+let ownerPlacesRequest=0,ownerPlacesCurrent=null,ownerPlacesBusy=false;
+const ownerPlacesLabels={normal:"Normal",conserve:"Cost-saving",paused:"Emergency pause"};
+function renderOwnerPlacesButtons(){
+  const select=document.getElementById("ownerPlacesMode"),apply=document.getElementById("ownerPlacesApply"),refresh=document.getElementById("ownerPlacesRefresh");
+  if(!select||!apply||!refresh)return;
+  select.disabled=ownerPlacesBusy||!ownerPlacesCurrent;
+  apply.disabled=select.disabled||select.value===ownerPlacesCurrent;
+  refresh.disabled=ownerPlacesBusy;
+}
+function resetOwnerPlaces(){
+  ++ownerPlacesRequest;ownerPlacesCurrent=null;ownerPlacesBusy=false;
+  for(const id of ["ownerPlacesAttempts","ownerPlacesActive"]){const el=document.getElementById(id);if(el)el.textContent="—";}
+  const status=document.getElementById("ownerApiStatus");if(status)status.textContent="Checking backend controls…";
+  const select=document.getElementById("ownerPlacesMode");if(select)select.value="normal";
+  renderOwnerPlacesButtons();
+}
+function ownerPlacesStillCurrent(request,ownerId){
+  return request===ownerPlacesRequest&&currentUser?.id===ownerId&&isOGAccount()&&ownerTableVisible();
+}
+async function refreshOwnerPlaces(){
+  if(!isOGAccount()||!ownerTableVisible()||ownerPlacesBusy)return;
+  const request=++ownerPlacesRequest,ownerId=currentUser?.id;
+  const status=document.getElementById("ownerApiStatus"),select=document.getElementById("ownerPlacesMode"),active=document.getElementById("ownerPlacesActive"),attempts=document.getElementById("ownerPlacesAttempts");
+  ownerPlacesCurrent=null;ownerPlacesBusy=true;renderOwnerPlacesButtons();
+  status.textContent="Checking backend controls…";active.textContent="—";attempts.textContent="—";
+  try{
+    const month=new Date().toISOString().slice(0,7)+"-01";
+    const [control,usage]=await Promise.all([
+      tableRecRequestDeadline(db.from("tr_google_places_control").select("mode,enforcement_ready,updated_at").eq("id",true).maybeSingle(),10000),
+      tableRecRequestDeadline(db.from("tr_google_places_usage").select("attempts").eq("month_start",month).maybeSingle(),10000)
+    ]);
+    if(!ownerPlacesStillCurrent(request,ownerId))return;
+    if(control.error||!control.data?.enforcement_ready||!Object.prototype.hasOwnProperty.call(ownerPlacesLabels,control.data.mode)){
+      status.textContent="Backend rollout pending or unavailable. Search controls are locked.";
+      return;
+    }
+    ownerPlacesCurrent=control.data.mode;select.value=ownerPlacesCurrent;active.textContent=ownerPlacesLabels[ownerPlacesCurrent];
+    if(!usage.error){const count=usage.data?.attempts??0;if(Number.isSafeInteger(count)&&count>=0)attempts.textContent=count.toLocaleString();}
+    status.textContent="Server-side Places controls connected. Mode: "+ownerPlacesLabels[ownerPlacesCurrent]+".";
+  }catch{if(ownerPlacesStillCurrent(request,ownerId))status.textContent="Could not verify search controls. Refresh to try again.";}
+  finally{if(ownerPlacesStillCurrent(request,ownerId)){ownerPlacesBusy=false;renderOwnerPlacesButtons();}}
+}
+async function setOwnerPlacesMode(){
+  if(!isOGAccount()||!ownerTableVisible()||ownerPlacesBusy||!ownerPlacesCurrent)return;
+  const select=document.getElementById("ownerPlacesMode"),status=document.getElementById("ownerApiStatus"),active=document.getElementById("ownerPlacesActive");
+  const next=select.value,previous=ownerPlacesCurrent;
+  if(!Object.prototype.hasOwnProperty.call(ownerPlacesLabels,next)||next===previous)return;
+  const consequence=next==="paused"?"This stops new server-side Places requests for ALL users, including Pro.":next==="conserve"?"This restricts new Places requests for free and guest users; eligible Pro users keep priority.":"This resumes normal Places search for eligible users within existing limits.";
+  if(!confirm(consequence+" Apply "+ownerPlacesLabels[next]+"?")){select.value=previous;renderOwnerPlacesButtons();return;}
+  const request=++ownerPlacesRequest,ownerId=currentUser?.id;
+  ownerPlacesBusy=true;renderOwnerPlacesButtons();status.textContent="Applying search mode…";
+  try{
+    const response=await tableRecRequestDeadline(db.from("tr_google_places_control").update({mode:next}).eq("id",true).eq("enforcement_ready",true).eq("mode",previous).select("mode,enforcement_ready").maybeSingle(),10000);
+    if(!ownerPlacesStillCurrent(request,ownerId))return;
+    if(response.error||response.data?.mode!==next||response.data?.enforcement_ready!==true)throw new Error("Mode not confirmed");
+    ownerPlacesCurrent=next;active.textContent=ownerPlacesLabels[next];status.textContent="Mode applied: "+ownerPlacesLabels[next]+".";
+    ownerPlacesBusy=false;renderOwnerPlacesButtons();void refreshOwnerPlaces();
+  }catch{if(ownerPlacesStillCurrent(request,ownerId)){ownerPlacesCurrent=null;active.textContent="—";status.textContent="Mode change not confirmed. Refresh API controls before retrying.";}}
+  finally{if(ownerPlacesStillCurrent(request,ownerId)){ownerPlacesBusy=false;renderOwnerPlacesButtons();}}
+}
 let ownerMetricsRequest=0,ownerSettingsScroll=0;
 function ownerTableVisible(){const modal=document.getElementById("ownerTableModal");return !!modal&&!modal.classList.contains("hidden");}
 function resetOwnerTableValues(){
@@ -9537,13 +9603,13 @@ function openOwnerTable(){
   ownerSettingsScroll=settings?.querySelector(".tr-modal-scroll")?.scrollTop||0;
   settings?.classList.add("hidden");
   lockBackgroundScroll();
-  resetOwnerTableValues();tableRecOpenModalFluid(modal);
+  resetOwnerTableValues();resetOwnerPlaces();tableRecOpenModalFluid(modal);
   const scroller=modal.querySelector(".tr-modal-scroll");if(scroller)scroller.scrollTop=0;
   requestAnimationFrame(()=>document.getElementById("ownerTableTitle")?.focus({preventScroll:true}));
-  void refreshOwnerMetrics();
+  void refreshOwnerMetrics();void refreshOwnerPlaces();
 }
 function closeOwnerTable(returnToSettings=false){
-  ++ownerMetricsRequest;
+  ++ownerMetricsRequest;resetOwnerPlaces();
   const modal=document.getElementById("ownerTableModal");
   const wasOpen=modal&&!modal.classList.contains("hidden");
   modal?.classList.add("hidden");resetOwnerTableValues();
