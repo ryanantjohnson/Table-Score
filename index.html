@@ -3390,6 +3390,8 @@ function trSyncAccountState(user=currentUser){
   if(id===trAccountStateUserId)return trAccountStateEpoch;
   trAccountStateUserId=id;trAccountStateEpoch++;
   if(typeof trCloseDiggers==="function")trCloseDiggers();
+  trCloseReactions();trReactionCancel();document.getElementById("trReactionTip")?.remove();
+  document.querySelectorAll("[data-reaction-more]").forEach(el=>el.hidden=true);
   equippedBadgeSlugs=[];
   availableBadges=[...STARTER_BADGES];
   availableTitles=[...STARTER_TITLES];
@@ -6284,7 +6286,7 @@ function engagementMarkup(ratingId,restaurantId=null){
       <button class="secondary engagement-btn" onclick="openRatingDetail('${ratingId}')">&#128172; <span id="commentCount-${ratingId}">0</span></button>
     </div>
     ${save}
-  </div><button type="button" class="tr-dig-summary hidden" data-dig-summary="${ratingId}" onclick="event.stopPropagation();trOpenDiggers('${ratingId}')" aria-label="See who dug this rating"></button>`;
+  </div><button type="button" class="tr-dig-summary hidden" data-dig-summary="${ratingId}" onclick="event.stopPropagation();trOpenDiggers('${ratingId}')" aria-label="See who reacted to this rating"></button>`;
 }
 
 function updateRatingSaveButtons(){
@@ -12744,6 +12746,7 @@ document.addEventListener("touchcancel",()=>{trPullGesture=null;if(!trRefreshing
 
 
 <style>
+[data-reaction-more][hidden]{display:none!important}
 .tr-dig-summary{display:block;width:100%;margin-top:10px;padding:8px 0;border:0;background:none;color:var(--muted);text-align:left;font-size:12px;line-height:1.4;cursor:pointer}
 .tr-dig-summary:hover,.tr-dig-summary:focus-visible{color:var(--gold2);text-decoration:underline}
 #trDiggersModal{z-index:10055}
@@ -12760,7 +12763,7 @@ function trHydrateDigPreviews(ids,counts){
  ids.forEach(id=>document.querySelectorAll(`[data-dig-summary="${id}"]`).forEach(el=>{
   const count=counts.get(id)||0;
   el.classList.toggle("hidden",!count);
-  el.textContent=count===1?"1 person dug this":`${count} people dug this`;
+  el.textContent=trReactionBackend===true?(count===1?"1 person reacted":`${count} people reacted`):(count===1?"1 person dug this":`${count} people dug this`);
  }));
 }
 
@@ -12772,6 +12775,7 @@ function trCloseDiggers(){
  if(wasOpen&&!document.querySelector('.modal:not(.hidden)'))unlockBackgroundScroll();
 }
 function trOpenDiggers(ratingId){
+ document.getElementById("trDiggersTitle").textContent=trReactionBackend===true?"Who reacted":"Who dug it";
  trDiggersRequest++;trDiggersRating=ratingId;trDiggersOffset=0;trDiggersBusy=false;
  document.getElementById("trDiggersList").innerHTML='<div class="muted">Loading people...</div>';
  document.getElementById("trDiggersMore").classList.add("hidden");
