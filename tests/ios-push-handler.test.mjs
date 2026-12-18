@@ -42,3 +42,11 @@ test("dispatch only uses server queued notification and finishes lease",async()=
  const res=await handler(request("dispatch",{token:"attacker supplied"},{ "x-tr-push-dispatch":"x".repeat(48)}));
  assert.equal((await res.json()).accepted,1);assert.deepEqual(finished,{p_id:id,p_lease:session,p_result:"accepted"});
 });
+
+test("scheduler signature has to be verified independently of user auth",async()=>{
+ let claimed=0;const {handler}=setup({authorizeDispatcher:async(t,s)=>t==="1234567890"&&s==="signed",claim:async()=>{claimed++;return [];}});
+ assert.equal((await handler(request("dispatch",{}, {"x-tr-push-dispatch":"x".repeat(48),authorization:"Bearer verified"}))).status,403);
+ assert.equal((await handler(request("dispatch",{}, {"x-tr-push-time":"1234567890","x-tr-push-dispatch":"signed"}))).status,200);assert.equal(claimed,1);
+});
+
+test("signed diagnostics never claims or dispatches jobs",async()=>{const {handler}=setup({claim:async()=>{throw Error("unexpected");}});const r=await handler(request("diagnostics",{}, {"x-tr-push-dispatch":"x".repeat(48)}));assert.equal((await r.json()).status,"configured");});
