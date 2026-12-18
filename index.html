@@ -6280,7 +6280,7 @@ function engagementMarkup(ratingId,restaurantId=null){
   const save=restaurantId?`<button id="ratingSaveBtn-${ratingId}" data-restaurant-id="${restaurantId||""}" class="secondary engagement-btn rating-save-btn" onclick="event.stopPropagation();toggleSaveRatingRestaurant('${ratingId}','${restaurantId}')">&#9825; Save</button>`:"";
   return `<div class="engagement-row rating-action-row" onclick="event.stopPropagation()">
     <div class="rating-social-actions">
-      <button id="digBtn-${ratingId}" class="secondary engagement-btn" onclick="if(!this.dataset.held)toggleDig('${ratingId}');delete this.dataset.held" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()">&#127860; <span data-reaction-label>Dig It</span> <span id="digCount-${ratingId}">0</span></button><button type="button" class="secondary engagement-btn" aria-label="More reactions" onclick="trOpenReactions(this,'${ratingId}')">⌃</button>
+      <button id="digBtn-${ratingId}" class="secondary engagement-btn" onclick="if(!this.dataset.held)toggleDig('${ratingId}');delete this.dataset.held" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointerleave="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()"><span data-reaction-icon>&#127860;</span> <span data-reaction-label>Dig It</span> <span id="digCount-${ratingId}">0</span></button><button type="button" class="secondary engagement-btn" data-reaction-more="${ratingId}" ${trReactionBackend===true?"":"hidden"} aria-label="More reactions (or hold Dig It)" onclick="trOpenReactions(this,'${ratingId}')">⌃</button>
       <button class="secondary engagement-btn" onclick="openRatingDetail('${ratingId}')">&#128172; <span id="commentCount-${ratingId}">0</span></button>
     </div>
     ${save}
@@ -6331,107 +6331,120 @@ async function toggleSaveRatingRestaurant(ratingId,restaurantId){
   }
 }
 
+let trReactionBackend=null;
+let trReactionMenuCleanup=null;
+const trReactionChoices=[["dig","🍴","Dig It"],["yum","🤤","Yum"],["love","❤️","Love It"],["fire","🔥","Fire"],["need","👀","Need It"],["gem","💎","Hidden Gem"]];
+const tableRecDigLocks=new Set();
+
+function trReactionChoice(key){return trReactionChoices.find(item=>item[0]===key)||trReactionChoices[0];}
+function trMissingReactionColumn(error){return !!error&&["42703","PGRST204"].includes(error.code)&&/reaction_type/i.test(error.message||"");}
+
 async function hydrateRatingEngagement(ratingIds){
   const account=currentUser?.id||null,epoch=trAccountStateEpoch;
   const ids=[...new Set((ratingIds||[]).filter(Boolean))];
   if(!ids.length)return;
-
-  const [{data:digs,error:dErr},{data:comments,error:cErr}]=await Promise.all([
-    db.from("rating_digs").select("rating_id,user_id").in("rating_id",ids),
+  const [digResult,{data:comments,error:cErr}]=await Promise.all([
+    (async()=>{
+      if(trReactionBackend!==false){
+        const result=await db.from("rating_digs").select("rating_id,user_id,reaction_type").in("rating_id",ids);
+        if(!result.error){trReactionBackend=true;return result;}
+        if(!trMissingReactionColumn(result.error))return result;
+        trReactionBackend=false;
+      }
+      return db.from("rating_digs").select("rating_id,user_id").in("rating_id",ids);
+    })(),
     db.from("rating_comments").select("rating_id").in("rating_id",ids)
   ]);
-
   if(!trAccountRequestCurrent(account,epoch))return;
-  if(dErr){console.error("rating digs:",dErr);return;}
-  if(cErr){console.error("rating comments:",cErr);return;}
-
-  const digCounts=new Map();
-  const myDigs=new Set();
-  (digs||[]).forEach(d=>{
+  if(digResult.error){console.error("rating digs:",digResult.error);return;}
+  const digCounts=new Map(),myDigs=new Map();
+  (digResult.data||[]).forEach(d=>{
     digCounts.set(d.rating_id,(digCounts.get(d.rating_id)||0)+1);
-    if(currentUser&&d.user_id===currentUser.id)myDigs.add(d.rating_id);
+    if(account&&d.user_id===account)myDigs.set(d.rating_id,trReactionChoice(d.reaction_type)[0]);
   });
-
   const commentCounts=new Map();
   (comments||[]).forEach(c=>commentCounts.set(c.rating_id,(commentCounts.get(c.rating_id)||0)+1));
-
   ids.forEach(id=>{
-    document.querySelectorAll(`[id="digCount-${id}"]`).forEach(el=>el.textContent=digCounts.get(id)||0);
-    document.querySelectorAll(`[id="commentCount-${id}"]`).forEach(el=>el.textContent=commentCounts.get(id)||0);
-    document.querySelectorAll(`[id="digBtn-${id}"]`).forEach(btn=>btn.classList.toggle("dug",myDigs.has(id)));
+    if(!tableRecDigLocks.has(id))paintDigState(id,myDigs.get(id)||null,digCounts.get(id)||0);
+    if(!cErr)document.querySelectorAll('[id="commentCount-'+id+'"]').forEach(el=>el.textContent=commentCounts.get(id)||0);
+    document.querySelectorAll('[data-reaction-more="'+id+'"]').forEach(el=>el.hidden=trReactionBackend!==true);
   });
   updateRatingSaveButtons();
   await trHydrateDigPreviews(ids,digCounts);
+  trMaybeTeachReactions();
 }
-
-const trReactionChoices=[["dig","🍴","Dig It"],["yum","🤤","Yum"],["love","❤️","Love It"],["fire","🔥","Fire"],["need","👀","Need It"],["gem","💎","Hidden Gem"]];
 let trReactionTimer=0,trReactionOrigin=null;
 function trReactionCancel(){clearTimeout(trReactionTimer);trReactionOrigin=null;}
 function trReactionMove(e){if(trReactionOrigin&&Math.hypot(e.clientX-trReactionOrigin[0],e.clientY-trReactionOrigin[1])>10)trReactionCancel();}
-function trReactionHold(e,button,id){trReactionCancel();delete button.dataset.held;if(e.button!==0)return;trReactionOrigin=[e.clientX,e.clientY];trReactionTimer=setTimeout(()=>{button.dataset.held="1";trOpenReactions(button,id);},450);}
+function trReactionHold(e,button,id){
+  trReactionCancel();delete button.dataset.held;
+  if(e.button!==0||trReactionBackend!==true)return;
+  trReactionOrigin=[e.clientX,e.clientY];
+  trReactionTimer=setTimeout(()=>{if(!button.isConnected)return;button.dataset.held="1";trOpenReactions(button,id);},450);
+}
+function trCloseReactions(){if(trReactionMenuCleanup)trReactionMenuCleanup();}
 function trOpenReactions(anchor,id){
-  document.getElementById("trReactionPicker")?.remove();
+  if(trReactionBackend!==true)return;
+  trCloseReactions();
   const menu=document.createElement("div");menu.id="trReactionPicker";menu.setAttribute("role","group");menu.setAttribute("aria-label","Choose reaction");
   menu.style.cssText="position:fixed;z-index:99999;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;background:var(--inputBg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px #0004;width:min(290px,calc(100vw - 24px))";
-  for(const [key,icon,label] of trReactionChoices){const btn=document.createElement("button");btn.className="secondary";btn.style.cssText="margin:0;padding:8px 3px;font-size:11px";btn.textContent=icon+" "+label;btn.disabled=key!=="dig";btn.title=key==="dig"?"Dig It":"Requires reaction backend";btn.onclick=()=>{menu.remove();toggleDig(id);};menu.append(btn);}
-  const note=document.createElement("div");note.style.cssText="grid-column:1/-1;font-size:11px;text-align:center";note.textContent="Additional reactions are not enabled yet.";menu.append(note);
-  document.body.append(menu);const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(12,Math.min(rect.left,innerWidth-menu.offsetWidth-12))+"px";menu.style.top=Math.max(12,Math.min(rect.top-menu.offsetHeight-8,innerHeight-menu.offsetHeight-12))+"px";
-  const close=e=>{if(!menu.contains(e.target)&&e.target!==anchor){menu.remove();document.removeEventListener("pointerdown",close,true);}};setTimeout(()=>document.addEventListener("pointerdown",close,true),0);
-}
-const tableRecDigLocks=new Set();
-
-function paintDigState(ratingId,isDug,count){
-  document.querySelectorAll(`[id="digCount-${ratingId}"]`).forEach(el=>{
-    el.textContent=Math.max(0,Number(count)||0);
-  });
-  document.querySelectorAll(`[id="digBtn-${ratingId}"]`).forEach(btn=>{
-    btn.classList.toggle("dug",!!isDug);
-    btn.setAttribute("aria-pressed",isDug?"true":"false");
-  });
-}
-
-async function toggleDig(ratingId){
-  if(!currentUser){
-    openAccount(()=>toggleDig(ratingId));
-    return;
+  const active=document.getElementById("digBtn-"+id)?.dataset.reaction||"";
+  for(const [key,icon,label] of trReactionChoices){
+    const btn=document.createElement("button");btn.type="button";btn.className="secondary";btn.style.cssText="margin:0;padding:8px 3px;font-size:11px";btn.textContent=icon+" "+label;btn.setAttribute("aria-pressed",String(active===key));btn.classList.toggle("dug",active===key);
+    btn.onclick=()=>{trCloseReactions();void toggleDig(id,key);};menu.append(btn);
   }
+  document.body.append(menu);const rect=anchor.getBoundingClientRect();
+  menu.style.left=Math.max(12,Math.min(rect.left,innerWidth-menu.offsetWidth-12))+"px";menu.style.top=Math.max(12,Math.min(rect.top-menu.offsetHeight-8,innerHeight-menu.offsetHeight-12))+"px";
+  const outside=e=>{if(!menu.contains(e.target)&&!anchor.contains(e.target))trCloseReactions();};
+  const keydown=e=>{if(e.key==="Escape"){trCloseReactions();anchor.focus();}};
+  const cleanup=()=>{menu.remove();document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",keydown);window.removeEventListener("resize",cleanup);window.removeEventListener("scroll",cleanup,true);trReactionMenuCleanup=null;};
+  trReactionMenuCleanup=cleanup;document.addEventListener("pointerdown",outside,true);document.addEventListener("keydown",keydown);window.addEventListener("resize",cleanup);window.addEventListener("scroll",cleanup,true);
+  try{navigator.vibrate?.(15);}catch(_){}
+}
+function trMaybeTeachReactions(){
+  if(trReactionBackend!==true||!currentUser)return;
+  const key="tr_reaction_tip_v1:"+currentUser.id;
+  try{if(localStorage.getItem(key))return;}catch(_){return;}
+  const btn=[...document.querySelectorAll("[data-reaction-more]")].find(el=>!el.hidden&&el.getBoundingClientRect().top>80&&el.getBoundingClientRect().bottom<innerHeight-70);
+  if(!btn||document.getElementById("trReactionTip"))return;
+  const tip=document.createElement("button");tip.type="button";tip.id="trReactionTip";tip.textContent="Tap to Dig It or hold for more reactions. ×";tip.style.cssText="position:fixed;z-index:99998;background:#f36f21;color:#fff;border:0;border-radius:12px;padding:10px;font-weight:800;font-size:12px;width:min(270px,calc(100vw - 24px));box-shadow:0 4px 16px #0003";
+  document.body.append(tip);const rect=btn.getBoundingClientRect();tip.style.left=Math.max(12,Math.min(rect.left-100,innerWidth-tip.offsetWidth-12))+"px";tip.style.top=Math.max(12,rect.top-tip.offsetHeight-8)+"px";
+  const dismiss=()=>{tip.remove();window.removeEventListener("scroll",dismiss,true);};tip.onclick=dismiss;window.addEventListener("scroll",dismiss,true);setTimeout(dismiss,6500);try{localStorage.setItem(key,"1");}catch(_){}
+}
+function paintDigState(ratingId,reaction,count){
+  const choice=trReactionChoice(reaction);
+  document.querySelectorAll('[id="digCount-'+ratingId+'"]').forEach(el=>el.textContent=Math.max(0,Number(count)||0));
+  document.querySelectorAll('[id="digBtn-'+ratingId+'"]').forEach(btn=>{
+    btn.classList.toggle("dug",!!reaction);btn.setAttribute("aria-pressed",reaction?"true":"false");btn.dataset.reaction=reaction||"";
+    const label=btn.querySelector("[data-reaction-label]");if(label)label.textContent=choice[2];
+    const icon=btn.querySelector("[data-reaction-icon]");if(icon)icon.textContent=choice[1];
+  });
+}
+async function toggleDig(ratingId,selected=null){
+  if(!currentUser){openAccount(()=>toggleDig(ratingId,selected));return;}
   if(tableRecDigLocks.has(ratingId))return;
-
-  tableRecDigLocks.add(ratingId);
-  const buttons=[...document.querySelectorAll(`[id="digBtn-${ratingId}"]`)];
-  const wasDug=buttons.some(btn=>btn.classList.contains("dug"));
-  const visibleCount=Number(document.querySelector(`[id="digCount-${ratingId}"]`)?.textContent)||0;
-  const nextDug=!wasDug;
-  const optimisticCount=Math.max(0,visibleCount+(nextDug?1:-1));
-
-  // Give the tap an immediate, stable visual response instead of waiting for
-  // a round trip and a broad card re-hydration.
-  paintDigState(ratingId,nextDug,optimisticCount);
-  buttons.forEach(btn=>btn.disabled=true);
-
+  const account=currentUser.id,epoch=trAccountStateEpoch;
+  if(selected&&selected!=="dig"&&trReactionBackend!==true)return;
+  const buttons=[...document.querySelectorAll('[id="digBtn-'+ratingId+'"]')];
+  const was=buttons.find(btn=>btn.dataset.reaction)?.dataset.reaction||(buttons.some(btn=>btn.classList.contains("dug"))?"dig":null);
+  const visibleCount=Number(document.querySelector('[id="digCount-'+ratingId+'"]')?.textContent)||0;
+  const next=selected?(was===selected?null:selected):(was?null:"dig");
+  const count=Math.max(0,visibleCount+(next?1:0)-(was?1:0));
+  tableRecDigLocks.add(ratingId);paintDigState(ratingId,next,count);buttons.forEach(btn=>btn.disabled=true);
   try{
-    if(nextDug){
-      const {error}=await db.from("rating_digs").upsert(
-        {rating_id:ratingId,user_id:currentUser.id},
-        {onConflict:"rating_id,user_id",ignoreDuplicates:true}
-      );
-      if(error)throw error;
-    }else{
-      const {error}=await db.from("rating_digs").delete()
-        .eq("rating_id",ratingId)
-        .eq("user_id",currentUser.id);
-      if(error)throw error;
-    }
-
-    // Confirm only after the write. Do not rebuild the rating card or detail
-    // engagement DOM; hydrate updates the existing controls in place.
-    await hydrateRatingEngagement([ratingId]);
+    let error;
+    if(trReactionBackend===true){({error}=await db.rpc("set_rating_reaction",{p_rating_id:ratingId,p_reaction:next}));}
+    else if(next){({error}=await db.from("rating_digs").upsert({rating_id:ratingId,user_id:account},{onConflict:"rating_id,user_id",ignoreDuplicates:true}));}
+    else{({error}=await db.from("rating_digs").delete().eq("rating_id",ratingId).eq("user_id",account));}
+    if(error)throw error;
   }catch(err){
-    paintDigState(ratingId,wasDug,visibleCount);
-    alert("Could not update Dig It: "+(err?.message||"Unknown error"));
+    if(trAccountRequestCurrent(account,epoch)){paintDigState(ratingId,was,visibleCount);alert("Could not update reaction: "+(err?.message||"Unknown error"));}
   }finally{
-    document.querySelectorAll(`[id="digBtn-${ratingId}"]`).forEach(btn=>btn.disabled=false);
     tableRecDigLocks.delete(ratingId);
+    if(trAccountRequestCurrent(account,epoch)){
+      document.querySelectorAll('[id="digBtn-'+ratingId+'"]').forEach(btn=>btn.disabled=false);
+      try{await hydrateRatingEngagement([ratingId]);}catch(e){console.error("Reaction refresh:",e);}
+    }
   }
 }
 
