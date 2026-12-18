@@ -6313,11 +6313,11 @@ function engagementMarkup(ratingId,restaurantId=null){
   const save=restaurantId?`<button id="ratingSaveBtn-${ratingId}" data-restaurant-id="${restaurantId||""}" class="secondary engagement-btn rating-save-btn" onclick="event.stopPropagation();toggleSaveRatingRestaurant('${ratingId}','${restaurantId}')">&#9825; Save</button>`:"";
   return `<div class="engagement-row rating-action-row" onclick="event.stopPropagation()">
     <div class="rating-social-actions">
-      <button id="digBtn-${ratingId}" type="button" class="secondary engagement-btn tr-reaction-control" data-reaction-control="${ratingId}" aria-haspopup="${trReactionBackend===true}" aria-expanded="false" onclick="trReactionButtonClick(event,this,'${ratingId}')" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointerleave="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()"><span data-reaction-icon>&#127860;</span> <span data-reaction-label>Dig It</span> <span id="digCount-${ratingId}">0</span><span class="tr-reaction-chevron" data-reaction-chevron ${trReactionBackend===true?"":"hidden"} aria-hidden="true">⌃</span></button>
+      <button id="digBtn-${ratingId}" type="button" class="secondary engagement-btn tr-reaction-control" data-reaction-control="${ratingId}" aria-haspopup="${trReactionBackend===true}" aria-expanded="false" onclick="trReactionButtonClick(event,this,'${ratingId}')" onpointerdown="trReactionHold(event,this,'${ratingId}')" onpointerup="trReactionCancel()" onpointercancel="trReactionCancel()" onpointerleave="trReactionCancel()" onpointermove="trReactionMove(event)" oncontextmenu="event.preventDefault()"><span data-reaction-icon>&#127860;</span> <span data-reaction-label>Dig It</span><span class="tr-reaction-chevron" data-reaction-chevron ${trReactionBackend===true?"":"hidden"} aria-hidden="true">⌃</span></button>
       <button class="secondary engagement-btn" onclick="openRatingDetail('${ratingId}')">&#128172; <span id="commentCount-${ratingId}">0</span></button>
     </div>
     ${save}
-  </div><button type="button" class="tr-dig-summary hidden" data-dig-summary="${ratingId}" onclick="event.stopPropagation();trOpenDiggers('${ratingId}')" aria-label="See who reacted to this rating"></button>`;
+  </div><button type="button" class="tr-dig-summary hidden" data-dig-summary="${ratingId}" onclick="event.stopPropagation();trOpenDiggers('${ratingId}')" aria-label="See who reacted to this rating"><span class="tr-reaction-community-count"><span id="digCount-${ratingId}">0</span><span data-reaction-community-word> people reacted</span></span><span class="tr-reaction-community-icons" data-reaction-community-icons aria-hidden="true"></span></button>`;
 }
 
 function updateRatingSaveButtons(){
@@ -6390,15 +6390,16 @@ async function hydrateRatingEngagement(ratingIds){
   ]);
   if(!trAccountRequestCurrent(account,epoch))return;
   if(digResult.error){console.error("rating digs:",digResult.error);return;}
-  const digCounts=new Map(),myDigs=new Map();
+  const digTallies=new Map(),myDigs=new Map();
   (digResult.data||[]).forEach(d=>{
-    digCounts.set(d.rating_id,(digCounts.get(d.rating_id)||0)+1);
-    if(account&&d.user_id===account)myDigs.set(d.rating_id,trReactionChoice(d.reaction_type)[0]);
+    const key=trReactionChoice(d.reaction_type)[0],tally=digTallies.get(d.rating_id)||{};
+    tally[key]=(tally[key]||0)+1;digTallies.set(d.rating_id,tally);
+    if(account&&d.user_id===account)myDigs.set(d.rating_id,key);
   });
   const commentCounts=new Map();
   (comments||[]).forEach(c=>commentCounts.set(c.rating_id,(commentCounts.get(c.rating_id)||0)+1));
   ids.forEach(id=>{
-    if(!tableRecDigLocks.has(id))paintDigState(id,myDigs.get(id)||null,digCounts.get(id)||0);
+    if(!tableRecDigLocks.has(id))paintDigState(id,myDigs.get(id)||null,digTallies.get(id)||{});
     if(!cErr)document.querySelectorAll('[id="commentCount-'+id+'"]').forEach(el=>el.textContent=commentCounts.get(id)||0);
     document.querySelectorAll('[data-reaction-control="'+id+'"]').forEach(el=>{
       el.setAttribute("aria-haspopup",String(trReactionBackend===true));
@@ -6406,7 +6407,6 @@ async function hydrateRatingEngagement(ratingIds){
     });
   });
   updateRatingSaveButtons();
-  await trHydrateDigPreviews(ids,digCounts);
   trMaybeTeachReactions();
 }
 let trReactionTimer=0,trReactionOrigin=null;
@@ -6432,10 +6432,13 @@ function trOpenReactions(anchor,id){
   if(trReactionBackend!==true)return;
   trCloseReactions();
   const menu=document.createElement("div");menu.id="trReactionPicker";menu.setAttribute("role","group");menu.setAttribute("aria-label","Choose reaction");
-  menu.style.cssText="position:fixed;z-index:99999;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;background:var(--inputBg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px #0004;width:min(290px,calc(100vw - 24px))";
+  menu.style.cssText="position:fixed;z-index:99999;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:6px;padding:8px;background:var(--inputBg);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 28px #0004;width:min(310px,calc(100vw - 24px));box-sizing:border-box";
   const active=document.getElementById("digBtn-"+id)?.dataset.reaction||"";
   for(const [key,icon,label] of trReactionChoices){
-    const btn=document.createElement("button");btn.type="button";btn.className="secondary";btn.style.cssText="margin:0;padding:8px 3px;font-size:11px";btn.textContent=icon+" "+label;btn.setAttribute("aria-pressed",String(active===key));btn.classList.toggle("dug",active===key);
+    const btn=document.createElement("button");btn.type="button";btn.className="secondary tr-reaction-option";
+    const symbol=document.createElement("span");symbol.className="tr-reaction-symbol";symbol.textContent=icon;symbol.setAttribute("aria-hidden","true");
+    const name=document.createElement("span");name.className="tr-reaction-option-name";name.textContent=label;btn.append(symbol,name);
+    btn.setAttribute("aria-label",label);btn.setAttribute("aria-pressed",String(active===key));btn.classList.toggle("dug",active===key);
     btn.onclick=()=>{trCloseReactions();void toggleDig(id,key);};menu.append(btn);
   }
   document.body.append(menu);anchor.setAttribute("aria-expanded","true");const rect=anchor.getBoundingClientRect();
@@ -6456,13 +6459,36 @@ function trMaybeTeachReactions(){
   document.body.append(tip);const rect=btn.getBoundingClientRect();tip.style.left=Math.max(12,Math.min(rect.left-100,innerWidth-tip.offsetWidth-12))+"px";tip.style.top=Math.max(12,rect.top-tip.offsetHeight-8)+"px";
   const dismiss=()=>{tip.remove();window.removeEventListener("scroll",dismiss,true);};tip.onclick=dismiss;window.addEventListener("scroll",dismiss,true);setTimeout(dismiss,6500);try{localStorage.setItem(key,"1");}catch(_){}
 }
-function paintDigState(ratingId,reaction,count){
-  const choice=trReactionChoice(reaction);
-  document.querySelectorAll('[id="digCount-'+ratingId+'"]').forEach(el=>el.textContent=Math.max(0,Number(count)||0));
+function trNormalizeReactionTally(value){
+  return Object.fromEntries(trReactionChoices.map(([key])=>[key,Math.max(0,Math.floor(Number(value?.[key])||0))]));
+}
+function trReadReactionTally(button){
+  try{return trNormalizeReactionTally(JSON.parse(button?.dataset.reactionTally||"{}"));}catch{return trNormalizeReactionTally({});}
+}
+function paintDigState(ratingId,reaction,value){
+  const choice=trReactionChoice(reaction),tally=trNormalizeReactionTally(value);
+  const total=Object.values(tally).reduce((sum,n)=>sum+n,0);
+  const types=trReactionChoices.filter(([key])=>tally[key]>0).sort((a,b)=>tally[b[0]]-tally[a[0]]);
   document.querySelectorAll('[id="digBtn-'+ratingId+'"]').forEach(btn=>{
     btn.classList.toggle("dug",!!reaction);btn.setAttribute("aria-pressed",reaction?"true":"false");btn.dataset.reaction=reaction||"";
+    btn.dataset.reactionTally=JSON.stringify(tally);
     const label=btn.querySelector("[data-reaction-label]");if(label)label.textContent=choice[2];
     const icon=btn.querySelector("[data-reaction-icon]");if(icon)icon.textContent=choice[1];
+  });
+  document.querySelectorAll('[data-dig-summary="'+ratingId+'"]').forEach(el=>{
+    el.classList.toggle("hidden",total===0);
+    const number=el.querySelector('[id="digCount-'+ratingId+'"]');if(number)number.textContent=total;
+    const word=el.querySelector("[data-reaction-community-word]");
+    const text=trReactionBackend===true?(total===1?" person reacted":" people reacted"):(total===1?" person dug this":" people dug this");
+    if(word)word.textContent=text;
+    const icons=el.querySelector("[data-reaction-community-icons]");
+    if(icons){
+      icons.replaceChildren(...types.map(([key,icon,label])=>{
+        const badge=document.createElement("span");badge.className="tr-reaction-community-icon";badge.dataset.reactionKind=key;
+        badge.textContent=icon;badge.title=tally[key]+" "+label;return badge;
+      }));
+    }
+    el.setAttribute("aria-label",total+text+(types.length?": "+types.map(([key,,label])=>tally[key]+" "+label).join(", "):"")+". See who reacted.");
   });
 }
 async function toggleDig(ratingId,selected=null){
@@ -6472,10 +6498,12 @@ async function toggleDig(ratingId,selected=null){
   if(selected&&selected!=="dig"&&trReactionBackend!==true)return;
   const buttons=[...document.querySelectorAll('[id="digBtn-'+ratingId+'"]')];
   const was=buttons.find(btn=>btn.dataset.reaction)?.dataset.reaction||(buttons.some(btn=>btn.classList.contains("dug"))?"dig":null);
-  const visibleCount=Number(document.querySelector('[id="digCount-'+ratingId+'"]')?.textContent)||0;
+  const previousTally=trReadReactionTally(buttons.find(btn=>btn.dataset.reactionTally));
   const next=selected?(was===selected?null:selected):(was?null:"dig");
-  const count=Math.max(0,visibleCount+(next?1:0)-(was?1:0));
-  tableRecDigLocks.add(ratingId);paintDigState(ratingId,next,count);buttons.forEach(btn=>btn.disabled=true);
+  const nextTally={...previousTally};
+  if(was)nextTally[was]=Math.max(0,(nextTally[was]||0)-1);
+  if(next)nextTally[next]=(nextTally[next]||0)+1;
+  tableRecDigLocks.add(ratingId);paintDigState(ratingId,next,nextTally);buttons.forEach(btn=>btn.disabled=true);
   try{
     let error;
     if(trReactionBackend===true){({error}=await db.rpc("set_rating_reaction",{p_rating_id:ratingId,p_reaction:next}));}
@@ -6483,7 +6511,7 @@ async function toggleDig(ratingId,selected=null){
     else{({error}=await db.from("rating_digs").delete().eq("rating_id",ratingId).eq("user_id",account));}
     if(error)throw error;
   }catch(err){
-    if(trAccountRequestCurrent(account,epoch)){paintDigState(ratingId,was,visibleCount);alert("Could not update reaction: "+(err?.message||"Unknown error"));}
+    if(trAccountRequestCurrent(account,epoch)){paintDigState(ratingId,was,previousTally);alert("Could not update reaction: "+(err?.message||"Unknown error"));}
   }finally{
     tableRecDigLocks.delete(ratingId);
     if(trAccountRequestCurrent(account,epoch)){
@@ -12893,9 +12921,18 @@ document.addEventListener("touchcancel",()=>{trPullGesture=null;if(!trRefreshing
 
 <style>
 [data-reaction-chevron][hidden]{display:none!important}
-.tr-reaction-control{display:inline-flex!important;align-items:center;gap:4px;white-space:nowrap}
+.tr-reaction-control{display:inline-flex!important;align-items:center;justify-content:center;gap:4px;white-space:nowrap;width:134px!important;flex:0 0 134px;box-sizing:border-box}
 .tr-reaction-chevron{padding:4px 2px 4px 5px;font-size:15px;line-height:1;opacity:.85}
-.tr-dig-summary{display:block;width:100%;margin-top:10px;padding:8px 0;border:0;background:none;color:var(--muted);text-align:left;font-size:12px;line-height:1.4;cursor:pointer}
+#trReactionPicker .tr-reaction-option{box-sizing:border-box;margin:0!important;padding:5px 3px!important;width:100%!important;min-width:0!important;height:64px!important;min-height:64px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;overflow:hidden;font-size:11px!important;line-height:1.15}
+.tr-reaction-symbol{font-size:20px;line-height:1.1}
+.tr-reaction-option-name{white-space:nowrap;font-weight:850;font-size:11px;line-height:1.2}
+.tr-dig-summary{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;padding:7px 0;border:0;background:none;color:var(--muted);text-align:left;font-size:12px;line-height:1.4;cursor:pointer}
+.tr-dig-summary.hidden{display:none!important}
+.tr-reaction-community-count{font-weight:750}
+.tr-reaction-community-icons{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.tr-reaction-community-icon{display:inline-grid;place-items:center;width:24px;height:24px;border:1px solid var(--line);border-radius:50%;background:var(--card2);font-size:14px;line-height:1;box-sizing:border-box}
+.rating-action-row{flex-wrap:wrap}
+@media(max-width:360px){.tr-reaction-control{width:120px!important;flex-basis:120px}.rating-action-row{gap:8px}.rating-social-actions{gap:6px}#home .feed-rating-card .tr-reaction-control{padding-inline:7px!important}}
 .tr-dig-summary:hover,.tr-dig-summary:focus-visible{color:var(--gold2);text-decoration:underline}
 #trDiggersModal{z-index:10055}
 #trDiggersModal>.sheet{display:flex;flex-direction:column;padding:0;max-height:85dvh;background:var(--sheetBg);overflow:hidden}
@@ -12906,14 +12943,6 @@ document.addEventListener("touchcancel",()=>{trPullGesture=null;if(!trRefreshing
  <div class="sheet"><div class="tr-modal-toolbar"><h2 id="trDiggersTitle" style="margin:0;font-size:20px">Who dug it</h2><button class="secondary tr-close-control" style="width:auto" onclick="trCloseDiggers()">Close</button></div><div class="tr-modal-scroll"><div id="trDiggersList" class="list" aria-live="polite"></div><button id="trDiggersMore" class="secondary hidden" style="margin-top:14px" onclick="trLoadDiggers()">Load more</button></div></div>
 </div>
 <script>
-
-function trHydrateDigPreviews(ids,counts){
- ids.forEach(id=>document.querySelectorAll(`[data-dig-summary="${id}"]`).forEach(el=>{
-  const count=counts.get(id)||0;
-  el.classList.toggle("hidden",!count);
-  el.textContent=trReactionBackend===true?(count===1?"1 person reacted":`${count} people reacted`):(count===1?"1 person dug this":`${count} people dug this`);
- }));
-}
 
 function trCloseDiggers(){
  trDiggersRequest++;trDiggersRating=null;trDiggersBusy=false;trDiggersOffset=0;

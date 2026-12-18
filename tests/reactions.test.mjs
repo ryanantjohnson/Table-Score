@@ -9,7 +9,7 @@ const markup=html.match(/function engagementMarkup\(ratingId,restaurantId=null\)
 function fixture({legacy=false,fail=false}={}){
  const dom=new JSDOM('<div id="card"></div>',{url:"https://example.test"});
  const rows=new Map([["other","dig"]]),calls=[],errors=[];
- const ctx=vm.createContext({document:dom.window.document,window:dom.window,localStorage:dom.window.localStorage,navigator:dom.window.navigator,innerWidth:390,innerHeight:800,currentUser:{id:"me"},trAccountStateEpoch:1,trAccountRequestCurrent:(id,epoch)=>id===ctx.currentUser?.id&&epoch===ctx.trAccountStateEpoch,updateRatingSaveButtons(){},trHydrateDigPreviews:async()=>{},openAccount(){},alert:e=>errors.push(e),console,setTimeout:()=>0,clearTimeout(){},db:{
+ const ctx=vm.createContext({document:dom.window.document,window:dom.window,localStorage:dom.window.localStorage,navigator:dom.window.navigator,innerWidth:390,innerHeight:800,currentUser:{id:"me"},trAccountStateEpoch:1,trAccountRequestCurrent:(id,epoch)=>id===ctx.currentUser?.id&&epoch===ctx.trAccountStateEpoch,updateRatingSaveButtons(){},openAccount(){},alert:e=>errors.push(e),console,setTimeout:()=>0,clearTimeout(){},db:{
  from(table){return {
   select(cols){return {in:async()=>table==="rating_comments"?{data:[],error:null}:legacy&&cols.includes("reaction_type")?{error:{code:"42703",message:"reaction_type does not exist"}}:{data:[...rows].map(([user_id,reaction_type])=>({rating_id:"r",user_id,reaction_type})),error:null}}},
   async upsert(){calls.push("legacy-insert");rows.set("me","dig");return {error:null}},
@@ -39,7 +39,7 @@ test("failed write rolls back the optimistic display",async()=>{
 });
 test("picker offers all six options when backend exists",async()=>{
  const f=fixture();await f.run('hydrateRatingEngagement(["r"])');f.run('trOpenReactions(document.getElementById("digBtn-r"),"r")');
- assert.equal(f.dom.window.document.querySelectorAll("#trReactionPicker button").length,6);
+ assert.equal(f.dom.window.document.querySelectorAll("#trReactionPicker button.tr-reaction-option").length,6);
  f.run("trCloseReactions()");assert.equal(f.dom.window.document.querySelector("#trReactionPicker"),null);f.dom.window.close();
 });
 
@@ -63,5 +63,37 @@ test("one reaction button contains a non-button arrow; tap toggles Dig It, arrow
  button.dataset.held="1";
  await f.run('trReactionButtonClick({detail:1,target:document.querySelector("[data-reaction-label]")},document.getElementById("digBtn-r"),"r")');
  assert.deepEqual(f.calls,["dig","fire"]);
+ f.dom.window.close();
+});
+
+test("the reaction button shows only my choice; community summary shows distinct actual types and total",async()=>{
+ const f=fixture(),d=f.dom.window.document,summary=()=>d.querySelector("[data-dig-summary]"),types=()=>[...d.querySelectorAll("[data-reaction-kind]")].map(el=>[el.dataset.reactionKind,el.title]);
+ await f.run('hydrateRatingEngagement(["r"])');
+ assert.equal(f.count(),1);assert.equal(summary().querySelector("[data-reaction-community-word]").textContent," person reacted");
+ assert.deepEqual(types(),[["dig","1 Dig It"]]);
+ assert.equal(d.querySelector("#digBtn-r #digCount-r"),null,"no total inside the personal button");
+ await f.run('toggleDig("r","fire")');
+ assert.equal(f.label(),"Fire");assert.equal(f.count(),2);
+ assert.deepEqual(types(),[["dig","1 Dig It"],["fire","1 Fire"]]);
+ assert.match(summary().getAttribute("aria-label"),/^2 people reacted: 1 Dig It, 1 Fire/);
+ assert.doesNotMatch(d.querySelector("#digBtn-r").textContent,/Fire\s*2/);
+ await f.run('toggleDig("r","love")');assert.equal(f.count(),2);assert.deepEqual(types(),[["dig","1 Dig It"],["love","1 Love It"]]);
+ await f.run('toggleDig("r","love")');assert.equal(f.count(),1);assert.deepEqual(types(),[["dig","1 Dig It"]]);
+ f.rows.clear();await f.run('hydrateRatingEngagement(["r"])');assert(summary().classList.contains("hidden"));assert.equal(f.count(),0);assert.deepEqual(types(),[]);
+ f.dom.window.close();
+});
+test("two people choosing the same reaction produce one type icon with the correct type count",async()=>{
+ const f=fixture(),d=f.dom.window.document;f.rows.set("other","fire");f.rows.set("me","fire");
+ await f.run('hydrateRatingEngagement(["r"])');
+ assert.equal(f.count(),2);assert.equal(d.querySelectorAll("[data-reaction-kind]").length,1);
+ assert.equal(d.querySelector("[data-reaction-kind]").title,"2 Fire");
+ assert.match(d.querySelector("[data-dig-summary]").getAttribute("aria-label"),/^2 people reacted: 2 Fire/);
+ f.dom.window.close();
+});
+test("picker options share the same fixed dimensions and labels",async()=>{
+ const f=fixture(),d=f.dom.window.document;await f.run('hydrateRatingEngagement(["r"])');f.run('trOpenReactions(document.getElementById("digBtn-r"),"r")');
+ assert.deepEqual([...d.querySelectorAll("#trReactionPicker .tr-reaction-option")].map(el=>el.getAttribute("aria-label")),["Dig It","Yum","Love It","Fire","Need It","Hidden Gem"]);
+ assert.match(html,/#trReactionPicker \.tr-reaction-option\{[^}]*width:100%!important;[^}]*height:64px!important/);
+ assert.match(html,/\.tr-reaction-control\{[^}]*width:134px!important;flex:0 0 134px/);
  f.dom.window.close();
 });
