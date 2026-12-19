@@ -10728,7 +10728,7 @@ async function findOrCreateRestaurant(name){
   // A restaurant already opened from a TableRec page can be reused directly.
   if(selectedRestaurantId && !selectedGoogleRestaurant?.google_place_id){
     const {data,error}=await db.from("restaurants")
-      .select("id,name")
+      .select("id,name,google_place_id,latitude,longitude")
       .eq("id",selectedRestaurantId)
       .maybeSingle();
     if(error)throw new Error("[restaurant lookup: selected restaurant] "+(error.message||"Unknown error"));
@@ -10754,7 +10754,7 @@ async function findOrCreateRestaurant(name){
 
     // Rating an existing place must not require privileged metadata updates.
     const {data:byPlace,error:placeError}=await db.from("restaurants")
-      .select("id,name")
+      .select("id,name,google_place_id,latitude,longitude")
       .eq("google_place_id",place.google_place_id)
       .maybeSingle();
     if(placeError)throw new Error("[restaurant lookup: Google Place ID] "+(placeError.message||"Unknown error"));
@@ -10795,7 +10795,7 @@ async function findOrCreateRestaurant(name){
 
   if(selectedRestaurantId){
     const {data,error}=await db.from("restaurants")
-      .select("id,name")
+      .select("id,name,google_place_id,latitude,longitude")
       .eq("id",selectedRestaurantId)
       .maybeSingle();
     if(error)throw new Error("[restaurant lookup: selected restaurant fallback] "+(error.message||"Unknown error"));
@@ -11170,6 +11170,29 @@ async function saveEditedRating(){
 }
 
 
+async function prepareRatingRestaurantLocation(restaurant){
+  try{
+    let record=restaurant;
+    if(!Object.prototype.hasOwnProperty.call(record,"google_place_id")){
+      const {data,error}=await tableRecRequestDeadline(db.from("restaurants")
+        .select("id,google_place_id,latitude,longitude").eq("id",restaurant.id).maybeSingle(),5000);
+      if(error||!data)return false;
+      record=data;
+    }
+    if(!record.google_place_id)return false;
+    if(ratingRestaurantHasCoordinates(record))return true;
+    // This endpoint resolves the restaurant's canonical Place ID, not the diner's GPS.
+    // The server verifies against the trusted, short-lived lookup cache.
+    const result=await tableRecRequestDeadline(db.functions.invoke("restaurant-location",{body:{restaurant_id:record.id}}),12000);
+    const recovered=result.data;
+    return !result.error&&recovered?.status==="resolved"&&recovered.restaurant_id===record.id&&
+      recovered.google_place_id===record.google_place_id&&ratingRestaurantHasCoordinates(recovered);
+  }catch(err){
+    console.warn("Restaurant location verification preparation unavailable:",err);
+    return false;
+  }
+}
+
 async function submitRating(){
   if(document.getElementById("submitBtn")?.disabled)return;
   if(!currentUser){openAccount(submitRating);return;}
@@ -11185,6 +11208,10 @@ async function submitRating(){
 
   try{
     const restaurant=await findOrCreateRestaurant(name);
+    // Resolve missing restaurant coordinates before collecting fresh visit GPS.
+    btn.textContent="Checking restaurant location...";
+    const restaurantLocationReady=await prepareRatingRestaurantLocation(restaurant);
+    btn.textContent="Checking visit location...";
 
     // Ask for a fresh position at submission time. The database, not the browser,
     // decides whether this qualifies as a Verified Visit.
@@ -11197,6 +11224,10 @@ async function submitRating(){
       coords=null;
       if(!confirm("We couldn’t get your current GPS location, so this visit can’t be verified. Tap Cancel to keep your rating and try location again while you’re at the restaurant, or OK to save without verification."))return;
     }
+    if(coords&&!restaurantLocationReady){
+      if(!confirm("We couldn’t load this restaurant’s exact map location. Tap Cancel to keep your rating and retry, or OK to submit anyway. We’ll confirm whether your visit qualifies."))return;
+    }
+    btn.textContent="Submitting...";
     const lat=coords?.latitude??null;
     const lon=coords?.longitude??null;
 
