@@ -1318,6 +1318,8 @@ html:not([data-theme="night"]):not([data-theme="electric"]) .restaurant-finder-h
 
 /* V5.54.0 Final QA Corrections */
 .comment-mention{color:var(--gold);font-weight:900;cursor:pointer;text-decoration:none}
+.comment-dig-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.comment-dig-people{min-width:32px!important;text-decoration:underline}
 .comment-dig-btn{margin-top:8px!important;width:auto!important;min-height:30px!important;padding:6px 10px!important;border-radius:999px!important;font-size:10px!important;font-weight:900!important}
 .comment-dig-btn.dug{color:var(--gold)!important;border-color:var(--gold)!important;background:rgba(227,181,95,.08)!important}
 
@@ -3418,7 +3420,7 @@ const TABLESCORE_MAPS_BROWSER_KEY="AIzaSyDyBsOeFt3bzJ49ped0-qc_tNgaidpaSrs"; // 
 const cats=["Atmosphere","Cleanliness","Taste","Quality","Portions","Price","Service"];
 const dbCols=["atmosphere","cleanliness","taste","quality","portions","price","service"];
 
-let trDiggersRequest=0,trDiggersRating=null,trDiggersOffset=0,trDiggersBusy=false;
+let trDiggersRequest=0,trDiggersRating=null,trDiggersComment=null,trDiggersOffset=0,trDiggersBusy=false;
 
 let currentUser=null;
 let trAccountStateUserId=null;
@@ -6841,7 +6843,7 @@ async function loadRatingComments(ratingId,knownMentions=[]){
             <span class="row-meta">${timeAgo(c.created_at)}</span>
           </div>
           <div class="comment-text">${renderCommentBody(c.body,mentionIdMap)}</div>
-          <button id="commentDigBtn-${c.id}" class="secondary engagement-btn comment-dig-btn" onclick="toggleCommentDig('${c.id}','${ratingId}')">&#127860; Dig It <span id="commentDigCount-${c.id}">0</span></button>
+          <div class="comment-dig-actions"><button id="commentDigBtn-${c.id}" class="secondary engagement-btn comment-dig-btn" onclick="toggleCommentDig('${c.id}','${ratingId}')">&#127860; Dig It</button><button type="button" id="commentDigPeople-${c.id}" class="secondary comment-dig-btn comment-dig-people hidden" onclick="trOpenCommentDiggers('${c.id}')" aria-label="See who dug this comment"><span id="commentDigCount-${c.id}">0</span></button></div>
         </div>
         ${own?`<button class="secondary comment-delete" onclick="deleteRatingComment('${c.id}','${ratingId}')">Delete</button>`:currentUser?`<button class="secondary comment-delete" onclick="trOpenReport('comment','${c.id}')">Report</button>`:""}
       </div>`;
@@ -6913,12 +6915,16 @@ async function hydrateRenderedCommentMentions(names=[],isCurrent=()=>true){
 
 async function hydrateCommentDigs(commentIds=[]){
   const ids=[...new Set(commentIds.filter(Boolean))]; if(!ids.length)return;
+  const account=currentUser?.id||null,epoch=trAccountStateEpoch;
   const {data,error}=await db.rpc("get_comment_dig_state",{p_comment_ids:ids});
+  if(!trAccountRequestCurrent(account,epoch))return;
   if(error){console.warn("comment digs:",error);return;}
   (data||[]).forEach(r=>{
     const count=document.getElementById(`commentDigCount-${r.comment_id}`);
     const btn=document.getElementById(`commentDigBtn-${r.comment_id}`);
-    if(count)count.textContent=Number(r.dig_count||0);
+    const total=Number(r.dig_count||0),people=document.getElementById(`commentDigPeople-${r.comment_id}`);
+    if(count)count.textContent=total;
+    if(people){people.classList.toggle("hidden",!total);people.disabled=!currentUser;people.setAttribute("aria-label",`See ${total} ${total===1?"person":"people"} who dug this comment`);}
     if(btn)btn.classList.toggle("dug",!!r.dug_by_me);
   });
 }
@@ -13384,7 +13390,7 @@ document.addEventListener("touchcancel",()=>{trPullGesture=null;if(!trRefreshing
 <script>
 
 function trCloseDiggers(){
- trDiggersRequest++;trDiggersRating=null;trDiggersBusy=false;trDiggersOffset=0;
+ trDiggersRequest++;trDiggersRating=null;trDiggersComment=null;trDiggersBusy=false;trDiggersOffset=0;
  const modal=document.getElementById("trDiggersModal"),wasOpen=modal&&!modal.classList.contains("hidden");
  modal?.classList.add("hidden");
  const list=document.getElementById("trDiggersList");if(list)list.innerHTML="";
@@ -13392,7 +13398,16 @@ function trCloseDiggers(){
 }
 function trOpenDiggers(ratingId){
  document.getElementById("trDiggersTitle").textContent=trReactionBackend===true?"Who reacted":"Who dug it";
- trDiggersRequest++;trDiggersRating=ratingId;trDiggersOffset=0;trDiggersBusy=false;
+ trDiggersRequest++;trDiggersComment=null;trDiggersRating=ratingId;trDiggersOffset=0;trDiggersBusy=false;
+ document.getElementById("trDiggersList").innerHTML='<div class="muted">Loading people...</div>';
+ document.getElementById("trDiggersMore").classList.add("hidden");
+ lockBackgroundScroll();tableRecOpenModalFluid(document.getElementById("trDiggersModal"));
+ void trLoadDiggers();
+}
+function trOpenCommentDiggers(commentId){
+ if(!currentUser)return;
+ document.getElementById("trDiggersTitle").textContent="Who dug this comment";
+ trDiggersRequest++;trDiggersRating=null;trDiggersComment=commentId;trDiggersOffset=0;trDiggersBusy=false;
  document.getElementById("trDiggersList").innerHTML='<div class="muted">Loading people...</div>';
  document.getElementById("trDiggersMore").classList.add("hidden");
  lockBackgroundScroll();tableRecOpenModalFluid(document.getElementById("trDiggersModal"));
@@ -13405,12 +13420,12 @@ function trDiggerProfile(id){
  void openPublicProfile(id);
 }
 async function trLoadDiggers(){
- if(trDiggersBusy||!trDiggersRating)return;
- const request=trDiggersRequest,rating=trDiggersRating,offset=trDiggersOffset,account=currentUser?.id||null,epoch=trAccountStateEpoch;
+ if(trDiggersBusy||(!trDiggersRating&&!trDiggersComment))return;
+ const request=trDiggersRequest,rating=trDiggersRating,comment=trDiggersComment,offset=trDiggersOffset,account=currentUser?.id||null,epoch=trAccountStateEpoch;
  const list=document.getElementById("trDiggersList"),more=document.getElementById("trDiggersMore");
  trDiggersBusy=true;more.disabled=true;
  try{
-  const {data,error}=await db.rpc("get_rating_diggers",{p_rating_id:rating,p_offset:offset,p_limit:50});
+  const {data,error}=comment?await db.rpc("get_comment_diggers",{p_comment_id:comment,p_offset:offset,p_limit:50}):await db.rpc("get_rating_diggers",{p_rating_id:rating,p_offset:offset,p_limit:50});
   if(request!==trDiggersRequest||!trAccountRequestCurrent(account,epoch))return;
   if(error)throw error;
   const rows=data||[];

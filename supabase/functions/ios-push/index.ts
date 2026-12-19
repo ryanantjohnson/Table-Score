@@ -46,6 +46,7 @@ Deno.serve(makeHandler({
  },
  device:(args:Record<string,unknown>)=>rpc("tr_ios_push_device",args),
  claim:()=>rpc("tr_ios_push_claim"),
+ preview:async (id:string)=>{const result=await rpc("tr_push_alert_preview",{p_notification_id:id});return Array.isArray(result)?result[0]:null;},
  finish:(args:Record<string,unknown>)=>rpc("tr_ios_push_finish",args),
  send:transport?job=>transport!.send(job):undefined
 }));

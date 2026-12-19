@@ -35,3 +35,11 @@ test('APNs failures are classified; no uncapped retry or token logging',async()=
  }
  assert.equal((await create(async()=>{throw Error('network')}).send(input)).status,'retryable');
 });
+
+test("event copy is delivered in the APNs payload with original notification ID",async()=>{
+ const alert={title:"New Dig It on your comment",body:"Alex gave your comment a Dig It."};
+ let payload;
+ const adapter=create(async(url,opts)=>{payload=JSON.parse(opts.body);return new Response(null,{status:200});});
+ assert.equal((await adapter.send({...input,alert})).status,"accepted");
+ assert.deepEqual(payload,{aps:{alert,sound:"default"},notification_id:input.notificationId});
+});
