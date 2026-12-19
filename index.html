@@ -11506,11 +11506,11 @@ async function markAllNotificationsRead(){
 
 const trAlertCategories=[["social","Followers & follow requests"],["engagement","Reactions, comments & mentions"],["other","Account & other updates"]];
 function trAlertPrefs(){const defaults={social:true,engagement:true,other:true};if(!currentUser)return defaults;try{const stored=JSON.parse(localStorage.getItem("tr_alert_prefs_"+currentUser.id)||"{}");for(const key of Object.keys(defaults))if(typeof stored[key]==="boolean")defaults[key]=stored[key];}catch(_){}return defaults;}
-function trSetAlertPreference(key,value){if(!currentUser||!trAlertCategories.some(([k])=>k===key))return;try{localStorage.setItem("tr_alert_prefs_"+currentUser.id,JSON.stringify({...trAlertPrefs(),[key]:!!value}));void trRefreshPush();}catch(_){alert("Could not save this alert preference.");renderTrAlertPreferences();}}
+function trSetAlertPreference(key,value){if(!currentUser||!trAlertCategories.some(([k])=>k===key))return;try{localStorage.setItem("tr_alert_prefs_"+currentUser.id,JSON.stringify({...trAlertPrefs(),[key]:!!value}));if(trPushBusy)trPushPrefsPendingUser=currentUser.id;else void trRefreshPush();}catch(_){alert("Could not save this alert preference.");renderTrAlertPreferences();}}
 function renderTrAlertPreferences(){const el=document.getElementById("trAlertPreferences");if(!el)return;const prefs=trAlertPrefs();el.innerHTML=trAlertCategories.map(([key,label])=>`<div class="settings-row"><div>${label}</div><label class="switch"><input type="checkbox" aria-label="${label}" ${prefs[key]?"checked":""} ${currentUser?"":"disabled"} onchange="trSetAlertPreference(\'${key}\',this.checked)"><span class="slider"></span></label></div>`).join("");}
 function trAlertCategory(type){const t=String(type||"").toLowerCase();if(/follow/.test(t))return "social";if(/dig|reaction|like|comment|mention|tag/.test(t))return "engagement";return "other";}
 let trPushBusy=false,trPushRevision=0,trPushOnboardingTimer=null;
-let trPushSigningOut=false;
+let trPushSigningOut=false,trPushPrefsPendingUser=null;
 async function trPushRPC(action,native,prefs){
   const {data,error}=await db.functions.invoke("ios-push",{body:{action,installation_id:native.installation_id,...(action==="bind"?{token:native.token,prefs}: {})}});
   if(error)throw Error("Push service unavailable");
@@ -11578,21 +11578,29 @@ async function trRefreshPush(request=false,disable=false,automatic=false){
     // If a member deliberately resumes notifications, remember permission
     // even if the network registration needs to be retried later.
     if(request&&opt==="no")trSavePushOpt(user,"yes");
-    const result=await trPushRPC("bind",registered,trAlertPrefs());if(!valid())return;
+    const prefs=trAlertPrefs();
+    const result=await trPushRPC("bind",registered,prefs);if(!valid())return;
     if(result?.status==="enabled"){
       trSavePushOpt(user,"yes");
-      label="Notifications are on. Lock Screen and banners follow your iPhone settings.";action="disable";return;
+      label=Object.values(prefs).some(Boolean)?"Notifications are on. Choose which alerts you receive above.":"All alert categories are off. Turn on any switch above to receive those alerts.";
+      return;
     }
     label="Couldn't connect notifications. We'll try again when you reopen TableRec.";action="retry";
   }catch(_){label="Couldn't connect notifications. In-app notifications are still available.";action="retry";}
   finally{
     window.tableRecPushIntroBusy=false;
     trPushBusy=false;
-    if(valid()){status.textContent=label;btn.classList.toggle("hidden",!action);btn.textContent=action==="disable"?"Turn off TableRec notifications":action==="enable"?"Resume notifications":"Retry connection";btn.disabled=false;btn.onclick=()=>void trRefreshPush(action==="enable"||action==="retry",action==="disable");}
+    if(valid()){
+      status.textContent=label;btn.classList.toggle("hidden",!action);btn.textContent=action==="enable"?"Resume notifications":action==="retry"?"Retry connection":"";btn.disabled=false;
+      btn.onclick=action?()=>void trRefreshPush(true):null;
+    }
+    // A switch changed during a connection must be sent after that request finishes.
+    const pendingUser=trPushPrefsPendingUser;trPushPrefsPendingUser=null;
+    if(pendingUser&&currentUser?.id===pendingUser&&!trPushSigningOut)void trRefreshPush();
   }
 }
 async function trUnbindPushOnSignOut(){
-  trPushRevision++;
+  trPushRevision++;trPushPrefsPendingUser=null;
   if(trPushOnboardingTimer!==null){clearTimeout(trPushOnboardingTimer);trPushOnboardingTimer=null;}
   const user=currentUser,bridge=window.tableRecPush;if(!user||!bridge?.available)return;
   try{
