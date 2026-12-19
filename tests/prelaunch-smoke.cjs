@@ -71,16 +71,16 @@ const originalAutomaticArea=w.updateAutomaticBrowseArea;
  // A photo failure after insert must never ask for a second rating submission.
  w.eval(`currentUser={id:'test-user'};selectedRestaurantId='restaurant-test';selectedRestaurantName='Test Restaurant';getScores=()=>[8,8,8,8,8,8,8];findOrCreateRestaurant=async()=>({id:'restaurant-test',name:'Test Restaurant'});getFreshTableScoreCoords=async()=>{throw Error('denied')};pendingRatingPhotos=[{}];uploadRatingPhotos=async()=>{throw Error('upload failure')};openRestaurantById=async()=>{};loadRestaurantStats=async()=>{};`);
  w.document.getElementById('rateRestaurant').value='Test Restaurant';const alerts=[];w.alert=message=>alerts.push(message);await w.submitRating();
- // Rejecting an unverified save keeps the draft and must not insert a rating.
+ // GPS denial must not block a rating or require an unverified-save confirmation.
  const priorCount=w.__calls.filter(c=>c.table==='ratings'&&c.action==='insert').length;
- w.confirm=()=>false;
+ let gpsCalls=0,confirmCalls=0;w.getFreshTableScoreCoords=async()=>{gpsCalls++;throw Error('denied')};w.confirm=()=>{confirmCalls++;return false;};
  w.document.getElementById('rateRestaurant').value='Still Here Restaurant';
  await w.submitRating();
- assert.equal(w.__calls.filter(c=>c.table==='ratings'&&c.action==='insert').length,priorCount);
- assert.equal(w.document.getElementById('rateRestaurant').value,'Still Here Restaurant');
+ const inserts=w.__calls.filter(c=>c.table==='ratings'&&c.action==='insert');assert.equal(priorCount,1);assert.equal(inserts.length,2);assert.equal(gpsCalls,0);assert.equal(confirmCalls,0);
+ for(const insert of inserts){assert(!('visit_latitude' in insert.args[0]));assert(!('visit_longitude' in insert.args[0]));assert(!('verified_visit' in insert.args[0]));}
+ assert(alerts.some(a=>a.includes('Your rating was saved')&&a.includes('Do not submit the rating again')));
+ assert(alerts.some(a=>a.includes('Your rating has been saved.')));
  assert(!w.document.getElementById('submitBtn').disabled);w.confirm=()=>true;
- const inserts=w.__calls.filter(c=>c.table==='ratings'&&c.action==='insert');assert.equal(inserts.length,1);assert.equal(inserts[0].args[0].visit_latitude,null);assert(alerts.some(a=>a.includes('Your rating was saved')));
- assert(!w.document.getElementById('submitBtn').disabled);
  // Follow approval by a signed-in user must mutate their request and avoid auth prompts.
  w.eval(`loadSocialCounts=async()=>{};loadPendingFollowRequests=async()=>{};loadNotifications=async()=>{};showFollowRequests=async()=>{};renderProfile=()=>{};`);
  w.__db.from=table=>{const proxy=new Proxy({}, {get(target,key){if(key==='then')return resolve=>resolve({data:[{follower_id:'follower',status:'accepted'}],error:null});return()=>proxy;}});return proxy;};

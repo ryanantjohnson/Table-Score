@@ -20,6 +20,21 @@ const {PGlite}=require('@electric-sql/pglite');const fs=require('node:fs');const
   await db.exec(`insert into profiles values('00000000-0000-0000-0000-00000000000${user}',false,true);
   insert into ratings(id,user_id,restaurant_id,verified_visit,created_at) select ('${user}0000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'00000000-0000-0000-0000-00000000000${user}',('10000000-0000-0000-0000-'||lpad(((i-1)%${places}+1)::text,12,'0'))::uuid,true,now()-((i-1)/${places}+1)*interval '1 day' from generate_series(1,${visits})i;`);
  }
+ // New non-GPS milestone fixtures are created before server timestamp enforcement.
+ for(const [user,n,bulk] of [[8,199,false],[9,200,false],[10,300,true]]){
+  await db.exec(`insert into profiles values('00000000-0000-0000-0000-0000000000${String(user).padStart(2,'0')}',false,true);
+  insert into ratings(id,user_id,restaurant_id,verified_visit,created_at,visit_latitude,visit_longitude)
+  select ('${String(user).padStart(2,'0')}000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'00000000-0000-0000-0000-0000000000${String(user).padStart(2,'0')}',
+    ('10000000-0000-0000-0000-'||lpad((240+(i-1)%3)::text,12,'0'))::uuid,false,
+    now()-(case when ${bulk} then 1 else ((i-1)/2+1) end)*interval '1 day',null,null
+  from generate_series(1,${n}) i;`);
+ }
+ // An alias for an existing Google place must not earn duplicate daily credit.
+ await db.exec(`insert into profiles values('00000000-0000-0000-0000-000000000011',false,true);
+ insert into restaurants values('10000000-0000-0000-0000-000000000252','place-240');
+ insert into ratings(id,user_id,restaurant_id,verified_visit,created_at,visit_latitude,visit_longitude) values
+ ('11000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000240',false,now()-interval '1 day',null,null),
+ ('11000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000252',false,now()-interval '1 day',null,null);`);
  await db.exec(fs.readFileSync('supabase/launch-contributor-status.sql','utf8'));
  const id='00000000-0000-0000-0000-000000000001';const status=async(uid=id)=>(await db.query('select * from get_account_contributor_status(array[$1]::uuid[])',[uid])).rows[0];
  const limited=await status('00000000-0000-0000-0000-000000000004');assert.equal(Number(limited.qualifying_ratings),240);assert.equal(Number(limited.distinct_restaurants),24);assert(!limited.earned,'250 raw visits at 24 places cannot qualify');
@@ -41,5 +56,23 @@ const {PGlite}=require('@electric-sql/pglite');const fs=require('node:fs');const
  await db.exec(`select set_config('test.uid','00000000-0000-0000-0000-000000000002',false)`);assert(await status('00000000-0000-0000-0000-000000000002'),'owner sees own private progress');
  assert.equal(await status('00000000-0000-0000-0000-000000000003'),undefined,'unavailable user hidden');
  await db.exec('set role anon');assert.equal((await db.query('select * from get_account_contributor_status(array[]::uuid[])')).rows.length,0);await db.exec('reset role');
+ // Production uses a protected private ratings relation; model it in the test fixture.
+ await db.exec('create view private.ratings as select * from public.ratings; grant usage on schema private to anon, authenticated;');
+ await db.exec(fs.readFileSync('supabase/daily-contributor-status.sql','utf8'));
+ const daily=async(user)=>(await db.query('select * from get_account_daily_contributor_status(array[$1]::uuid[])',['00000000-0000-0000-0000-0000000000'+String(user).padStart(2,'0')])).rows[0];
+ await db.exec("select set_config('test.uid','',false)");
+ assert.equal(Number((await daily(8)).qualifying_ratings),199);assert(!(await daily(8)).earned);
+ assert.equal(Number((await daily(9)).qualifying_ratings),200);assert((await daily(9)).earned);
+ assert.equal(Number((await daily(10)).qualifying_ratings),2,'300 ratings in a day only earn two credits');
+ assert.equal(Number((await daily(11)).qualifying_ratings),1,'same canonical restaurant earns only one daily credit');
+ assert.equal(await daily(2),undefined,'private progress is hidden from guests');
+ await db.exec("select set_config('test.uid','00000000-0000-0000-0000-000000000002',false)");assert(await daily(2),'owners can see their private progress');
+ assert.equal(await daily(3),undefined,'unavailable profiles remain hidden');
+ await db.exec("select set_config('test.uid','',false)");
+ await db.exec("update ratings set hidden=true where id='09000000-0000-0000-0000-000000000001'");assert.equal(Number((await daily(9)).qualifying_ratings),199);assert(!(await daily(9)).earned);
+ await db.exec("insert into ratings(id,user_id,restaurant_id,verified_visit,created_at) values('10000000-0000-0000-0000-000000000301','00000000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000240',false,now()-interval '200 days')");
+ assert.equal(Number((await daily(10)).qualifying_ratings),3);
+ const timeCheck=await db.query("select (created_at at time zone 'America/Chicago')::date=(now() at time zone 'America/Chicago')::date as today from ratings where id='10000000-0000-0000-0000-000000000301'");assert(timeCheck.rows[0].today,'server ignores backdated submissions');
+ await db.exec('set role anon');assert.equal((await db.query('select * from get_account_daily_contributor_status(array[]::uuid[])')).rows.length,0);await db.exec('reset role');
  await db.close();console.log('PASS: PostgreSQL threshold edges, canonical-place/day dedup, verification, moderation, deletions, legacy grants, private-profile access and anonymous execution');
 })().catch(e=>{console.error(e);process.exit(1)});
