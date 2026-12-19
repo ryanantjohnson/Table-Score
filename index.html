@@ -11607,7 +11607,8 @@ async function trRefreshPush(request=false,disable=false,automatic=false){
   const status=document.getElementById("browserNotificationStatus"),btn=document.getElementById("browserNotificationBtn");
   const user=currentUser,bridge=window.tableRecPush;
   if(!status||!btn||trPushBusy||trPushSigningOut||!window.Capacitor?.isNativePlatform?.())return;
-  if(!user||user.is_anonymous||!bridge?.available){status.textContent="Sign in on the latest iPhone build to receive notifications.";btn.classList.add("hidden");return;}
+  if(window.Capacitor?.getPlatform?.()==="android"||!bridge?.available){status.textContent="Push notifications aren’t available on this device yet. Your in-app notifications still work.";btn.classList.add("hidden");btn.onclick=null;return;}
+  if(!user||user.is_anonymous){status.textContent="Sign in to receive device notifications.";btn.classList.add("hidden");btn.onclick=null;return;}
   const revision=++trPushRevision;trPushBusy=true;
   const valid=()=>!trPushSigningOut&&revision===trPushRevision&&currentUser?.id===user.id;
   let label="iPhone notifications are not available yet.",action=null;
@@ -11678,11 +11679,11 @@ function updateBrowserNotificationUI(){
   if(!status||!btn)return;
   const native=!!window.Capacitor?.isNativePlatform?.();
   const heading=document.getElementById("browserNotificationHeading");
-  if(heading)heading.textContent=native?"iPhone notifications":"Browser alerts";
+  if(heading)heading.textContent=native?"Device notifications":"Browser alerts";
   trUpdateNativeAlertTestUI();
   void trRefreshRatingReminderUI();
   if(native){
-    if(!trPushBusy){btn.classList.add("hidden");status.textContent="Checking iPhone notifications…";}
+    if(!trPushBusy){btn.classList.add("hidden");status.textContent="Checking device notifications…";}
     void trRefreshPush();
     return;
   }
