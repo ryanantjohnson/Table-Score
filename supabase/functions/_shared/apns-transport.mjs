@@ -28,14 +28,16 @@ export function createAPNsTransport({teamId,keyId,privateKey,topic,environment,f
  }
  return {
   async validate(){try{await providerToken();return true;}catch{return false;}},
-  async send({deviceToken,notificationId,createdAt}) {
+  async send({deviceToken,notificationId,createdAt,alert}) {
    if(!validAPNsDeviceToken(deviceToken)||!UUID.test(notificationId))return {status:"invalid_input"};
    const now=Math.floor(clock()/1000),created=Math.floor(Date.parse(createdAt)/1000);
    if(!Number.isFinite(created)||created>now+60||now-created>=300)return {status:"expired"};
    let authorization;
    try{authorization="bearer "+await providerToken();}catch{return {status:"configuration_error"};}
-   // Generic preview prevents comment text, names or protected information from appearing on a lock screen.
-   const payload={aps:{alert:{title:"TableRec",body:"You have a new notification."},sound:"default"},notification_id:notificationId};
+   // The authorized dispatcher generates event-specific copy without raw comment or rating text.
+   const title=typeof alert?.title==="string"&&alert.title.trim()?alert.title.slice(0,100):"TableRec";
+   const body=typeof alert?.body==="string"&&alert.body.trim()?alert.body.slice(0,240):"You have a new notification.";
+   const payload={aps:{alert:{title,body},sound:"default"},notification_id:notificationId};
    let response;
    try{
     response=await fetcher(host+"/3/device/"+deviceToken.toLowerCase(),{method:"POST",headers:{authorization,"apns-topic":topic,"apns-push-type":"alert","apns-priority":"10","apns-expiration":String(created+300),"apns-collapse-id":notificationId,"content-type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000),redirect:"error"});

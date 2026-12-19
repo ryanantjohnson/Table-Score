@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {makeHandler} from "../supabase/functions/ios-push/handler.mjs";
+import {makeHandler,pushAlertCopy} from "../supabase/functions/ios-push/handler.mjs";
 const id="12345678-1234-4234-8234-123456789abc", session="12345678-1234-4234-8234-123456789abd", installation="12345678-1234-4234-8234-123456789abe";
 function request(action,fields={},headers={}){
  return new Request("https://example.invalid",{method:"POST",headers,body:JSON.stringify({action,installation_id:installation,...fields})});
@@ -50,3 +50,21 @@ test("scheduler signature has to be verified independently of user auth",async()
 });
 
 test("signed diagnostics never claims or dispatches jobs",async()=>{const {handler}=setup({claim:async()=>{throw Error("unexpected");}});const r=await handler(request("diagnostics",{}, {"x-tr-push-dispatch":"x".repeat(48)}));assert.equal((await r.json()).status,"configured");});
+
+test("event previews include actor and type but never raw content",()=>{
+ assert.deepEqual(pushAlertCopy({event_type:"comment_dig",actor_name:"Alex",body:"private text"}),{title:"New Dig It on your comment",body:"Alex gave your comment a Dig It."});
+ assert.equal(pushAlertCopy({event_type:"rating_comment",actor_name:"Alex",body:"secret"}).body,"Alex commented on your rating.");
+ assert.equal(pushAlertCopy({event_type:"follow_request",actor_name:"Alex"}).body,"Alex requested to follow you.");
+ assert.equal(pushAlertCopy({event_type:"comment_mention",actor_name:"Alex"}).title,"You were mentioned");
+ assert.equal(pushAlertCopy({event_type:"comment_dig",actor_name:null}).body,"Someone gave your comment a Dig It.");
+ assert.equal(pushAlertCopy(null).title,"TableRec");
+});
+test("authorized dispatch uses only claimed notification ID; preview failure keeps delivery",async()=>{
+ const jobs=[{id,lease:session,token:"ab".repeat(32),notification_id:id,created_at:"2026-12-18T18:00:00Z"},{id:session,lease:session,token:"ab".repeat(32),notification_id:session,created_at:"2026-12-18T18:00:00Z"}];
+ const looked=[],sent=[],finished=[];
+ const {handler}=setup({claim:async()=>jobs,preview:async n=>{looked.push(n);if(n===session)throw Error("unavailable");return {event_type:"comment_dig",actor_name:"Alex"};},send:async job=>{sent.push(job);return {status:"accepted"};},finish:async args=>{finished.push(args);}});
+ assert.equal((await handler(request("dispatch",{notification_id:installation},{authorization:"Bearer verified"}))).status,403);
+ assert.equal(looked.length,0);
+ assert.equal((await handler(request("dispatch",{notification_id:installation},{"x-tr-push-dispatch":"x".repeat(48)}))).status,200);
+ assert.deepEqual(looked,[id,session]);assert.equal(sent[0].alert.body,"Alex gave your comment a Dig It.");assert.equal(sent[1].alert,undefined);assert.equal(finished.length,2);
+});
