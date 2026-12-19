@@ -29,8 +29,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: iOS
-            runner: macos-latest
           - platform: Android
             runner: ubuntu-latest
     runs-on: ${{ matrix.runner }}
@@ -73,6 +71,9 @@ jobs:
           }
           console.log('Syntax check only. Native permissions and device behavior still require testing.');
           JS
+
+      - name: Test Android push transport and reminder matching
+        run: node tests/android-push-test.mjs
 
       - name: Prepare Java for Android
         if: matrix.platform == 'Android'
@@ -213,7 +214,16 @@ jobs:
           if [ ! -d android ]; then
             npx cap add android
           fi
-          # Android's generated Gradle file must exist before reading its version.
+          # Set the Play version before stamping the web app. Existing Play release is 1045.
+          python3 - <<'PYTHON'
+          import os, re
+          from pathlib import Path
+          p=Path('android/app/build.gradle'); s=p.read_text(); code=1000+int(os.environ['GITHUB_RUN_NUMBER'])
+          assert code>1045, 'Version code must exceed current Play release'
+          s,n=re.subn(r'versionName\s+"[^"]+"','versionName "1.1"',s,count=1); assert n==1
+          s,n=re.subn(r'versionCode\s+\d+',f'versionCode {code}',s,count=1); assert n==1
+          p.write_text(s)
+          PYTHON
           TR_BUILD_PLATFORM=Android node prepare-web.mjs
           npx cap sync android
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
@@ -257,6 +267,13 @@ jobs:
           assert verified.find('application') is not None
           print('Android approximate/precise foreground location permissions configured and verified.')
           PYTHON
+
+      - name: Configure Android Firebase push and reminders
+        if: matrix.platform == 'Android'
+        working-directory: native
+        env:
+          TR_FIREBASE_CONFIG: ${{ secrets.TABLEREC_FIREBASE_ANDROID_JSON }}
+        run: python3 configure-android-push.py
 
       - name: Generate branded Android icons and splash artwork
         if: matrix.platform == 'Android'

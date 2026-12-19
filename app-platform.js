@@ -84,6 +84,8 @@
       if(!available())throw new Error('Native push unavailable.');
       return cap.nativePromise('TableRecPush','register',{prompt:!!prompt});
     },
+    async syncAccount(account){if(available()&&cap.getPlatform()==='android')return cap.nativePromise('TableRecPush','syncAccount',account?{account}:{});},
+    async setPrefs(account,prefs){if(available()&&cap.getPlatform()==='android')return cap.nativePromise('TableRecPush','setPrefs',{account,...prefs});},
     async pendingTap(){
       if(!available())return {};
       return cap.nativePromise('TableRecPush','pendingTap',{});
@@ -128,6 +130,7 @@
     async status(){return available()?call('status'):{enabled:false,supported:false};},
     // Send auth changes immediately, not behind a permission dialog that may be open.
     async syncAccount(account){if(available())return call('syncAccount',account?{account}:{});},
+    async schedule(account){if(available()&&cap.getPlatform()==='android')return call('schedule',{account});},
     async setEnabled(enabled,account){
       if(!available())throw new Error('Rating reminders are unavailable.');
       if(enabled&&!account)throw new Error('Sign in before enabling rating reminders.');
