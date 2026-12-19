@@ -1611,7 +1611,7 @@ html:not([data-theme="night"]):not([data-theme="electric"]) .restaurant-finder-h
   min-height:40px;
 }
 
-/* V5.56.3 fast first paint for rating detail / Verified Visit */
+/* Fast first paint for rating detail */
 #ratingDetailMeta{
   contain:layout paint style;
 }
@@ -2084,12 +2084,6 @@ html[data-theme="night"] body .tr-close-control{
 }
 #ratingDetailModal #ratingDetailRestaurant{overflow-wrap:anywhere;white-space:normal}
 #ratingDetailModal .tr-modal-scroll>.section-head>div{min-width:0;width:100%}
-/* Keep the verification signal green while reducing the panel's visual weight. */
-#verifiedMsg{
- background:color-mix(in srgb,var(--card) 94%,var(--green) 6%)!important;
- color:var(--ink)!important;border:1px solid color-mix(in srgb,var(--line) 75%,var(--green) 25%)!important;
- border-left:3px solid var(--green)!important;padding:11px 12px;font-weight:650;line-height:1.5;
-}
 
 
 /* V5.58.15 - Profile titles retain contrast over photos in both modes. */
@@ -2510,9 +2504,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </div>
           <div class="place-action">Choose</div>
         </button>
-        <div id="rateRestaurantLinkedNote" class="place-selected-note hidden">Verified real-world place selected</div>
+        <div id="rateRestaurantLinkedNote" class="place-selected-note hidden">Restaurant selected</div>
       </div>
-      <div id="verifiedMsg" class="notice">&#128205; Verified Visit is awarded only when your live location is close enough to the restaurant.</div>
     </div>
     <div class="card"><div id="ratings"></div></div>
     <div class="total"><div><div class="muted" style="font-size:11px;font-weight:800">YOUR SCORE</div><div id="avg" class="n">0.00</div></div><div id="status" class="status">Rate all 7</div></div>
@@ -2590,7 +2583,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </button>
     </div>
 
-    <div id="contributorProfileCard" class="card hidden"><div class="section-title">Verified Contributor</div><p id="contributorProfileProgress" class="muted" aria-live="polite">Loading progress...</p><p class="muted" style="font-size:11px">250 qualifying Verified Visit ratings across 25 distinct restaurant locations. Up to 10 ratings per location count, with one per location per day. Removed or hidden ratings do not count.</p></div>
+    <div id="contributorProfileCard" class="card hidden"><div class="section-title">Verified Contributor</div><p id="contributorProfileProgress" class="muted" aria-live="polite">Loading progress...</p><p class="muted" style="font-size:11px">Earn with 200 qualifying ratings. Up to two different restaurants count per calendar day (Central time). Post more whenever you like. Removed or hidden ratings do not count.</p></div>
     <div id="profileBadgeFolderCard" class="card hidden">
       <button class="badge-folder-btn" onclick="openOwnBadgeFolder()">
         <span class="badge-folder-icon" aria-hidden="true">
@@ -2847,7 +2840,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     </div>
 
 
-    <div id="chefsTableApplyCard" class="card contributor-locked" data-account-only><div class="section-title"><svg id="contributorSettingsLock" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" style="vertical-align:-3px;margin-right:5px"><rect x="5" y="10" width="14" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Verified Contributor</div><p id="contributorAccessState" class="contributor-state" role="status">Checking progress...</p><p class="muted">Unlock automatically with 250 qualifying Verified Visit ratings across 25 distinct restaurant locations. Up to 10 ratings per location count, with one per location per day. Followers and public status do not count.</p><div id="chefsTableApplicationStatus" class="muted" aria-live="polite"></div></div>
+    <div id="chefsTableApplyCard" class="card contributor-locked" data-account-only><div class="section-title"><svg id="contributorSettingsLock" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" style="vertical-align:-3px;margin-right:5px"><rect x="5" y="10" width="14" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Verified Contributor</div><p id="contributorAccessState" class="contributor-state" role="status">Checking progress...</p><p class="muted">Unlock automatically with 200 qualifying ratings. Up to two different restaurants count per calendar day (Central time). Additional ratings can still be posted. Followers and public status do not count.</p><div id="chefsTableApplicationStatus" class="muted" aria-live="polite"></div></div>
 
     <div class="card">
       <div class="section-title" style="font-size:15px">Appearance</div>
@@ -3816,8 +3809,6 @@ function useLocation(){
     }catch(e){}
     localStorage.setItem("ts_area",area);
     updateArea();
-    const msg=document.getElementById("verifiedMsg");
-    if(msg)msg.innerHTML="&#10003; Location captured. This visit can be submitted as a Verified Visit.";
     if(btn){btn.disabled=false;btn.innerHTML="&#128205; Use My Current Location";}
     await loadRestaurantStats();
   },err=>{
@@ -4148,7 +4139,7 @@ async function loadRestaurantCommunityRatings(restaurantId){
   out.innerHTML='<div class="muted" style="font-size:12px;padding:12px 2px">Loading ratings...</div>';
 
   const {data:ratings,error:rErr}=await db.from("ratings")
-    .select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at")
+    .select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,created_at")
     .eq("restaurant_id",restaurantId)
     .order("created_at",{ascending:false})
     .limit(30);
@@ -4211,7 +4202,7 @@ async function loadRestaurantCommunityRatings(restaurantId){
         <span class="community-cat">Service <b>${Number(r.service).toFixed(1)}</b></span>
       </div>
 
-      ${r.verified_visit?'<div class="community-verified">&#10003; Verified Visit</div>':""}
+      
       ${r.best_dish?`<div class="row-meta" style="margin-top:9px"><b style="color:var(--ink)">Best Dish:</b> ${esc(r.best_dish)}</div>`:""}
       ${r.quick_take?`<div style="font-size:13px;line-height:1.5;margin-top:8px">${esc(r.quick_take)}</div>`:""}
       ${r.would_return?`<div class="row-meta" style="margin-top:8px"><b style="color:var(--ink)">Would return:</b> ${esc(r.would_return)}</div>`:""}
@@ -4483,7 +4474,7 @@ async function getFreshTableScoreCoords({targetAccuracy=300,timeoutMs=10000}={})
           best=pos;
         }
 
-        // Verification waits for a tighter fix than city browsing.
+        // Finish once the requested location accuracy is reached.
         if(Number(pos.coords.accuracy||Infinity)<=targetAccuracy){
           clearTimeout(timer);
           finish(pos);
@@ -6129,7 +6120,7 @@ async function signOut(){
 async function loadOwnRatingHistory(userId){
   const rows=[];
   for(let offset=0;;){
-    const {data,error}=await db.from("ratings").select("id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(name)").eq("user_id",userId).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+499);
+    const {data,error}=await db.from("ratings").select("id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,created_at,restaurants(name)").eq("user_id",userId).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+499);
     if(error)return {data:null,error};
     if(currentUser?.id!==userId)return {data:null,error:new Error("Account changed")};
     if(!data?.length)break;
@@ -6243,7 +6234,7 @@ async function renderSaved(){
     const name=e.restaurants?.name||"Restaurant";
     return `<div class="card" style="margin:0">
       <div class="tr-saved-restaurant-head">
-        <div><div class="row-name">${esc(name)}</div><div class="row-meta">${new Date(e.created_at).toLocaleDateString()} - ${e.verified_visit?"Verified Visit":"Unverified"}</div></div>
+        <div><div class="row-name">${esc(name)}</div><div class="row-meta">${new Date(e.created_at).toLocaleDateString()}</div></div>
         <div class="row-score">${Number(e.overall_score).toFixed(2)}</div>
       </div>
       ${e.quick_take?`<div style="font-size:13px;margin-top:9px">${esc(e.quick_take)}</div>`:""}
@@ -6671,7 +6662,7 @@ async function openRatingDetail(ratingId){
   modal.classList.remove("rating-detail-entering");
 
   const {data:r,error:rErr}=await db.from("ratings")
-    .select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region)")
+    .select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,created_at,restaurants(id,name,city,state_region)")
     .eq("id",ratingId)
     .maybeSingle();
 
@@ -6715,7 +6706,6 @@ async function openRatingDetail(ratingId){
   );
   document.getElementById("ratingDetailMeta").innerHTML=[
     locHtml,
-    esc(r.verified_visit?"Verified Visit":"Unverified"),
     esc(new Date(r.created_at).toLocaleDateString())
   ].filter(Boolean).join(" - ");
 
@@ -6753,8 +6743,7 @@ async function openRatingDetail(ratingId){
     :"";
 
   // Yield one frame so Safari commits the complete core rating before any
-  // secondary network/DOM work. Verified Visit is already part of r and does
-  // not need a separate blocking request.
+  // secondary network/DOM work.
   await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
   if(activeRatingDetailId!==ratingId)return;
 
@@ -7253,7 +7242,7 @@ async function renderFollowingFeedGuest(){
   el.innerHTML='<div class="muted">Finding recent public ratings near you...</div>';
   try{
     if(!currentTableScoreCoords()&&!currentCity()){if(current())el.innerHTML='<div class="empty">Set your location in Discover to see nearby ratings.</div>'+invite;return;}
-    const {data:ratings,error}=await db.from("ratings").select("id,user_id,restaurant_id,overall_score,taste,quality,service,best_dish,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region,latitude,longitude)").order("created_at",{ascending:false}).limit(150);
+    const {data:ratings,error}=await db.from("ratings").select("id,user_id,restaurant_id,overall_score,taste,quality,service,best_dish,quick_take,created_at,restaurants(id,name,city,state_region,latitude,longitude)").order("created_at",{ascending:false}).limit(150);
     if(error)throw error;
     if(!current())return;
     const local=(ratings||[]).filter(r=>r.restaurants&&isLocalRestaurant(r.restaurants));
@@ -7500,7 +7489,7 @@ async function loadFollowingFeed(){
     return;
   }
   const {data:ratings,error:rErr}=await db.from("ratings")
-    .select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region)")
+    .select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,created_at,restaurants(id,name,city,state_region)")
     .in("user_id",ids)
     .order("created_at",{ascending:false})
     .limit(25);
@@ -7547,7 +7536,7 @@ function feedRatingCard(r,person){
         <button onclick="event.stopPropagation();openPublicProfile('${p.id}')" style="padding:0;border:0;background:none;color:inherit;text-align:left;font-weight:900;font-size:13px">${esc(p.display_name||p.username||"TableRec User")}</button><span class="feed-account-marks" data-user-id="${esc(p.id)}" data-account-name="true"></span>
         <div class="row-meta">${p.username?"@"+esc(p.username)+" - ":""}${esc(timeAgo(r.created_at))}</div>
       </div>
-      ${r.verified_visit?'<span class="pill">Verified Visit</span>':""}
+      
     </div>
     <button onclick="event.stopPropagation();openRatingDetail('${r.id}')" style="display:block;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;margin-top:10px">
       <div class="tr-feed-restaurant-name">${esc(restaurant.name||"Restaurant")}</div>
@@ -7864,7 +7853,7 @@ async function openPublicProfile(userId){
 
   const [{data:profileRows,error:profileErr},{data:ratings,error:rErr},{data:followers,error:fErr},{data:following,error:gErr}]=await Promise.all([
     db.rpc("get_public_profile",{p_user_id:userId}),
-    db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(id,name,city,state_region)").eq("user_id",userId).order("created_at",{ascending:false}).limit(50),
+    db.from("ratings").select("id,user_id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,created_at,restaurants(id,name,city,state_region)").eq("user_id",userId).order("created_at",{ascending:false}).limit(50),
     db.from("follows").select("follower_id").eq("following_id",userId).eq("status","accepted"),
     db.from("follows").select("following_id").eq("follower_id",userId).eq("status","accepted")
   ]);
@@ -8363,7 +8352,7 @@ async function renderMyProfileRatings(){
           <button onclick="event.stopPropagation();openRatingDetail('${r.id}')" style="padding:0;border:0;background:none;color:inherit;text-align:left;${r.restaurant_id?"cursor:pointer":""}">
             <div class="row-name">${esc(restaurantName)}</div>
           </button>
-          <div class="row-meta">${new Date(r.created_at).toLocaleDateString()} - ${r.verified_visit?"Verified Visit":"Unverified"}</div>
+          <div class="row-meta">${new Date(r.created_at).toLocaleDateString()}</div>
         </div>
         <div style="text-align:right">
           <div class="row-score">${Number(r.overall_score).toFixed(2)}</div>
@@ -9658,7 +9647,7 @@ function renderOwnerMetrics(data,source){
     ["Registered accounts",data.registered_accounts],["Confirmed accounts",data.confirmed_accounts],
     ["Signed in (30 days)",data.signed_in_30d],["New accounts (7 days)",data.new_7d],
     ["First Round members",data.first_round_members],["Active Pro access grants",data.active_pro_grants],
-    [source==="snapshot"?"Visible ratings":"Ratings",data.ratings],[source==="snapshot"?"Visible verified visits":"Verified visits",data.verified_visits],
+    [source==="snapshot"?"Visible ratings":"Ratings",data.ratings],
     [source==="snapshot"?"Visible restaurants":"Restaurants",data.restaurants]
   ];
   for(const [label,n] of metrics){
@@ -9695,7 +9684,6 @@ async function refreshOwnerMetrics(){
       db.from("founder_growth_snapshot").select("accounts,new_7d,signed_in_30d,captured_at").eq("id",true).maybeSingle(),
       db.from("account_marks").select("user_id",{count:"exact",head:true}).eq("mark_type","first_round").eq("is_active",true),
       db.from("ratings").select("id",{count:"exact",head:true}),
-      db.from("ratings").select("id",{count:"exact",head:true}).eq("verified_visit",true),
       db.from("restaurants").select("id",{count:"exact",head:true}),
       db.from("happy_staging_control").select("enabled").eq("id",true).maybeSingle(),
       db.from("happy_staging_monthly_budget").select("request_count").eq("month_start",month).maybeSingle()
@@ -9704,7 +9692,7 @@ async function refreshOwnerMetrics(){
     if(!current())return;
     const get=(i)=>results[i]?.status==="fulfilled"&&!results[i].value.error?results[i].value:null;
     const snapshot=get(0)?.data||{};
-    renderOwnerMetrics({registered_accounts:snapshot.accounts,new_7d:snapshot.new_7d,signed_in_30d:snapshot.signed_in_30d,captured_at:snapshot.captured_at,first_round_members:get(1)?.count,ratings:get(2)?.count,verified_visits:get(3)?.count,restaurants:get(4)?.count,happy_staging_enabled:get(5)?.data?.enabled,happy_staging_requests:get(6)?.data?.request_count},"snapshot");
+    renderOwnerMetrics({registered_accounts:snapshot.accounts,new_7d:snapshot.new_7d,signed_in_30d:snapshot.signed_in_30d,captured_at:snapshot.captured_at,first_round_members:get(1)?.count,ratings:get(2)?.count,restaurants:get(3)?.count,happy_staging_enabled:get(4)?.data?.enabled,happy_staging_requests:get(5)?.data?.request_count},"snapshot");
   }catch(e){if(current())status.textContent="Overview could not load. Try Refresh overview.";}
   finally{if(current()&&refresh)refresh.disabled=false;}
 }
@@ -10940,7 +10928,7 @@ async function openEditRating(id){
   let r=getMyRatingById(id);
   if(!r&&currentUser){
     const {data,error}=await db.from("ratings")
-      .select("id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,verified_visit,created_at,restaurants(name)")
+      .select("id,restaurant_id,overall_score,atmosphere,cleanliness,taste,quality,portions,price,service,best_dish,would_return,quick_take,created_at,restaurants(name)")
       .eq("id",id).eq("user_id",currentUser.id).maybeSingle();
     if(error)return alert("Could not load that rating: "+error.message);
     r=data;
@@ -11170,29 +11158,6 @@ async function saveEditedRating(){
 }
 
 
-async function prepareRatingRestaurantLocation(restaurant){
-  try{
-    let record=restaurant;
-    if(!Object.prototype.hasOwnProperty.call(record,"google_place_id")){
-      const {data,error}=await tableRecRequestDeadline(db.from("restaurants")
-        .select("id,google_place_id,latitude,longitude").eq("id",restaurant.id).maybeSingle(),5000);
-      if(error||!data)return false;
-      record=data;
-    }
-    if(!record.google_place_id)return false;
-    if(ratingRestaurantHasCoordinates(record))return true;
-    // This endpoint resolves the restaurant's canonical Place ID, not the diner's GPS.
-    // The server verifies against the trusted, short-lived lookup cache.
-    const result=await tableRecRequestDeadline(db.functions.invoke("restaurant-location",{body:{restaurant_id:record.id}}),12000);
-    const recovered=result.data;
-    return !result.error&&recovered?.status==="resolved"&&recovered.restaurant_id===record.id&&
-      recovered.google_place_id===record.google_place_id&&ratingRestaurantHasCoordinates(recovered);
-  }catch(err){
-    console.warn("Restaurant location verification preparation unavailable:",err);
-    return false;
-  }
-}
-
 async function submitRating(){
   if(document.getElementById("submitBtn")?.disabled)return;
   if(!currentUser){openAccount(submitRating);return;}
@@ -11208,28 +11173,7 @@ async function submitRating(){
 
   try{
     const restaurant=await findOrCreateRestaurant(name);
-    // Resolve missing restaurant coordinates before collecting fresh visit GPS.
-    btn.textContent="Checking restaurant location...";
-    const restaurantLocationReady=await prepareRatingRestaurantLocation(restaurant);
-    btn.textContent="Checking visit location...";
-
-    // Ask for a fresh position at submission time. The database, not the browser,
-    // decides whether this qualifies as a Verified Visit.
-    let coords=null;
-    try{
-      coords=await getFreshTableScoreCoords({targetAccuracy:50,timeoutMs:15000});
-      if(!tableRecUsableGpsCoords(coords))throw new Error("GPS returned an unusable location.");
-    }catch(locationErr){
-      console.warn("Fresh visit location unavailable:",locationErr);
-      coords=null;
-      if(!confirm("We couldn’t get your current GPS location, so this visit can’t be verified. Tap Cancel to keep your rating and try location again while you’re at the restaurant, or OK to save without verification."))return;
-    }
-    if(coords&&!restaurantLocationReady){
-      if(!confirm("We couldn’t load this restaurant’s exact map location. Tap Cancel to keep your rating and retry, or OK to submit anyway. We’ll confirm whether your visit qualifies."))return;
-    }
-    btn.textContent="Submitting...";
-    const lat=coords?.latitude??null;
-    const lon=coords?.longitude??null;
+    // Rating a selected restaurant does not require diner GPS.
 
     const payload={
       user_id:currentUser.id,
@@ -11243,15 +11187,10 @@ async function submitRating(){
       service:scores[6],
       best_dish:document.getElementById("dish").value.trim()||null,
       would_return:returnValue||null,
-      quick_take:document.getElementById("notes").value.trim()||null,
-      // This is intentionally false. The Supabase trigger recalculates it
-      // server-side from visit coordinates + verified restaurant coordinates.
-      verified_visit:false,
-      visit_latitude:lat!==null&&Number.isFinite(Number(lat))?Number(lat):null,
-      visit_longitude:lon!==null&&Number.isFinite(Number(lon))?Number(lon):null
+      quick_take:document.getElementById("notes").value.trim()||null
     };
 
-    const {data,error}=await db.from("ratings").insert(payload).select("id,overall_score,verified_visit").single();
+    const {data,error}=await db.from("ratings").insert(payload).select("id,overall_score").single();
     if(error)throw new Error("[rating insert] "+(error.message||"Unknown error"));
 
     let photoWarning="";
@@ -11268,14 +11207,7 @@ async function submitRating(){
     // Only clear a completed submission. Validation/save failures retain the draft.
     resetScores();
 
-    alert(
-      `TableRec submitted: ${Number(data.overall_score).toFixed(2)}/10\n\n`+
-      (data.verified_visit
-        ?"Verified Visit confirmed - your submitted location was within the restaurant verification zone."
-        :!coords
-          ?"Rating saved without visit verification because GPS was unavailable. Your rating still counts normally."
-          :"Rating saved, but visit verification could not be confirmed. This can happen if GPS is imprecise or the restaurant’s map location is missing or outside the verification zone. Your rating still counts normally.")+photoWarning
-    );
+    alert(`TableRec submitted: ${Number(data.overall_score).toFixed(2)}/10\n\nYour rating has been saved.`+photoWarning);
     selectedRestaurantId=restaurant.id;
     selectedRestaurantName=restaurant.name;
     await Promise.allSettled([refreshUserData(),loadRestaurantStats()]);
@@ -12632,7 +12564,7 @@ const ACCOUNT_MARK_META = {
   },
   chefs_table: {
     title: "Verified Contributor",
-    copy: "Earned through 250 qualifying Verified Visit ratings across at least 25 distinct restaurant locations. Up to 10 ratings per location count, with one per location per day. This badge recognizes contributions, not identity or follower count."
+    copy: "Earned through 200 qualifying ratings, with up to two different restaurants counting each calendar day (Central time). This badge recognizes contributions, not identity, location verification or follower count."
   },
   first_round: {
     title: "First Round",
@@ -12722,7 +12654,7 @@ async function loadAccountMarks(userIds=[]){
   for(let i=0;i<missing.length;i+=100){
     const batch=missing.slice(i,i+100);
     try{
-      const {data,error}=await db.rpc("get_account_contributor_status",{p_user_ids:batch});
+      const {data,error}=await db.rpc("get_account_daily_contributor_status",{p_user_ids:batch});
       if(error)throw error;
       if(epoch!==trAccountStateEpoch)return {};
       for(const id of batch){
@@ -12749,10 +12681,10 @@ async function loadAccountMarks(userIds=[]){
 }
 function renderContributorProgress(){
   const row=currentUser?contributorProgressCache.get(currentUser.id):null;
-  const copy=!currentUser?"Sign in to start earning Verified Contributor.":!row?"Progress is temporarily unavailable. Try reopening your profile.":`${row.qualifying_ratings} / 250 qualifying Verified Visit ratings · ${row.distinct_restaurants} / 25 distinct restaurant locations${row.earned?" · Earned!":""}`;
+  const copy=!currentUser?"Sign in to start earning Verified Contributor.":!row?"Progress is temporarily unavailable. Try reopening your profile.":`${Math.min(200,Number(row.qualifying_ratings)||0)} / 200 qualifying ratings${row.earned?" · Earned!":""}`;
   const earned=row?.earned===true;
   const access=document.getElementById("contributorAccessState");
-  if(access)access.textContent=row?(earned?"Unlocked · Earned through your verified ratings":"Locked · Keep exploring and rating"):"Progress temporarily unavailable";
+  if(access)access.textContent=row?(earned?"Unlocked · Earned through your ratings":"Locked · Keep exploring and rating"):"Progress temporarily unavailable";
   document.getElementById("chefsTableApplyCard")?.classList.toggle("contributor-locked",!earned);
   document.getElementById("contributorSettingsLock")?.classList.toggle("hidden",earned);
   for(const id of ["contributorProfileProgress","chefsTableApplicationStatus"]){const el=document.getElementById(id);if(el)el.textContent=copy;}
