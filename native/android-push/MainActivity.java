@@ -9,7 +9,7 @@ public class MainActivity extends BridgeActivity {
   super.onCreate(savedInstanceState);
   PushState.captureTap(this,getIntent());
  }
- @Override protected void onNewIntent(Intent intent) {
+ @Override public void onNewIntent(Intent intent) {
   super.onNewIntent(intent); setIntent(intent); PushState.captureTap(this,intent);
  }
 }

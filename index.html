@@ -11627,8 +11627,10 @@ async function trRefreshPush(request=false,disable=false,automatic=false){
       trSavePushOpt(user,"no");label="TableRec notifications are off on this device.";action="enable";return;
     }
     if(opt==="no"&&!request){label="TableRec notifications are off on this device.";action="enable";return;}
-    const remote=await trPushRPC("status",native);if(!valid())return;
-    if(!["available","enabled"].includes(remote?.status)){label=device+" notification delivery is not available yet.";return;}
+    if(!android){
+      const remote=await trPushRPC("status",native);if(!valid())return;
+      if(!["available","enabled"].includes(remote?.status)){label=device+" notification delivery is not available yet.";return;}
+    }
     if(native.authorization==="denied"){
       await trPushRPC("unbind",native).catch(()=>{});label="Notifications are turned off in "+device+" Settings. You can turn them on there at any time.";return;
     }
@@ -11647,6 +11649,7 @@ async function trRefreshPush(request=false,disable=false,automatic=false){
     // If a member deliberately resumes notifications, remember permission
     // even if the network registration needs to be retried later.
     if(request&&opt==="no")trSavePushOpt(user,"yes");
+    if(android){const remote=await trPushRPC("status",registered);if(!valid())return;if(!["available","enabled"].includes(remote?.status)){label="Android notification delivery is not available yet. Local rating reminders remain available.";return;}}
     const prefs=trAlertPrefs();
     const result=await trPushRPC("bind",registered,prefs);if(!valid())return;
     if(result?.status==="enabled"){
@@ -11776,8 +11779,11 @@ async function trSetRatingReminder(enabled){
   const toggle=document.getElementById("trRatingReminderToggle"),status=document.getElementById("trRatingReminderStatus"),next=document.getElementById("trRatingReminderContinue");
   toggle.disabled=true;next.disabled=true;status.textContent=enabled?"Checking notification and location permissions…":"Stopping visit reminders…";
   try{
-    const state=await bridge.setEnabled(!!enabled,account);
-    if(enabled&&window.Capacitor?.getPlatform?.()==="android")void trAndroidScheduleReminder();
+    let state=await bridge.setEnabled(!!enabled,account);
+    if(enabled&&window.Capacitor?.getPlatform?.()==="android"){
+      if(!state.notifications&&!state.notificationDenied){await trRefreshPush(true);state=await bridge.status();}
+      void trAndroidScheduleReminder();
+    }
     if(revision===trRatingReminderRevision&&account===trReminderAccount())trPaintRatingReminderState(state);
   }catch(error){
     if(account===trReminderAccount())status.textContent="Could not update reminder permissions. Reopen Settings to retry.";
