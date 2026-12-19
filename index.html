@@ -6681,6 +6681,7 @@ async function openRatingDetail(ratingId){
   }
 
   const p=await getPublicProfileSafe(r.user_id);
+  if(activeRatingDetailId!==ratingId)return;
 
   const own=!!currentUser&&r.user_id===currentUser.id;
   document.getElementById("trRatingReportAction").innerHTML=currentUser&&!own?`<button class="secondary" onclick="trOpenReport('rating','${r.id}')">Report Rating</button>`:"";
@@ -6794,7 +6795,7 @@ async function loadRatingComments(ratingId,knownMentions=[]){
   const count=document.getElementById("ratingDetailCommentCount");
   const composer=document.getElementById("ratingCommentComposer");
 
-  const {data:comments,error}=await db.from("rating_comments")
+  let {data:comments,error}=await db.from("rating_comments")
     .select("id,rating_id,user_id,body,created_at")
     .eq("rating_id",ratingId)
     .order("created_at",{ascending:true})
@@ -6807,6 +6808,13 @@ async function loadRatingComments(ratingId,knownMentions=[]){
     return;
   }
 
+  const linked=notificationCommentTarget?.ratingId===ratingId?notificationCommentTarget.commentId:null;
+  if(linked&&!comments?.some(c=>c.id===linked)){
+    const {data:exact}=await db.from("rating_comments").select("id,rating_id,user_id,body,created_at")
+      .eq("rating_id",ratingId).eq("id",linked).maybeSingle();
+    if(!isCurrent())return;
+    if(exact)comments=[...(comments||[]),exact].sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
+  }
   count.textContent=`${comments?.length||0} comment${comments?.length===1?"":"s"}`;
   ratingCommentSyncSignature=(comments||[]).map(c=>c.id).join("|");
 
@@ -6877,7 +6885,7 @@ async function loadRatingComments(ratingId,knownMentions=[]){
     notificationCommentTarget=null;
     const comment=target.commentId?document.getElementById("rating-comment-"+target.commentId):null;
     (comment||list).scrollIntoView({behavior:"smooth",block:"center"});
-    if(comment)comment.focus({preventScroll:true});
+    if(comment){comment.focus({preventScroll:true});comment.style.outline="2px solid #f36f21";comment.style.outlineOffset="3px";setTimeout(()=>{comment.style.outline="";comment.style.outlineOffset="";},4000);}
     else if(target.commentId&&!comments?.some(c=>c.id===target.commentId)){
       list.insertAdjacentHTML("afterbegin",'<div class="muted" style="padding:8px 0">The linked comment is unavailable or outside the loaded comments. You can still view the rating and its discussion.</div>');
     }
@@ -9139,8 +9147,7 @@ let ratingRestaurantMapMarker=null;
 let ratingRestaurantMapRequest=0;
 
 function ratingRestaurantHasCoordinates(r){
-  const lat=tableRecCoordinate(r?.latitude),lng=tableRecCoordinate(r?.longitude);
-  return Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
+  return tableRecUsableGpsCoords(r);
 }
 function clearRatingRestaurantMap(){
   ratingRestaurantMapMarker?.setMap(null);
@@ -9208,11 +9215,30 @@ async function openRatingRestaurantLocation(restaurantId){
 
     if(hasCoords){
       await renderRatingRestaurantMap(request);
+    }else if(data.google_place_id&&currentUser&&!currentUser.is_anonymous){
+      showRatingRestaurantMapFallback("Finding restaurant location","Loading its linked Google Place…");
+      let recovered=null;
+      try{
+        const result=await tableRecRequestDeadline(db.functions.invoke("restaurant-location",{body:{restaurant_id:data.id}}),12000);
+        if(!result.error)recovered=result.data;
+      }catch(err){console.warn("Restaurant map recovery unavailable:",err);}
+      if(request!==ratingRestaurantMapRequest)return;
+      if(recovered?.status==="resolved"&&recovered.restaurant_id===data.id&&recovered.google_place_id===data.google_place_id&&ratingRestaurantHasCoordinates(recovered)){
+        ratingLocationRestaurant={...data,latitude:recovered.latitude,longitude:recovered.longitude};
+        clearRatingRestaurantMap();
+        if(note)note.textContent="Location linked to the restaurant’s Google Place record.";
+        if(directionsBtn)directionsBtn.textContent="Get Directions";
+        await renderRatingRestaurantMap(request);
+      }else{
+        showRatingRestaurantMapFallback("Map preview unavailable","Open this restaurant in Google Maps using its linked location.");
+        if(note)note.textContent=recovered?.status==="limited"?"New location lookups are temporarily limited.":"The linked map preview could not load right now.";
+      }
     }else{
       showRatingRestaurantMapFallback(data.google_place_id?"Map preview unavailable":"Location not linked yet",
         data.google_place_id?"Open this restaurant in Google Maps using its linked location.":"Search for this restaurant in Google Maps.");
     }
   }catch(err){
+    if(request!==ratingRestaurantMapRequest)return;
     console.error("rating restaurant location:",err);
     alert(err?.message||"TableRec could not load this restaurant location.");
   }
@@ -11442,9 +11468,46 @@ function closeNotifications(){
 }
 
 let notificationCommentTarget=null;
-async function openNotification(id){
+let trNativeTapBusy=false;
+let trNativeTapReady=false;
+async function trDrainNativeNotificationTap(){
+  const bridge=window.tableRecPush,user=currentUser;
+  if(!trNativeTapReady||trNativeTapBusy||document.hidden||!user?.id||user.is_anonymous||!bridge?.available||!bridge.pendingTap)return;
+  if(document.body.classList.contains("booting")||document.getElementById("trLaunch")||document.getElementById("trIntro")||window.tableRecLocationIntroBusy||window.tableRecPushIntroBusy)return;
+  trNativeTapBusy=true;
+  try{
+    const pending=await bridge.pendingTap();
+    const id=pending?.notification_id;
+    if(!id||currentUser?.id!==user.id)return;
+    // Only route a notification that belongs to the authenticated viewer.
+    // Do not depend on the bell's latest-50 list or timing of a refresh.
+    const {data:n,error}=await db.from("notifications")
+      .select("id,type,title,body,is_read,created_at,metadata")
+      .eq("id",id).eq("user_id",user.id).maybeSingle();
+    if(error||currentUser?.id!==user.id)return;
+    if(n){
+      // Load the relationship state for private-rating access before navigating.
+      await loadSocialCounts();
+      if(currentUser?.id!==user.id)return;
+      await openNotification(id,n);
+    }else{await openNotifications();if(currentUser?.id!==user.id)return;}
+    await bridge.ackTap(id);
+  }catch(err){console.warn("Notification tap retry:",err);}
+  finally{trNativeTapBusy=false;}
+}
+function trStartNativeNotificationTaps(){
+  if(trNativeTapReady||!window.tableRecPush?.available)return;
+  trNativeTapReady=true;
+  // Taps may precede JS initialization or happen while the app is already active.
+  window.addEventListener("focus",()=>void trDrainNativeNotificationTap());
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)void trDrainNativeNotificationTap();});
+  setInterval(()=>{if(!document.hidden)void trDrainNativeNotificationTap();},1500);
+  void trDrainNativeNotificationTap();
+}
+async function openNotification(id,notification=null){
   if(!currentUser)return openAccount();
-  const n=tableScoreNotifications.find(x=>x.id===id);
+  const viewerId=currentUser.id;
+  const n=notification||tableScoreNotifications.find(x=>x.id===id);
   if(!n)return alert("This notification is no longer available.");
   // Marking read must never block opening the notification's destination.
   if(!n.is_read){
@@ -11453,9 +11516,10 @@ async function openNotification(id){
       if(!error){n.is_read=true;updateNotificationBadge();renderNotifications();}
     }catch(err){console.warn("Notification read state:",err);}
   }
+  if(currentUser?.id!==viewerId)return;
   const type=String(n.type||"").toLowerCase().replace(/[-\s]+/g,"_");
   const meta=n.metadata||{};
-  closeNotifications();
+  if(!document.getElementById("notificationsModal")?.classList.contains("hidden"))closeNotifications();
   try{
     if(type==="chefs_table_application"){
       if(isOGAccount())await openChefsTableAdmin(meta.application_id||null);
@@ -12404,6 +12468,7 @@ async function init(){
   void resumeGrantedTableScoreLocation();
   queueFirstSignInLocation();
   trQueuePushOnboarding();
+  trStartNativeNotificationTaps();
 
   // Startup reuses the last valid browsing location instead of forcing a new
   // geolocation request on every refresh. Explicit My Location / Retry actions

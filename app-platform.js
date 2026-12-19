@@ -83,6 +83,14 @@
     async register(prompt=false){
       if(!available())throw new Error('Native push unavailable.');
       return cap.nativePromise('TableRecPush','register',{prompt:!!prompt});
+    },
+    async pendingTap(){
+      if(!available())return {};
+      return cap.nativePromise('TableRecPush','pendingTap',{});
+    },
+    async ackTap(notificationId){
+      if(!available())return {};
+      return cap.nativePromise('TableRecPush','ackTap',{notification_id:notificationId});
     }
   };
 })(window);

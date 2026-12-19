@@ -218,6 +218,7 @@ jobs:
                   bridge?.registerPluginInstance(TableRecContactsPlugin())
                   bridge?.registerPluginInstance(TableRecNotificationTestPlugin())
                   bridge?.registerPluginInstance(TableRecPushPlugin())
+                  bridge?.notificationRouter.pushNotificationHandler = TableRecPushService.shared
                   bridge?.registerPluginInstance(TableRecRatingRemindersPlugin())
               }
           }
@@ -258,7 +259,7 @@ jobs:
           delegate = Path('ios/App/App/AppDelegate.swift')
           source = delegate.read_text()
           pattern = r'(func application\s*\([^)]*didFinishLaunchingWithOptions[^)]*\)\s*->\s*Bool\s*\{)'
-          source, count = re.subn(pattern, r'\1\n        TableRecRatingReminderService.shared.restore()', source, count=1)
+          source, count = re.subn(pattern, r'\1\n        TableRecRatingReminderService.shared.restore()\n        TableRecPushService.shared.installLaunchDelegate()', source, count=1)
           if count != 1:
               raise SystemExit('Expected generated AppDelegate launch hook')
           # Preserve Capacitor registration callbacks and forward to our native plugin.

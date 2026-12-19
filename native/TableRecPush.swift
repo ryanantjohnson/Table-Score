@@ -3,11 +3,48 @@ import Capacitor
 import UserNotifications
 
 // Called on the main thread by the AppDelegate and bridge.
-final class TableRecPushService {
+final class TableRecPushService: NSObject, NotificationHandlerProtocol, UNUserNotificationCenterDelegate {
     static let shared = TableRecPushService()
     private var pending: CAPPluginCall?
     private var requestID: UUID?
     private let key = "tr.push.installation"
+    private let tapKey = "tr.push.pendingNotification"
+    // Save only the notification ID. JavaScript must read the actual notification
+    // using the current session's RLS before it can navigate.
+    func installLaunchDelegate() {
+        let center = UNUserNotificationCenter.current()
+        if center.delegate == nil { center.delegate = self }
+    }
+    func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
+        return [.banner, .list, .sound]
+    }
+    func didReceive(response: UNNotificationResponse) {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let raw = response.notification.request.content.userInfo["notification_id"] as? String,
+              let id = UUID(uuidString: raw) else { return }
+        let value = id.uuidString.lowercased()
+        // Persist synchronously: a cold-launch tap can arrive before the web view exists.
+        UserDefaults.standard.set(value, forKey: tapKey)
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        didReceive(response: response)
+        completionHandler()
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler(notification.request.trigger is UNPushNotificationTrigger ? willPresent(notification: notification) : [])
+    }
+    func pendingTap(_ call: CAPPluginCall) {
+        if let id = UserDefaults.standard.string(forKey: tapKey) { call.resolve(["notification_id": id]) }
+        else { call.resolve([:]) }
+    }
+    func ackTap(_ call: CAPPluginCall) {
+        if let id = call.getString("notification_id"), UserDefaults.standard.string(forKey: tapKey) == id {
+            UserDefaults.standard.removeObject(forKey: tapKey)
+        }
+        call.resolve([:])
+    }
     var entitled: Bool { Bundle.main.object(forInfoDictionaryKey: "TableRecPushEntitled") as? Bool == true }
 
     var installation: String {
@@ -88,8 +125,16 @@ public class TableRecPushPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "TableRecPush"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "register", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "register", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pendingTap", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "ackTap", returnType: CAPPluginReturnPromise)
     ]
+    @objc func pendingTap(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { TableRecPushService.shared.pendingTap(call) }
+    }
+    @objc func ackTap(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { TableRecPushService.shared.ackTap(call) }
+    }
     @objc func status(_ call: CAPPluginCall) {
         DispatchQueue.main.async { TableRecPushService.shared.status(call) }
     }
