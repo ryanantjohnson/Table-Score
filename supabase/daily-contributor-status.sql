@@ -2,7 +2,7 @@
 -- America/Chicago calendar day, at most one rating of the same restaurant per day.
 -- Uses server-recorded timestamps. No diner GPS or Verified Visit flag is needed.
 -- Additive RPC so installed older versions keep working until they update.
-create or replace function public.get_account_daily_contributor_status(p_user_ids uuid[])
+create or replace function private.tr_daily_contributor_status(p_user_ids uuid[])
 returns table(user_id uuid, qualifying_ratings bigint, earned boolean, marks text[])
 language sql stable security definer set search_path = '' as $$
  with targets as (
@@ -32,6 +32,15 @@ language sql stable security definer set search_path = '' as $$
        (am.mark_type='og' and am.user_id='493a7069-d9df-4e16-906d-ef3279a6bfee'::uuid)
      ) order by am.mark_type)
  from totals x;
+$$;
+revoke all on function private.tr_daily_contributor_status(uuid[]) from public;
+grant execute on function private.tr_daily_contributor_status(uuid[]) to anon,authenticated;
+
+-- Public RPC invokes the narrowly scoped private helper under its existing visibility rules.
+create or replace function public.get_account_daily_contributor_status(p_user_ids uuid[])
+returns table(user_id uuid, qualifying_ratings bigint, earned boolean, marks text[])
+language sql stable security invoker set search_path = '' as $$
+ select * from private.tr_daily_contributor_status(p_user_ids);
 $$;
 revoke all on function public.get_account_daily_contributor_status(uuid[]) from public;
 grant execute on function public.get_account_daily_contributor_status(uuid[]) to anon,authenticated;
