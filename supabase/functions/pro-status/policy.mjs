@@ -11,3 +11,16 @@ export function membership({userId,marks=[],subscriber=null,allowSandbox=false,p
   const active=!!(subscription&&validDate&&!subscription.refunded_at&&(allowSandbox||!sandbox)&&Math.max(expiry,Number.isFinite(grace)?grace:0)>now);
   return {user_id:userId,active,source:active?'subscription':'free',expires_at:active?(expiry===Infinity?null:new Date(Math.max(expiry,Number.isFinite(grace)?grace:0)).toISOString()):null,purchases_enabled:purchasesEnabled};
 }
+
+// Only specifically configured monthly store subscriptions can mint an access
+// lease. Never allow a sandbox receipt to become a live membership.
+export function monthlyMembership({userId,subscriber,products,allowSandbox=false,purchasesEnabled=false,now=Date.now()}){
+ const entitlement=subscriber?.entitlements?.tablerec_pro;
+ const product=entitlement?.product_identifier;
+ const subscription=subscriber?.subscriptions?.[product];
+ const allowed=Array.isArray(products)&&products.length>0&&products.includes(product)
+   && typeof subscription?.is_sandbox==='boolean'
+   && ['app_store','play_store'].includes(subscription?.store)
+   && Number.isFinite(Date.parse(entitlement?.expires_date||''));
+ return membership({userId,subscriber:allowed?subscriber:null,allowSandbox,purchasesEnabled,now});
+}

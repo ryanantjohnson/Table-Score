@@ -6,7 +6,7 @@ const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
 const webDirectory = resolve(nativeDirectory, 'www');
 const documents = ['index.html', 'legal.html'];
-const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js'];
+const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js'];
 
 // Check both source files before changing the generated bundle.
 for (const file of documents) {
@@ -22,6 +22,7 @@ for (const file of files) {
   await copyFile(resolve(repositoryDirectory, file), resolve(webDirectory, file));
   console.log('Bundled ' + file);
 }
+await copyFile(resolve(nativeDirectory,'pantry-input.js'),resolve(webDirectory,'pantry-input.js'));
 // Stamp the actual store identity into the bundled page, before app-intro loads.
 // The signed iOS workflow already supplies TR_VERSION and TR_BUILD_NUMBER.
 let build;
@@ -48,4 +49,5 @@ console.log('TableRec web bundle prepared in native/www.');
 const { build: bundlePro } = await import('esbuild');
 await bundlePro({entryPoints:[resolve(nativeDirectory,'pro-billing.mjs')],bundle:true,format:'iife',platform:'browser',outfile:resolve(webDirectory,'pro-billing.js')});
 const proTarget=resolve(webDirectory,'index.html');
-await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-billing.js"></script>\n<script src="app-pro.js"></script>'));
+await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-billing.js"></script>\n<script src="pantry-input.js"></script>\n<script src="app-pro-features.js"></script>\n<script src="app-pro.js"></script>'));
+

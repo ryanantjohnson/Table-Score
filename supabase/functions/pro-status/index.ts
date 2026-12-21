@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
-import { membership } from './policy.mjs';
+import { membership, monthlyMembership } from './policy.mjs';
 const origins=new Set(['https://tablerec.co','https://www.tablerec.co','https://ryanantjohnson.github.io','capacitor://localhost','http://localhost','https://localhost']);
 Deno.serve(async request=>{
   const origin=request.headers.get('origin');
@@ -20,13 +20,29 @@ Deno.serve(async request=>{
   const marks=rows?.find((row:{user_id:string})=>row.user_id===user.id)?.marks||[];
   if(marks.includes('first_round'))return reply(membership({userId:user.id,marks}));
   const key=Deno.env.get('REVENUECAT_SECRET_KEY');
-  const enabled=Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true';
-  if(!key)return reply(membership({userId:user.id,marks,purchasesEnabled:false}));
+  const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const products=(Deno.env.get('PRO_MONTHLY_PRODUCT_IDS')||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const syncEnabled=Deno.env.get('PRO_ENTITLEMENT_SYNC_ENABLED')==='true'&&!!key&&!!serviceKey&&products.length>0;
+  const sandbox=syncEnabled&&Deno.env.get('PRO_ALLOW_SANDBOX')==='true'&&new URL(Deno.env.get('SUPABASE_URL')!).hostname.split('.')[0]==='umebssapbiaitjlwnvtm';
+  const enabled=syncEnabled&&Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true';
+  if(!syncEnabled)return reply(membership({userId:user.id,marks,purchasesEnabled:false}));
   try{
+    // Capture observation time before the provider request to prevent stale
+    // in-flight checks overwriting a later revocation. Service-only write.
+    const observedAt=new Date().toISOString();
     const response=await fetch('https://api.revenuecat.com/v1/subscribers/'+encodeURIComponent(user.id),{headers:{Authorization:'Bearer '+key},signal:AbortSignal.timeout(10000)});
-    if(response.status===404)return reply(membership({userId:user.id,marks,purchasesEnabled:enabled}));
-    if(!response.ok)throw Error('provider_unavailable');
-    const body=await response.json();
-    return reply(membership({userId:user.id,marks,subscriber:body.subscriber,allowSandbox:Deno.env.get('PRO_ALLOW_SANDBOX')==='true',purchasesEnabled:enabled}));
+    let subscriber=null;
+    if(response.status!==404){
+      if(!response.ok)throw Error('provider_unavailable');
+      const body=await response.json();
+      if(!body.subscriber||typeof body.subscriber.entitlements!=='object'||body.subscriber.entitlements===null)throw Error('invalid_provider_response');
+      subscriber=body.subscriber;
+    }
+    const state=monthlyMembership({userId:user.id,subscriber,products,allowSandbox:sandbox,purchasesEnabled:enabled});
+    const admin=createClient(Deno.env.get('SUPABASE_URL')!,serviceKey!,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:synced,error:syncError}=await admin.rpc('sync_pro_subscription_v12',{p_user_id:user.id,p_observed_at:observedAt,p_expires_at:state.active?state.expires_at:null});
+    if(syncError||synced!==true)throw Error('membership_sync_unavailable');
+    // Paid access is reported only after the database grant succeeds.
+    return reply(state);
   }catch{return reply({error:'membership_unavailable'},503);}
 });

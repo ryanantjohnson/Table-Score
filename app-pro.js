@@ -66,6 +66,16 @@
     dialog.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="proTitle" style="max-height:88dvh;overflow:auto"><div class="section-head"><h2 id="proTitle">A little more TableRec.</h2><button id="proClose" class="secondary">Close</button></div><p class="pill">TableRec Pro · Coming soon</p><p>More ways to find your next favorite.</p><div class="card"><h3>Happy Hour Locator</h3><p>Explore published specials, times, and deal details near you or in a new city.</p><h3>Cook at Home</h3><p>Find recipes using ingredients you already have, see what you’re missing, or let Run It choose a recipe.</p><p class="muted">These features are in development. Availability will be confirmed before paid signup opens.</p></div><p>Restaurant discovery, rating, and the core Run It experience stay free.</p><div id="proPlans" style="display:grid;gap:10px"><p>Planned membership: $2.99/month. Store pricing will be confirmed before signup opens.</p></div><p id="proTerms" class="muted">No payment is collected from this preview.</p><p id="proStatus" role="status" aria-live="polite"></p><button id="proSubscribe" class="primary" disabled>Continue with Pro</button><button id="proRestore" class="secondary">Restore purchases</button><button id="proRefresh" class="secondary">Refresh status</button><button id="proManage" class="secondary">Manage store subscription</button><p><a href="legal.html">Privacy & terms</a> · <a href="mailto:support@tablerec.co">Get help</a></p></section>`;
     document.body.append(dialog);if(typeof lockBackgroundScroll==='function')lockBackgroundScroll();document.addEventListener('keydown',keys);
     dialog.querySelector('#proClose').onclick=close;
+    if(config.showEntry&&window.TableRecProFeatures){
+      const area=dialog.querySelector('#proPlans');
+      const actions=document.createElement('div');actions.style.cssText='display:grid;gap:8px';
+      for(const [key,label] of [['happyHour','Explore Happy Hours'],['cookAtHome','Cook at Home']]){
+        if(!config.features[key])continue;
+        const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=label;
+        b.onclick=()=>{if(busy)return;close();void window.TableRecProFeatures.open(key);};actions.append(b);
+      }
+      if(actions.children.length)area.before(actions);
+    }
     dialog.querySelector('#proSubscribe').onclick=()=>transact('purchase');dialog.querySelector('#proRestore').onclick=()=>transact('restore');
     dialog.querySelector('#proRefresh').onclick=()=>{if(!busy)void refresh();};
     dialog.querySelector('#proManage').onclick=()=>{const platform=window.Capacitor?.getPlatform?.();if(platform==='ios')window.open('https://apps.apple.com/account/subscriptions','_blank','noopener');else if(platform==='android')window.open('https://play.google.com/store/account/subscriptions','_blank','noopener');else message('Manage an existing subscription through the Apple App Store or Google Play account used to purchase it.');};
