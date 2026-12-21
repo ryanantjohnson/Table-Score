@@ -9,11 +9,11 @@
   function controls(){
     if(!dialog)return;
     dialog.querySelector('#proSubscribe').disabled=busy||!owner()||status?.active===true||!config.purchasesEnabled||!ready()||!status?.purchases_enabled||!selected;
-    dialog.querySelector('#proRestore').disabled=busy||!owner()||!window.TableRecBilling;
+    dialog.querySelector('#proRestore').disabled=busy||!owner()||!config.purchasesEnabled||!window.TableRecBilling;
     dialog.querySelector('#proClose').disabled=busy;
   }
   async function refresh(){
-    const id=owner(),epoch=++generation;status=null;packages=[];selected=null;controls();
+    const id=owner(),epoch=++generation;status=null;packages=[];selected=null;renderPlans();controls();
     if(!id){message('Sign in to manage Pro. Core restaurant discovery and Run It stay free.');return;}
     message('Checking your account…');
     try{
@@ -26,7 +26,7 @@
       if(config.purchasesEnabled&&ready()&&status.purchases_enabled&&!status.active&&window.TableRecBilling){
         const offers=await window.TableRecBilling.offerings(id);
         if(epoch!==generation||owner()!==id)return;
-        packages=(offers.all?.[config.offering]?.availablePackages||[]).filter(p=>['MONTHLY','ANNUAL'].includes(p.packageType));
+        packages=(offers.all?.[config.offering]?.availablePackages||[]).filter(p=>p.packageType==='MONTHLY' && !!p.product?.priceString);
         renderPlans();
         if(!packages.length)message('Plans are unavailable right now. Please try again later.');
       }
@@ -34,15 +34,15 @@
     finally{if(epoch===generation)controls();}
   }
   function renderPlans(){
-    const area=dialog?.querySelector('#proPlans');if(!area)return;area.replaceChildren();
+    const area=dialog?.querySelector('#proPlans');if(!area)return;area.replaceChildren();if(!packages.length){const p=document.createElement('p');p.textContent='Planned membership: $2.99/month. Store pricing will be confirmed before signup opens.';area.append(p);}
     for(const p of packages){
       const button=document.createElement('button');button.className='secondary';button.type='button';button.setAttribute('aria-pressed','false');
-      button.textContent=(p.packageType==='ANNUAL'?'Annual':'Monthly')+' · '+p.product.priceString;
-      button.onclick=()=>{if(busy)return;selected=p;for(const b of area.children)b.setAttribute('aria-pressed',String(b===button));dialog.querySelector('#proTerms').textContent=p.product.priceString+(p.packageType==='ANNUAL'?' billed each year.':' billed each month.')+' Payment is charged to your Apple or Google account. Subscription renews automatically unless canceled in store settings. No free trial. Canceling stops future renewals; access continues through the paid period unless refunded or revoked.';controls();};area.append(button);
+      button.textContent='Monthly · '+p.product.priceString;
+      button.onclick=()=>{if(busy)return;selected=p;for(const b of area.children)b.setAttribute('aria-pressed',String(b===button));dialog.querySelector('#proTerms').textContent=p.product.priceString+' billed each month.'+' Payment is charged to your Apple or Google account. Subscription renews automatically unless canceled in store settings. No free trial. Canceling stops future renewals; access continues through the paid period unless refunded or revoked.';controls();};area.append(button);
     }
   }
   async function transact(kind){
-    if(busy||!owner()||!window.TableRecBilling)return;
+    if(busy||!owner()||!config.purchasesEnabled||!window.TableRecBilling)return;
     const id=owner();
     if(kind==='purchase'&&(!selected||!config.purchasesEnabled||!ready()||!status?.purchases_enabled||status?.active))return;
     busy=true;controls();message(kind==='restore'?'Restoring purchases…':'Opening your app store…');
@@ -63,7 +63,7 @@
   function open(){
     if(dialog)return;prior=document.activeElement;if(typeof closeSettings==='function')closeSettings();
     dialog=document.createElement('div');dialog.className='modal';dialog.id='proModal';
-    dialog.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="proTitle" style="max-height:88dvh;overflow:auto"><div class="section-head"><h2 id="proTitle">A little more TableRec.</h2><button id="proClose" class="secondary">Close</button></div><p class="pill">TableRec Pro · Coming soon</p><p>More ways to find your next favorite.</p><div class="card"><h3>Recipe Wheel</h3><p>Find your next home-cooked favorite from a broad recipe collection.</p><h3>Happy Hour Locator</h3><p>Explore nearby specials, times, and deals.</p><h3>Reservations</h3><p>Choose a restaurant, pick a time, and reserve your table.</p><p class="muted">These features are in development. Availability will be confirmed before paid signup opens.</p></div><p>Restaurant discovery, rating, and the core Run It experience stay free.</p><div id="proPlans" style="display:grid;gap:10px"><p>Monthly and annual plans will appear when store setup is complete.</p></div><p id="proTerms" class="muted">No payment is collected from this preview.</p><p id="proStatus" role="status" aria-live="polite"></p><button id="proSubscribe" class="primary" disabled>Continue with Pro</button><button id="proRestore" class="secondary">Restore purchases</button><button id="proRefresh" class="secondary">Refresh status</button><button id="proManage" class="secondary">Manage store subscription</button><p><a href="legal.html">Privacy & terms</a> · <a href="mailto:support@tablerec.co">Get help</a></p></section>`;
+    dialog.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="proTitle" style="max-height:88dvh;overflow:auto"><div class="section-head"><h2 id="proTitle">A little more TableRec.</h2><button id="proClose" class="secondary">Close</button></div><p class="pill">TableRec Pro · Coming soon</p><p>More ways to find your next favorite.</p><div class="card"><h3>Happy Hour Locator</h3><p>Explore published specials, times, and deal details near you or in a new city.</p><h3>Cook at Home</h3><p>Find recipes using ingredients you already have, see what you’re missing, or let Run It choose a recipe.</p><p class="muted">These features are in development. Availability will be confirmed before paid signup opens.</p></div><p>Restaurant discovery, rating, and the core Run It experience stay free.</p><div id="proPlans" style="display:grid;gap:10px"><p>Planned membership: $2.99/month. Store pricing will be confirmed before signup opens.</p></div><p id="proTerms" class="muted">No payment is collected from this preview.</p><p id="proStatus" role="status" aria-live="polite"></p><button id="proSubscribe" class="primary" disabled>Continue with Pro</button><button id="proRestore" class="secondary">Restore purchases</button><button id="proRefresh" class="secondary">Refresh status</button><button id="proManage" class="secondary">Manage store subscription</button><p><a href="legal.html">Privacy & terms</a> · <a href="mailto:support@tablerec.co">Get help</a></p></section>`;
     document.body.append(dialog);if(typeof lockBackgroundScroll==='function')lockBackgroundScroll();document.addEventListener('keydown',keys);
     dialog.querySelector('#proClose').onclick=close;
     dialog.querySelector('#proSubscribe').onclick=()=>transact('purchase');dialog.querySelector('#proRestore').onclick=()=>transact('restore');

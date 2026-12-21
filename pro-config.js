@@ -6,5 +6,5 @@ window.TableRecProConfig = Object.freeze({
   offering: 'tablerec_pro',
   iosPublicKey: '',
   androidPublicKey: '',
-  features: Object.freeze({recipeWheel: false, happyHour: false, reservations: false})
+  features: Object.freeze({happyHour: false, cookAtHome: false})
 });
