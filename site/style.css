@@ -30,3 +30,6 @@ a:focus-visible{outline:2px solid #b33f0d;outline-offset:4px}
 .support-grid h3{font-size:20px;margin:0}
 footer a:focus-visible{outline-color:#ffab76}
 @media(max-width:600px){.company-section,.support-grid{grid-template-columns:1fr}.company-section{gap:14px}.support-page nav>a:first-child{display:inline}}
+
+/* Version 1.1 release highlights */
+.web-launch-link{text-decoration:underline;text-underline-offset:4px;font-weight:750}.update-section{padding:80px max(6%,calc((100vw - 1125px)/2));background:#f5e5cf;border-top:1px solid var(--line)}.update-section .section-heading{margin-bottom:30px}.update-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:28px 0}.update-grid article{background:var(--cream);border:1px solid var(--line);border-radius:18px;padding:clamp(20px,2.7vw,30px)}.update-grid h3{font-size:25px;letter-spacing:-.8px;margin:0 0 12px;line-height:1.15}.update-grid p{font-size:16px;line-height:1.65;margin:0;color:#564638}.update-grid .update-detail{font-size:13px;margin-top:12px;font-weight:700}.update-section .button{display:inline-flex;align-items:center}@media(max-width:760px){.update-section{padding:55px 7%}.update-grid{grid-template-columns:1fr}.update-grid h3{font-size:23px}}
