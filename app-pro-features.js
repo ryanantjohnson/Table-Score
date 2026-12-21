@@ -8,6 +8,15 @@
   function safeLink(value) {
     try { const u=new URL(value); return u.protocol==='https:'&&!u.username&&!u.password?u.href:null; } catch { return null; }
   }
+  function safePhone(value) {
+    if(typeof value!=='string'||!/^[+0-9 ()-]+$/.test(value))return null;
+    const digits=value.replace(/\D/g,'');
+    return digits.length===10?'tel:+1'+digits:digits.length===11&&digits[0]==='1'?'tel:+'+digits:null;
+  }
+  function closureNote(o) {
+    const dates=array(o.closed_dates).filter(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=o.checked_on&&d<=o.expires_on);
+    return dates.length?'Published closure: '+dates.join(', '):'';
+  }
   function recipeMatches(response) {
     const seen=new Set();
     return array(response?.matches).filter(m=>m?.recipe?.id && typeof m.recipe.name==='string' &&
@@ -57,7 +66,7 @@
     let seq=0;
     return {cancel(){seq++;}, begin(){const id=owner(),n=++seq;return ()=>!!id&&owner()===id&&n===seq;}};
   }
-  const api={validPoint,safeLink,recipeMatches,recipePool,scheduleLines,catalogRows,distance,latestRequest};
+  const api={validPoint,safeLink,recipeMatches,recipePool,scheduleLines,catalogRows,distance,latestRequest,safePhone,closureNote};
   if(typeof module==='object'&&module.exports){module.exports=api;return;}
   const config=root.TableRecProConfig;
   if(!config)return;
@@ -189,7 +198,12 @@
     function detail(o){
       const c=section(o.name,[el('p','muted',o.address||''),el('p','',''+scheduleLines(o.schedule).join(' · ')),el('p','',o.offer),
         el('p','muted','Restaurant local time · Checked '+o.checked_on+' · Confirm specials with the venue.')]);
-      const website=link('Published menu / website',o.source_url);if(website)c.append(website);
+      if(o.source_scope==='brand_published')c.append(el('p','muted','Brand-published offer · Confirm local participation.'));
+      const holiday=closureNote(o);if(holiday)c.append(el('p','',holiday));
+      if(o.review_note)c.append(el('p','muted',o.review_note));
+      const website=link('Published offer',o.source_url);if(website)c.append(website);
+      if(o.venue_url&&o.venue_url!==o.source_url){const venue=link('Restaurant website',o.venue_url);if(venue)c.append(venue);}
+      const phone=safePhone(o.phone);if(phone){const call=el('a','secondary','Call '+o.phone);call.href=phone;c.append(call);}
       const directions=link('Directions','https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.name+' '+(o.address||'')));if(directions)c.append(directions);
       selected.replaceChildren(c);c.scrollIntoView({block:'nearest',behavior:'smooth'});
     }
@@ -197,6 +211,7 @@
       clearMarkers();cards.replaceChildren();selected.replaceChildren();
       for(const o of rows){
         const c=section(o.name,[el('p','muted',(o.address||'')+(Number.isFinite(o.distance_miles)?' · '+o.distance_miles.toFixed(1)+' mi':'')),el('p','',''+scheduleLines(o.schedule).join(' · ')),button('View specials',()=>detail(o))]);
+        const holiday=closureNote(o);if(holiday)c.insertBefore(el('p','muted',holiday),c.lastChild);
         cards.append(c);
         if(map&&maps){const marker=new maps.Marker({map,position:{lat:o.latitude,lng:o.longitude},title:o.name});marker.addListener('click',()=>detail(o));markers.push(marker);}
       }

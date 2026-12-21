@@ -1,0 +1,50 @@
+[
+  {
+    "name": "North Italia · Houston BLVD Place",
+    "address": "1700 Post Oak Boulevard, Suite 190, Houston, TX 77056",
+    "source_url": "https://www.northitalia.com/locations/houston-tx-blvd-place/?menu=happy-hour",
+    "phone": "281-605-4030",
+    "review_needed": "Confirm menu deal details and coordinates",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Houston City Centre",
+    "address": "818 Town & Country Blvd, Suite 100, Houston, TX 77024",
+    "source_url": "https://www.northitalia.com/locations/houston-city-centre/?menu=happy-hour",
+    "phone": "713-461-0600",
+    "review_needed": "Confirm menu deal details and coordinates",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Dallas",
+    "address": "2301 North Akard Street, Suite 280, Dallas, TX 75201",
+    "source_url": "https://www.northitalia.com/locations/dallas-tx-uptown/?menu=happy-hour",
+    "phone": "972-619-3770",
+    "review_needed": "Weekday 3–6 PM bar menu and $10/$12 select bites confirmed; verify coordinates",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · San Antonio",
+    "address": "5822 Worth Parkway, Suite 108, San Antonio, TX 78257",
+    "source_url": "https://www.northitalia.com/locations/san-antonio-tx/?menu=happy-hour",
+    "phone": "210-384-9491",
+    "review_needed": "Confirm detailed menu and coordinates",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "The League Kitchen & Tavern · Georgetown",
+    "address": "1411 S IH35, Suite 101, Georgetown, TX",
+    "source_url": "https://www.leaguekitchen.com/welcome",
+    "phone": "512-361-2125",
+    "review_needed": "Verify coordinates; weekday 3–6 PM brand-published specials",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "Haymaker",
+    "address": "2310 Manor Rd, Austin, TX 78722",
+    "source_url": "https://haymakeraustin.com/",
+    "phone": null,
+    "review_needed": "Daily specials published but explicit deal time windows not confirmed",
+    "reviewed_on": "2026-12-21"
+  }
+]
