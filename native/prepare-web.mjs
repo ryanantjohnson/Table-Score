@@ -2,12 +2,13 @@ import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { installProCustomization } from './pro-customization-hooks.mjs';
+import { installShop } from './shop-hooks.mjs';
 
 const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
 const webDirectory = resolve(nativeDirectory, 'www');
 const documents = ['index.html', 'legal.html'];
-const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js', 'app-pro-customize.js', 'app-pro-perks.js', 'app-pro-customize.css'];
+const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js', 'app-pro-customize.js', 'app-pro-perks.js', 'app-pro-customize.css', 'app-shop.js', 'app-shop.css', 'shop-config.js', 'pro-purchase-model.js'];
 
 // Check both source files before changing the generated bundle.
 for (const file of documents) {
@@ -24,6 +25,8 @@ for (const file of files) {
   console.log('Bundled ' + file);
 }
 await copyFile(resolve(nativeDirectory,'pantry-input.js'),resolve(webDirectory,'pantry-input.js'));
+await mkdir(resolve(webDirectory,'merch/assets'),{recursive:true});
+for(const slug of ['classic-wordmark','matchbook','trust-your-detours','one-more-bite'])await copyFile(resolve(repositoryDirectory,'merch/assets',slug+'.jpg'),resolve(webDirectory,'merch/assets',slug+'.jpg'));
 // Stamp the actual store identity into the bundled page, before app-intro loads.
 // The signed iOS workflow already supplies TR_VERSION and TR_BUILD_NUMBER.
 let build;
@@ -50,7 +53,7 @@ console.log('TableRec web bundle prepared in native/www.');
 const { build: bundlePro } = await import('esbuild');
 await bundlePro({entryPoints:[resolve(nativeDirectory,'pro-billing.mjs')],bundle:true,format:'iife',platform:'browser',outfile:resolve(webDirectory,'pro-billing.js')});
 const proTarget=resolve(webDirectory,'index.html');
-await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-billing.js"></script>\n<script src="pantry-input.js"></script>\n<script src="app-pro-features.js"></script>\n<script src="app-pro.js"></script>'));
+await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-purchase-model.js"></script>\n<script src="pro-billing.js"></script>\n<script src="pantry-input.js"></script>\n<script src="app-pro-features.js"></script>\n<script src="app-pro.js"></script>'));
 
 
-await writeFile(proTarget,installProCustomization(await readFile(proTarget,'utf8')));
+await writeFile(proTarget,installShop(installProCustomization(await readFile(proTarget,'utf8'))));

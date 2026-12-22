@@ -115,7 +115,7 @@
       if(!alive())return;
       // A renewed subscription may need a fresh short-lived server grant.
       // Only do this when purchases are configured; free/tester fixtures never call billing.
-      if(!a.error&&a.data!==true&&config.purchasesEnabled){
+      if(!a.error&&a.data!==true&&config.billingEnabled){
         const refreshed=await dbClient().functions.invoke('pro-status',{body:{}});
         if(!alive())return;if(refreshed.error)throw Error('status');
         a=await dbClient().rpc('has_tablerec_pro');

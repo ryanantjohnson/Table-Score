@@ -1,0 +1,19 @@
+[
+  {
+    "sku": "classic-wordmark-example-only",
+    "currency": "USD",
+    "price_cents": 2499,
+    "fulfillment_cents": 1400,
+    "extra_print_cents": 0,
+    "shipping_subsidy_cents": 100,
+    "returns_reserve_cents": 100,
+    "processing_fixed_cents": 30,
+    "fee_base_extra_cents": 800,
+    "processing_bps": 290,
+    "target_contribution_cents": 700,
+    "actual_costs_verified": false,
+    "sample_approved": false,
+    "artwork_approved": false,
+    "provider_listing_verified": false
+  }
+]
