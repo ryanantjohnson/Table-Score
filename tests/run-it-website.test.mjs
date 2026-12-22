@@ -1,19 +1,44 @@
-import {test} from "node:test";
-import assert from "node:assert/strict";
-import vm from "node:vm";
-import fs from "node:fs";
-const html=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");
-const code=html.match(/const whereEatNoWebsite=new WeakSet\(\);[\s\S]*?(?=function openWhereEatDirections)/)[0];
-function fixture(data,guest=false){
- let invokes=0,opens=0,signins=0,alerts=0;
- const btn={disabled:false,textContent:"Find website",isConnected:true};
- const ctx={URL,whereEatPick:{google_place_id:"ChIJ_example"},currentUser:guest?null:{id:"123"},window:{open:()=>opens++},openAccount:()=>signins++,alert:()=>alerts++,document:{getElementById:id=>id==="whereWebsiteBtn"?btn:{classList:{contains:()=>false}}},tableRecInvokeRestaurant:async(name,options)=>{invokes++;assert.equal(name,"run-it-website");assert.equal(options.body.place_id,"ChIJ_example");return {data};}};
- vm.createContext(ctx);vm.runInContext(code,ctx);
- return {btn,ctx,click:()=>vm.runInContext("openWhereEatWebsite()",ctx),counts:()=>[invokes,opens,signins,alerts]};
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {safeRunItWebsite,withRunItWebsites} from '../supabase/functions/where-to-eat/website-response.mjs';
+const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const code=html.match(/function whereEatWebsite\(r\)\{[\s\S]*?(?=function openWhereEatDirections)/)?.[0];
+const render=html.match(/function renderWhereEatPick\(r,cuisineLabel\)\{[\s\S]*?(?=\nlet whereEatTableRecRestaurantId)/)?.[0];
+assert.ok(code);assert.ok(render);
+function fixture(row){
+ const opens=[],result={innerHTML:''};
+ const ctx={URL,whereEatPick:row,whereEatMode:'surprise',restaurantTypeLabel:()=>'',whereEatPriceText:()=>'',esc:s=>String(s),document:{getElementById:()=>result},hydrateWhereEatTableRecHistory:()=>{},hydrateSavePlaceButton:()=>{},window:{open:(...args)=>opens.push(args)},alert:()=>assert.fail('No alert for missing websites'),tableRecInvokeRestaurant:()=>assert.fail('No separate paid lookup')};
+ vm.createContext(ctx);vm.runInContext(code+render,ctx);
+ vm.runInContext('renderWhereEatPick(whereEatPick)',ctx);
+ return {opens,result,ctx,click:()=>vm.runInContext('openWhereEatWebsite()',ctx),render:r=>{ctx.whereEatPick=r;vm.runInContext('renderWhereEatPick(whereEatPick)',ctx);}};
 }
-test("first click resolves URL and second opens without another call",async()=>{const f=fixture({status:"found",website:"https://restaurant.example"});await f.click();assert.equal(f.btn.textContent,"Open website");await f.click();assert.deepEqual(f.counts(),[1,1,0,0]);});
-test("not listed is disabled and does not issue another call",async()=>{const f=fixture({status:"not_listed",website:null});await f.click();await f.click();assert.equal(f.btn.textContent,"No website listed");assert.equal(f.btn.disabled,true);assert.deepEqual(f.counts(),[1,0,0,0]);});
-test("guest is prompted to sign in without lookup",async()=>{const f=fixture({},true);await f.click();assert.deepEqual(f.counts(),[0,0,1,0]);});
-test("cached or already supplied website opens without lookup",async()=>{const f=fixture({});f.ctx.whereEatPick.website="https://restaurant.example";await f.click();assert.deepEqual(f.counts(),[0,1,0,0]);});
-test("provider error leaves retry available, not false no-website",async()=>{const f=fixture({error:"limit"});await f.click();assert.equal(f.btn.textContent,"Find website");assert.equal(f.btn.disabled,false);assert.deepEqual(f.counts(),[1,0,0,1]);});
-test("unsafe returned URL rejected",async()=>{const f=fixture({status:"found",website:"javascript:alert(1)"});await f.click();assert.equal(f.btn.textContent,"Find website");assert.deepEqual(f.counts(),[1,0,0,1]);});
+test('valid website appears immediately and opens on one tap without a lookup',()=>{
+ const f=fixture({name:'Fixture',website:'https://restaurant.example/menu'});
+ assert.match(f.result.innerHTML,/id="whereWebsiteBtn"/);f.click();assert.deepEqual(f.opens,[['https://restaurant.example/menu','_blank','noopener,noreferrer']]);
+});
+test('missing, invalid, or credential-bearing URL has no website button, no error, and other actions remain',()=>{
+ for(const row of [{},{website:''},{website:'javascript:alert(1)'},{website:'https://user:pass@example.com'},{website:7},{website:'https://'}]){
+  const f=fixture(row);assert.doesNotMatch(f.result.innerHTML,/whereWebsiteBtn|Find website|No website listed/);assert.match(f.result.innerHTML,/Directions/);assert.match(f.result.innerHTML,/Rate It/);assert.match(f.result.innerHTML,/Save/);f.click();assert.equal(f.opens.length,0);
+ }
+});
+test('re-rendering another restaurant never leaves a stale website button',()=>{
+ const f=fixture({website:'https://restaurant.example'});f.render({name:'Other'});assert.doesNotMatch(f.result.innerHTML,/whereWebsiteBtn/);f.click();assert.equal(f.opens.length,0);
+ f.render({website_url:'https://other.example'});assert.match(f.result.innerHTML,/whereWebsiteBtn/);f.click();assert.equal(f.opens[0][0],'https://other.example/');
+});
+test('enrichment uses only already-returned place data and never mutates the cache payload',()=>{
+ const payload={restaurants:[{place_id:'one'},{place_id:'two'},{place_id:'three'}],partial:true};
+ const places=new Map([['one',{websiteUri:'https://restaurant.example'}],['three',{websiteUri:'javascript:alert(1)'}]]);
+ const display=withRunItWebsites(payload,places);assert.deepEqual(display,{restaurants:[{place_id:'one',website:'https://restaurant.example/'},{place_id:'two'},{place_id:'three'}],partial:true});
+ assert.deepEqual(payload,{restaurants:[{place_id:'one'},{place_id:'two'},{place_id:'three'}],partial:true});
+ assert.equal(safeRunItWebsite('https://u:p@restaurant.example'),null);
+});
+test('server uses existing highest-tier search mask, not extra lookups; cache persists only base payload',()=>{
+ const src=fs.readFileSync(new URL('../supabase/functions/where-to-eat/index.ts',import.meta.url),'utf8');
+ assert.match(src,/const fieldMask="[^"]*places\.dineIn,places\.websiteUri"/);
+ assert.match(src,/withRunItWebsites\(payload,places\)/);
+ assert.match(src,/set_edge_cache",\{p_cache_key:cacheKey,p_payload:payload,/);
+ assert.doesNotMatch(src,/places\.googleapis\.com\/v1\/places\//);
+ assert.doesNotMatch(code,/tableRecInvokeRestaurant|fetch\(/);
+});

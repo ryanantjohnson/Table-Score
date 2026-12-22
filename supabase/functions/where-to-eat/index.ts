@@ -1,5 +1,6 @@
 import { createPlacesGate, restPlacesReserve, checkPlacesPriority, PLACES_CONTROL_MESSAGE } from "../_shared/google-places-control.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { withRunItWebsites } from "./website-response.mjs";
 
 const ALLOWED_WEB_ORIGIN = "https://ryanantjohnson.github.io";
 const ALLOWED_ORIGINS = new Set([ALLOWED_WEB_ORIGIN, "capacitor://localhost", "http://localhost", "https://localhost"]);
@@ -82,7 +83,7 @@ Deno.serve(async req => {
       }
     }
     const searchPoints=points.slice(0,MAX_SEARCH_POINTS), places=new Map<string,any>();
-    const fieldMask="places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.primaryTypeDisplayName,places.priceLevel,places.businessStatus,places.dineIn";
+    const fieldMask="places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.primaryTypeDisplayName,places.priceLevel,places.businessStatus,places.dineIn,places.websiteUri";
     async function searchPoint(p:{lat:number;lng:number;radiusM:number}){
       const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),GOOGLE_TIMEOUT_MS);
       try{
@@ -126,8 +127,10 @@ Deno.serve(async req => {
     const priceMap:Record<string,number>={PRICE_LEVEL_FREE:1,PRICE_LEVEL_INEXPENSIVE:1,PRICE_LEVEL_MODERATE:2,PRICE_LEVEL_EXPENSIVE:3,PRICE_LEVEL_VERY_EXPENSIVE:4};
     const restaurants=[...places.values()].map((p:any)=>{const lat=Number(p?.location?.latitude),lng=Number(p?.location?.longitude),dist=Number.isFinite(lat)&&Number.isFinite(lng)?miles(latitude,longitude,lat,lng):9999;return {place_id:p.id,google_place_id:p.id,name:p?.displayName?.text||"Restaurant",address:p?.formattedAddress||"",latitude:lat,longitude:lng,distance_miles:Number(dist.toFixed(2)),primary_type:p?.primaryType||"",type:p?.primaryTypeDisplayName?.text||"Restaurant",types:Array.isArray(p?.types)?p.types:[],price_level:priceMap[p?.priceLevel]??null,google_price_level:p?.priceLevel||null,business_status:p?.businessStatus||null,dine_in:typeof p.dineIn==="boolean"?p.dineIn:null};}).filter((r:any)=>r.distance_miles<=radiusMiles+0.05&&r.business_status!=="CLOSED_PERMANENTLY"&&!/^(gas_station|convenience_store)$/.test(r.primary_type)&&! /\b(cefco|7[- ]eleven|circle k|quiktrip|race ?trac|speedway|love.s travel|pilot travel)\b/i.test(r.name)).slice(0,cuisine?50:500);
     const payload={restaurants,radius_miles:radiusMiles,searched_points:calls,cuisine,partial:failures>0,unique_places:restaurants.length};
-    if(placesGate.denied)return json({...payload,partial:true,cached:false,search_pause:placesGate.denied},200,h,rateHeaders);
+    // Website URI is display-session data; never include it in the persistent cache payload.
+    const displayPayload=withRunItWebsites(payload,places);
+    if(placesGate.denied)return json({...displayPayload,partial:true,cached:false,search_pause:placesGate.denied},200,h,rateHeaders);
     const {error:ce}=await sb.rpc("set_edge_cache",{p_cache_key:cacheKey,p_payload:payload,p_ttl_seconds:failures?30:300}); if(ce)console.error("Cache write error",ce.message);
-    return json({...payload,cached:false},200,h,rateHeaders);
+    return json({...displayPayload,cached:false},200,h,rateHeaders);
   } catch(e){console.error("where-to-eat error",e);return json({error:"Unexpected server error"},500,cors(req.headers.get("origin")));}
 });
