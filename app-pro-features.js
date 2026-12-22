@@ -60,13 +60,26 @@
     const h=Math.sin(dlat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dlon/2)**2;
     return 3958.8*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
   }
+  // Approximate city centers for catalog navigation; never restaurant pins or user GPS.
+  const cities=Object.freeze([
+    ['Austin, TX',30.2672,-97.7431],['Houston, TX',29.7604,-95.3698],['Dallas–Fort Worth, TX',32.85,-97.04],
+    ['San Antonio, TX',29.4241,-98.4936],['Waco, TX',31.5493,-97.1467],['Temple, TX',31.0982,-97.3428],
+    ['Phoenix, AZ',33.4484,-112.0740],['Denver, CO',39.7392,-104.9903],['Atlanta, GA',33.749,-84.388],
+    ['Miami, FL',25.7617,-80.1918],['Orlando, FL',28.5383,-81.3792],['Tampa, FL',27.9506,-82.4572],
+    ['Los Angeles, CA',34.0522,-118.2437],['San Diego, CA',32.7157,-117.1611],['San Francisco, CA',37.7749,-122.4194],
+    ['Las Vegas, NV',36.1699,-115.1398],['Seattle, WA',47.6062,-122.3321],['Portland, OR',45.5152,-122.6784],
+    ['Chicago, IL',41.8781,-87.6298],['New York, NY',40.7128,-74.006],['Boston, MA',42.3601,-71.0589],
+    ['Philadelphia, PA',39.9526,-75.1652],['Washington, DC',38.9072,-77.0369],['Charlotte, NC',35.2271,-80.8431],
+    ['Nashville, TN',36.1627,-86.7816],['New Orleans, LA',29.9511,-90.0715],['Minneapolis, MN',44.9778,-93.265]
+  ].map(([name,latitude,longitude])=>Object.freeze({name,latitude,longitude})));
+  function cityPoint(value){return cities.find(c=>c.name===value)||null;}
   // Latest request wins. Cancel invalidates an outstanding request even if the RPC
   // cannot be aborted, and changing accounts prevents old results rendering.
   function latestRequest(owner) {
     let seq=0;
     return {cancel(){seq++;}, begin(){const id=owner(),n=++seq;return ()=>!!id&&owner()===id&&n===seq;}};
   }
-  const api={validPoint,safeLink,recipeMatches,recipePool,scheduleLines,catalogRows,distance,latestRequest,safePhone,closureNote};
+  const api={validPoint,safeLink,recipeMatches,recipePool,scheduleLines,catalogRows,distance,latestRequest,safePhone,closureNote,cities,cityPoint};
   if(typeof module==='object'&&module.exports){module.exports=api;return;}
   const config=root.TableRecProConfig;
   if(!config)return;
@@ -193,7 +206,7 @@
     const request=latestRequest(owner);
     const status=el('p','muted','Choose an area to see sourced offers.');status.setAttribute('role','status');
     const mapHost=el('div','');mapHost.style.cssText='width:100%;height:38vh;min-height:215px;border-radius:18px;overflow:hidden';mapHost.hidden=true;
-    const cards=el('div',''); const selected=el('div','');let map=null, maps=null, markers=[], mapWatch=null, idleListener=null, debounce=null, last=null, busy=false, locating=false;
+    const cards=el('div',''); const selected=el('div','');let map=null, maps=null, markers=[], mapWatch=null, idleListener=null, debounce=null, last=null, busy=false, locating=false, mapLoading=false, locationSeq=0;
     function clearMarkers(){for(const m of markers)m.setMap(null);markers=[];}
     function detail(o){
       const c=section(o.name,[el('p','muted',o.address||''),el('p','',''+scheduleLines(o.schedule).join(' · ')),el('p','',o.offer),
@@ -237,29 +250,41 @@
     }
     function queueMap(){clearTimeout(debounce);debounce=setTimeout(updateMap,350);}
     async function startMap(center){
-      if(!config.mapEnabled||typeof loadGoogleMaps!=='function'||map)return;
+      if(!config.mapEnabled||typeof loadGoogleMaps!=='function'||map||mapLoading)return;
+      mapLoading=true;
       try{
         maps=await loadGoogleMaps();if(!alive())return;
-        mapHost.hidden=false;map=new maps.Map(mapHost,{center:{lat:center.latitude,lng:center.longitude},zoom:12,streetViewControl:false,mapTypeControl:false});
+        const starting=last||center;mapHost.hidden=false;map=new maps.Map(mapHost,{center:{lat:starting.latitude,lng:starting.longitude},zoom:10,streetViewControl:false,mapTypeControl:false});
         if(map.ready)await map.ready;if(!alive())return;
         if(last)last=null;
         if(map.addListener)idleListener=map.addListener('idle',queueMap);
         else mapWatch=setInterval(async()=>{if(!alive()||busy)return;busy=true;try{await map.syncState();if(alive())queueMap();}catch{}finally{busy=false;}},1250);
         queueMap();
-      }catch{if(alive()){mapHost.hidden=true;status.textContent='Map unavailable. You can still browse sourced offers by area.';}}
+      }catch{if(alive()){mapHost.hidden=true;status.textContent='Map unavailable. You can still browse sourced offers by area.';}}finally{mapLoading=false;}
     }
     const city=el('input','');city.type='search';city.placeholder='City, state or ZIP';city.maxLength=100;city.setAttribute('aria-label','City or ZIP');
+    function jump(center,miles=35){
+      if(!alive()||!validPoint(center))return;
+      last=null;
+      if(map){map.setCenter({lat:center.latitude,lng:center.longitude});map.setZoom(10);}
+      void search(center,miles);
+      if(!map)void startMap(center);
+    }
+    const metro=el('select','');metro.id='trHappyMetro';metro.setAttribute('aria-label','Browse US cities');metro.style.cssText='width:100%;margin:8px 0';
+    const placeholder=el('option','','Choose a city');placeholder.value='';metro.append(placeholder);
+    for(const c of cities){const o=el('option','',c.name);o.value=c.name;metro.append(o);}
+    metro.onchange=()=>{const center=cityPoint(metro.value);if(center){locationSeq++;locating=false;locate.disabled=false;citySearch.disabled=false;jump(center);}};
     const locate=button('Use my browsing area',async()=>{
-      if(locating)return;locate.disabled=true;locating=true;const attempt=request.begin();
+      if(locating)return;metro.value='';locate.disabled=true;locating=true;const sequence=++locationSeq,attempt=request.begin();
       try{
         const center=await getCurrentBrowseCoords();if(!alive()||!attempt())return;
         if(!validPoint(center))throw Error('location');
         if(map){last=null;map.setCenter({lat:center.latitude,lng:center.longitude});map.setZoom(12);}else{void search(center,25);await startMap(center);}
-      }catch{if(alive()&&attempt())status.textContent='Set a browsing area in Discover, then try again.';}finally{if(alive()){locate.disabled=false;locating=false;if(map)queueMap();}}
+      }catch{if(alive()&&attempt())status.textContent='Set a browsing area in Discover, then try again.';}finally{if(alive()&&sequence===locationSeq){locate.disabled=false;locating=false;if(map)queueMap();}}
     },'primary');
     const citySearch=button('Search city',async()=>{
       if(!config.mapEnabled||!city.value.trim()||locating)return;
-      citySearch.disabled=true;locating=true;const attempt=request.begin();
+      metro.value='';citySearch.disabled=true;locating=true;const sequence=++locationSeq,attempt=request.begin();
       try{
         const gm=await loadGoogleMaps();if(!alive()||!attempt())return;
         const result=await new gm.Geocoder().geocode({address:city.value.trim(),region:'US'});
@@ -267,9 +292,13 @@
         const center={latitude:typeof loc.lat==='function'?loc.lat():loc.lat,longitude:typeof loc.lng==='function'?loc.lng():loc.lng};
         if(!validPoint(center))throw Error('location');
         if(map){last=null;map.setCenter({lat:center.latitude,lng:center.longitude});map.setZoom(12);}else{void search(center,25);await startMap(center);}
-      }catch{if(alive()&&attempt())status.textContent='Could not find that city. Try a city and state or ZIP.';}finally{if(alive()){citySearch.disabled=false;locating=false;if(map)queueMap();}}
+      }catch{if(alive()&&attempt())status.textContent='Could not find that city. Try a city and state or ZIP.';}finally{if(alive()&&sequence===locationSeq){citySearch.disabled=false;locating=false;if(map)queueMap();}}
     });
-    body.append(locate);if(config.mapEnabled)body.append(city,citySearch);body.append(mapHost,status,selected,cards);
+    body.append(locate,metro);if(config.mapEnabled)body.append(city,citySearch);body.append(mapHost,status,selected,cards);
+    // Load the saved browsing area immediately, without requesting GPS or paying for geocoding.
+    if(typeof currentTableScoreCoords==='function'){
+      try{const saved=currentTableScoreCoords();if(validPoint(saved))jump(saved,25);}catch{}
+    }
     cleanup=()=>{request.cancel();clearTimeout(debounce);clearInterval(mapWatch);idleListener?.remove();clearMarkers();map?.dispose?.();map=null;};
   }
   root.TableRecProFeatures=Object.freeze({open});

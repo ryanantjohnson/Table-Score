@@ -39,8 +39,8 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
    const rate=await limiter('happy-discovery-provider','tablerec-global-provider-budget',100,3600);
    if(rate?.allowed!==true)return {code:'provider_hourly_limit',error:'The shared hourly discovery limit was reached. Search will resume when it resets.',retry_after_seconds:rateDelay(rate,60)};
    if(await rpc('reserve_happy_staging_monthly_request',{})===true)return null;
-   controlLookup??=call('/rest/v1/happy_staging_control?id=eq.true&select=enabled',{headers:{apikey:service,Authorization:'Bearer '+service}})
-    .then(async response=>response.ok?(await response.json())[0]?.enabled:null).catch(()=>null);
+   controlLookup??=call('/rest/v1/happy_hour_provider_control_v12?singleton=eq.true&select=paused',{headers:{apikey:service,Authorization:'Bearer '+service}})
+    .then(async response=>{if(!response.ok)return null;const paused=(await response.json())[0]?.paused;return typeof paused==='boolean'?!paused:null;}).catch(()=>null);
    const enabled=await controlLookup;
    return enabled===false?{code:'discovery_disabled',error:'Paid discovery is paused. Saved specials remain available.'}:
     enabled===true?{code:'provider_monthly_limit',error:'The monthly discovery limit was reached. Saved specials remain available.'}:
@@ -129,3 +129,4 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   return reply(200,{results,search_pause:searchPause,partial:failedSections>0,failed_sections:failedSections,venues_found:venues.length,checked_from:cursor,checked_to:Math.min(cursor+4,venues.length),next_cursor:cursor+4<venues.length?cursor+4:null,limited:venues.length===cap,search_limit:cap,radius,attribution:'Venue information: Google Maps. Specials: linked venue websites.',coverage:'Checks up to ' + cap + ' venues in batches of four. Website text only; PDFs, images, social pages and blocked sites may remain unconfirmed. This is not an exhaustive search.'});
  }catch{return reply(503,{error:'Discovery could not finish. Your existing specials are still available'});}
 };}
+

@@ -4,8 +4,8 @@
     "address": "1700 Post Oak Boulevard, Suite 190, Houston, TX 77056",
     "source_url": "https://www.northitalia.com/locations/houston-tx-blvd-place/?menu=happy-hour",
     "phone": "281-605-4030",
-    "review_needed": "Confirm menu deal details and coordinates",
-    "reviewed_on": "2026-12-21"
+    "review_needed": "Confirmed weekday 3–6 PM bar menu with selected $10 and $12 appetizers; published Christmas closure. Exact suite pin still needed.",
+    "reviewed_on": "2026-12-22"
   },
   {
     "name": "North Italia · Houston City Centre",
@@ -42,34 +42,26 @@
   {
     "name": "North Italia · Denver Cherry Creek",
     "address": "190 Clayton Lane, Denver, CO 80206",
-    "source_url": "https://www.northitalia.com/locations/denver-co-cherry-creek-shopping-center/?menu=happy-hour",
+    "source_url": "https://www.northitalia.com/locations/denver-co-cherry-creek-shopping-center/",
     "phone": "720-941-7700",
-    "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
-    "reviewed_on": "2026-12-21"
-  },
-  {
-    "name": "North Italia · Phoenix Arcadia",
-    "address": "4925 N 40th St, Phoenix, AZ 85018",
-    "source_url": "https://www.northitalia.com/locations/phoenix-az-arcadia/?menu=happy-hour",
-    "phone": "602-324-5600",
-    "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
-    "reviewed_on": "2026-12-21"
+    "review_needed": "Confirmed weekday bar menu 3–6 PM with selected $10–$12 bites. Exact pin still needed; reconfirm holidays.",
+    "reviewed_on": "2026-12-22"
   },
   {
     "name": "North Italia · Atlanta Buckhead",
     "address": "3393 Peachtree Rd NE, Atlanta, GA 30326",
     "source_url": "https://www.northitalia.com/locations/atlanta-ga-buckhead/?menu=happy-hour",
     "phone": "404-841-7530",
-    "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
-    "reviewed_on": "2026-12-21"
+    "review_needed": "Confirmed weekday 3–6 PM bar specials, $10–$12 selected bites and Christmas closure. Exact pin still needed.",
+    "reviewed_on": "2026-12-22"
   },
   {
     "name": "North Italia · Miami",
     "address": "900 S Miami Ave #111, Miami, FL 33130",
     "source_url": "https://www.northitalia.com/locations/miami-fl/?menu=happy-hour",
     "phone": "786-475-9100",
-    "review_needed": "Location publishes weekday 3–7 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
-    "reviewed_on": "2026-12-21"
+    "review_needed": "Confirmed weekday 3–7 PM bar specials, $10–$12 selected bites and Christmas closure. Precise address-to-pin evidence still needed.",
+    "reviewed_on": "2026-12-22"
   },
   {
     "name": "North Italia · Tempe",
@@ -78,5 +70,69 @@
     "phone": "928-588-1007",
     "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
     "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Galleria Dallas",
+    "address": "13270 Dallas Parkway, Suite 1155, Dallas, TX 75240",
+    "source_url": "https://www.northitalia.com/locations/dallas-galleria-tx/",
+    "phone": "972-788-3230",
+    "review_needed": "Weekday 3–6 PM bar menu, selected $10 bites; exact mall-suite pin needed.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "The Henry · Dallas",
+    "address": "2301 Akard Street Suite 250, Dallas, TX 75201",
+    "source_url": "https://www.thehenryrestaurant.com/locations/the-henry-dallas/",
+    "phone": "972-677-9560",
+    "review_needed": "Rooftop only, weekdays 4–6 PM. Venue address and pin match https://maps.roadtrippers.com/us/dallas-tx/food-drink/the-henry-dallas (32.789240, -96.805510); confirm current holiday pop-up menu before promoting.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "The Henry · Miami",
+    "address": "701 S Miami Ave Ste 131-B, Miami, FL 33131",
+    "source_url": "https://www.thehenryrestaurant.com/locations/miami/",
+    "phone": "786-471-0070",
+    "review_needed": "Mon–Thu 3–6 PM, bar and patio. Need current deal menu plus exact suite pin.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "The Henry · Phoenix Uptown",
+    "address": "2 E Camelback Road, Phoenix, AZ 85012",
+    "source_url": "https://www.thehenryrestaurant.com/locations/phoenix-uptown/",
+    "phone": "480-393-4878",
+    "review_needed": "Weekdays 3–6 PM at bar; confirm current menu and coordinates.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "The Henry · Phoenix Arcadia",
+    "address": "4455 E Camelback Rd, Phoenix, AZ 85018",
+    "source_url": "https://www.thehenryrestaurant.com/locations/the-henry-phoenix/",
+    "phone": "602-429-8020",
+    "review_needed": "Weekdays 3–6 PM at bar, patio and lounge; confirm deal menu and exact pin.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "The Henry · North Scottsdale",
+    "address": "7000 E Mayo Blvd Bldg 27, Phoenix, AZ 85054",
+    "source_url": "https://www.thehenryrestaurant.com/locations/scottsdale-az/",
+    "phone": "480-480-2058",
+    "review_needed": "Weekdays 3–6 PM; confirm current menu and building pin.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "Culinary Dropout · Dallas",
+    "address": "150 Turtle Creek Boulevard, Dallas, TX 75207",
+    "source_url": "https://www.culinarydropout.com/locations/culinary-dropout-dallas/",
+    "phone": "469-259-2250",
+    "review_needed": "Weekdays 3–7 PM. Address/phone pin match https://maps.roadtrippers.com/us/dallas-tx/food-drink/culinary-dropout-dallas (32.793210, -96.826360); current menu inaccessible, confirm specials.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "Culinary Dropout · Denver",
+    "address": "4141 E 9th Ave, Denver, CO 80220",
+    "source_url": "https://www.culinarydropout.com/locations/denver-co/",
+    "phone": "720-779-0190",
+    "review_needed": "Weekdays 3–6 PM; confirm deal menu and pin.",
+    "reviewed_on": "2026-12-22"
   }
 ]

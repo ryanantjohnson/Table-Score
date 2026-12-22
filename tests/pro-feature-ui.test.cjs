@@ -36,3 +36,14 @@ test('Happy Hour empty catalog never fabricates a restaurant',async()=>{
  assert.match(f.w.document.querySelector('#trProFeatureModal').textContent,/No current sourced offers/);
  assert.deepEqual(f.calls.map(c=>c[0]),['has_tablerec_pro','nearby_happy_hours']);f.dom.window.close();
 });
+
+test('city selector triggers a source-backed catalog query without the map or geocoding',async()=>{
+ const f=fixture();await tick();await f.w.TableRecProFeatures.open('happyHour');
+ const selector=f.w.document.querySelector('#trHappyMetro');
+ assert(selector);assert(selector.options.length>=28);
+ selector.value='Phoenix, AZ';selector.dispatchEvent(new f.w.Event('change'));await tick();
+ const call=f.calls.find(c=>c[0]==='nearby_happy_hours');
+ assert.deepEqual(JSON.parse(JSON.stringify(call[1])),{p_lat:33.4484,p_lng:-112.074,p_miles:35});
+ assert.match(f.w.document.querySelector('#trProFeatureModal').textContent,/No current sourced offers/);
+ f.dom.window.close();
+});
