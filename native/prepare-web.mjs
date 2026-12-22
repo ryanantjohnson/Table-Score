@@ -7,7 +7,7 @@ const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
 const webDirectory = resolve(nativeDirectory, 'www');
 const documents = ['index.html', 'legal.html'];
-const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js', 'app-pro-customize.js', 'app-pro-customize.css'];
+const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js', 'app-pro-customize.js', 'app-pro-perks.js', 'app-pro-customize.css'];
 
 // Check both source files before changing the generated bundle.
 for (const file of documents) {

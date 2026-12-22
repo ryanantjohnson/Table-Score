@@ -2,6 +2,8 @@
 window.TableRecProConfig = Object.freeze({
   showEntry: false,
   purchasesEnabled: false,
+  nativeIconsEnabled: false, // Requires packaged alternate assets and real-device checks.
+  earlyAccessEnabled: false, // Requires staged preference and release QA.
   publicStylesEnabled: false, // Public cosmetics require the verified social-privacy RPC.
   mapEnabled: false, // Requires separately approved provider-budget and device QA.
   entitlement: 'tablerec_pro',

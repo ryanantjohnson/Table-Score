@@ -5,7 +5,7 @@ export function installProCustomization(html){
    if(html.split(before).length!==2)throw Error('Pro style integration anchor changed: '+before.slice(0,100));
    html=html.replace(before,after);
  }
- replaceOnce('<script src="app-pro-features.js"></script>','<script src="app-pro-features.js"></script>\n<link rel="stylesheet" href="app-pro-customize.css">\n<script defer src="app-pro-customize.js"></script>');
+ replaceOnce('<script src="app-pro-features.js"></script>','<script src="app-pro-features.js"></script>\n<link rel="stylesheet" href="app-pro-customize.css">\n<script defer src="app-pro-perks.js"></script>\n<script defer src="app-pro-customize.js"></script>');
  replaceOnce('  renderOwnRewardPreview();\n  renderContributorProgress();','  renderOwnRewardPreview();\n  window.TableRecProStyle?.renderOwn();\n  renderContributorProgress();');
  replaceOnce('  document.getElementById("publicProfileName").textContent="Loading...";','  document.getElementById("publicProfileName").textContent="Loading...";\n  window.TableRecProStyle?.clearPublic();');
  replaceOnce('  viewedProfile=p;','  viewedProfile=p;\n  void window.TableRecProStyle?.renderPublic(p.id);');

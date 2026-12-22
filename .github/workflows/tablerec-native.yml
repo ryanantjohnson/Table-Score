@@ -7,6 +7,10 @@ on:
         description: 'Build signed Android AAB for Google Play (requires signing secrets)'
         type: boolean
         default: false
+      prepare_pro_device_icons:
+        description: 'Compile experimental Pro icon resources in unsigned development builds only'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -40,6 +44,15 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: false
+
+      - name: Guard experimental icon build
+        if: github.event_name == 'workflow_dispatch' && inputs.prepare_pro_device_icons
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" != 'refs/heads/development/1.2-pro' || '${{ inputs.build_play_bundle }}' == 'true' ]]; then
+            echo 'Experimental Pro icons require the development/1.2-pro branch and no signed Play bundle.'
+            exit 1
+          fi
 
       - name: Prepare Node
         uses: actions/setup-node@v5
@@ -186,6 +199,13 @@ jobs:
           node build/branding-tools/node_modules/@capacitor/assets/bin/capacitor-assets generate --ios --iconBackgroundColor '#f36f21' --iconBackgroundColorDark '#f36f21' --splashBackgroundColor '#f36f21' --splashBackgroundColorDark '#f36f21'
 
 
+      - name: Prepare experimental iOS icons
+        if: matrix.platform == 'iOS' && github.event_name == 'workflow_dispatch' && inputs.prepare_pro_device_icons
+        working-directory: native
+        env:
+          TR_ENABLE_PRO_DEVICE_ICONS: '1'
+        run: node pro-icons/prepare.mjs ios
+
       - name: Build unsigned iOS simulator app
         if: matrix.platform == 'iOS'
         working-directory: native
@@ -290,6 +310,13 @@ jobs:
           print('Android system launch screen uses approved orange and app icon.')
           PYTHON
 
+
+      - name: Prepare experimental Android icons
+        if: matrix.platform == 'Android' && github.event_name == 'workflow_dispatch' && inputs.prepare_pro_device_icons
+        working-directory: native
+        env:
+          TR_ENABLE_PRO_DEVICE_ICONS: '1'
+        run: node pro-icons/prepare.mjs android
 
       - name: Build and sign Google Play bundle
         if: matrix.platform == 'Android' && github.event_name == 'workflow_dispatch' && inputs.build_play_bundle
@@ -399,3 +426,4 @@ jobs:
               report.write('Foreground location declarations are configured and checked by this workflow.\n\n')
               report.write('Approved TableRec icon and native launch artwork were generated for this build. Android 12+ displays the system app icon before the matching in-app launch screen. Location prompts, GPS, authentication links, and other behavior still require real-device testing. Signing and store readiness work remain pending. This is not a store release.\n')
           PYTHON
+

@@ -104,9 +104,9 @@ function renderEditor(){
  if(!editor){p.hidden=true;return;}p.hidden=false;
  p.append(el('h3','','Pro customization'));
  if(editor.loading){p.append(el('p','muted','Checking membership…'));return;}
- if(editor.error){p.append(el('p','muted','Could not check your membership. Your existing style is safe.'));const retry=el('button','secondary','Try again');retry.type='button';retry.onclick=()=>void openEditor(editor.account);p.append(retry);return;}
+ if(editor.error){p.append(el('p','muted','Could not check your membership. Your existing style is safe.'));const retry=el('button','secondary','Try again');retry.type='button';retry.onclick=()=>void openEditor(editor.account);p.append(retry);root.TableRecProPerks?.mountIconPicker(p);return;}
  if(!editor.active){
-  p.append(el('p','muted','Unlock exclusive cosmetic badges, titles, frames, accent colors and Run It effects with TableRec Pro.'),sample({badge:'royalty',title:'chief-taste',frame:'copper',show_pro:true}));return;
+  p.append(el('p','muted','Unlock exclusive cosmetic badges, titles, frames, accent colors and Run It effects with TableRec Pro.'),sample({badge:'royalty',title:'chief-taste',frame:'copper',show_pro:true}));root.TableRecProPerks?.mountIconPicker(p);return;
  }
  const preview=sample(editor.draft);preview.id='trProStylePreview';p.append(preview,el('p','muted','Cosmetics only — earned badges and your existing profile title stay unchanged.'));
  const names={badge:'Pro badge',title:'Pro title',frame:'Profile photo frame',accent:'App accent color',animation:'Run It animation'};
@@ -118,6 +118,7 @@ function renderEditor(){
    l.append(select);p.append(l);
  }
  const l=el('label','tr-pro-style-toggle');const toggle=el('input','');toggle.type='checkbox';toggle.checked=editor.draft.show_pro;toggle.disabled=editor.busy;toggle.id='trProStyle_show_pro';toggle.onchange=()=>{if(!editor?.active||editor.busy)return;editor.draft.show_pro=toggle.checked;updatePreview();};l.append(toggle,el('span','','Show Pro membership on profile'));p.append(l);
+ root.TableRecProPerks?.mountIconPicker(p);
 }
 function updatePreview(){const old=byId('trProStylePreview');if(old&&editor){const next=sample(editor.draft);next.id=old.id;old.replaceWith(next);}if(typeof trProfileEditorUpdate==='function')trProfileEditorUpdate();}
 async function openEditor(id){
