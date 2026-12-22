@@ -5,10 +5,10 @@ import model from '../app-pro-features.js';
 import {reviewQueue,inspectReview} from '../scripts/happy-hour-review.mjs';
 const rows=JSON.parse(await readFile(new URL('../supabase/data/happy-hour-2026-12-21.json',import.meta.url),'utf8'));
 test('catalog source, pin, dates, unique venue and schedules are structurally valid',()=>{
- assert.equal(rows.length,57);
+ assert.equal(rows.length,58);
  assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
  assert.equal(new Set(rows.map(r=>r.address)).size,rows.length);
- assert.equal(model.catalogRows(rows.map(offer=>({offer})),new Date('2026-12-21T18:00:00Z')).length,57);
+ assert.equal(model.catalogRows(rows.map(offer=>({offer})),new Date('2026-12-21T18:00:00Z')).length,58);
  for(const r of rows){
   assert.ok(model.safeLink(r.venue_url));assert.ok(r.review_note);assert.ok(r.coordinate_source);
   assert.ok(['brand_published','location_published'].includes(r.source_scope));
@@ -31,8 +31,8 @@ test('due dates deduplicate sources, never extend expiration, and identify holid
  const next=reviewQueue(rows,'2026-12-22');
  assert.deepEqual(next.map(g=>g.venues[0].id),['blue-corn-rr']);
  const all=reviewQueue(rows,'2026-12-25');
- assert.equal(all.reduce((n,g)=>n+g.venues.length,0),57);
- assert.ok(all.length<57);
+ assert.equal(all.reduce((n,g)=>n+g.venues.length,0),58);
+ assert.ok(all.length<58);
  assert.equal(JSON.stringify(rows),original);
 });
 test('source-review result is always manual review; robots block reads and missing evidence does not renew',async()=>{

@@ -1951,5 +1951,39 @@
     ],
     "review_note": "Weekday menu has explicit offer details. Sunday times appear in hours but not the offer menu; omitted pending confirmation.",
     "coordinate_source": "https://www.latlong.net/poi/north-italia-213464"
+  },
+  {
+    "id": "north-italia-dallas-uptown",
+    "name": "North Italia · Dallas Uptown",
+    "address": "2301 North Akard Street, Suite 280, Dallas, TX 75201",
+    "latitude": 32.7889695,
+    "longitude": -96.8059321,
+    "timezone": "America/Chicago",
+    "schedule": [
+      {
+        "end": 1080,
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "start": 900
+      }
+    ],
+    "offer": "Bar menu: select snacks $10 and select plates $12.",
+    "source_url": "https://www.northitalia.com/locations/dallas-tx-uptown/?menu=happy-hour",
+    "checked_on": "2026-12-21",
+    "expires_on": "2026-12-28",
+    "active": true,
+    "venue_url": "https://www.northitalia.com/locations/dallas-tx-uptown/",
+    "phone": "972-619-3770",
+    "source_scope": "location_published",
+    "closed_dates": [
+      "2026-12-25"
+    ],
+    "review_note": "Location menu confirms weekday offer and Christmas closure. Sunday not included because menu terms are unclear.",
+    "coordinate_source": "https://www.latlong.net/poi/north-italia-94597 (matched venue and postcode 75201)"
   }
 ]

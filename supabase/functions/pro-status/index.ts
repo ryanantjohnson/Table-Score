@@ -15,17 +15,19 @@ Deno.serve(async request=>{
   const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:{user},error}=await db.auth.getUser(authorization.slice(7));
   if(error||!user)return reply({error:'sign_in_required'},401);
-  const {data:rows,error:markError}=await db.rpc('get_account_contributor_status',{p_user_ids:[user.id]});
-  if(markError)return reply({error:'membership_unavailable'},503);
-  const marks=rows?.find((row:{user_id:string})=>row.user_id===user.id)?.marks||[];
-  if(marks.includes('first_round'))return reply(membership({userId:user.id,marks}));
+  if(user.is_anonymous===true)return reply({error:'sign_in_required'},401);
+  const {data:access,error:accessError}=await db.rpc('get_my_pro_access_v12');
+  if(accessError||access?.user_id!==user.id||typeof access.active!=='boolean'||!['first_round','tester','subscription','free'].includes(access.source))return reply({error:'membership_unavailable'},503);
+  if(access.active&&(access.source==='first_round'||access.source==='tester'))return reply({...access,purchases_enabled:false});
   const key=Deno.env.get('REVENUECAT_SECRET_KEY');
   const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const products=(Deno.env.get('PRO_MONTHLY_PRODUCT_IDS')||'').split(',').map(s=>s.trim()).filter(Boolean);
-  const syncEnabled=Deno.env.get('PRO_ENTITLEMENT_SYNC_ENABLED')==='true'&&!!key&&!!serviceKey&&products.length>0;
-  const sandbox=syncEnabled&&Deno.env.get('PRO_ALLOW_SANDBOX')==='true'&&new URL(Deno.env.get('SUPABASE_URL')!).hostname.split('.')[0]==='umebssapbiaitjlwnvtm';
-  const enabled=syncEnabled&&Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true';
-  if(!syncEnabled)return reply(membership({userId:user.id,marks,purchasesEnabled:false}));
+  const project=new URL(Deno.env.get('SUPABASE_URL')!).hostname.split('.')[0];
+  const staging=project==='umebssapbiaitjlwnvtm',production=project==='jyojnjkpwhwzgarfpepm';
+  const sandbox=staging&&Deno.env.get('PRO_ALLOW_SANDBOX')==='true';
+  const syncEnabled=(production||sandbox)&&Deno.env.get('PRO_ENTITLEMENT_SYNC_ENABLED')==='true'&&!!key&&!!serviceKey&&products.length>0;
+  const enabled=syncEnabled&&Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true'&&Deno.env.get('PRO_WEBHOOK_ENABLED')==='true';
+  if(!syncEnabled)return reply(membership({userId:user.id,purchasesEnabled:false}));
   try{
     // Capture observation time before the provider request to prevent stale
     // in-flight checks overwriting a later revocation. Service-only write.
@@ -38,7 +40,7 @@ Deno.serve(async request=>{
       if(!body.subscriber||typeof body.subscriber.entitlements!=='object'||body.subscriber.entitlements===null)throw Error('invalid_provider_response');
       subscriber=body.subscriber;
     }
-    const state=monthlyMembership({userId:user.id,subscriber,products,allowSandbox:sandbox,purchasesEnabled:enabled});
+    const state=monthlyMembership({userId:user.id,subscriber,products,allowSandbox:sandbox,sandboxOnly:staging,requireCanonical:true,purchasesEnabled:enabled});
     const admin=createClient(Deno.env.get('SUPABASE_URL')!,serviceKey!,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:synced,error:syncError}=await admin.rpc('sync_pro_subscription_v12',{p_user_id:user.id,p_observed_at:observedAt,p_expires_at:state.active?state.expires_at:null});
     if(syncError||synced!==true)throw Error('membership_sync_unavailable');

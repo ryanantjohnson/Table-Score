@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {stripTypeScriptTypes} from 'node:module';
 import {membership,monthlyMembership} from '../supabase/functions/pro-status/policy.mjs';
 const userId='authenticated-test-user',expires='2099-01-01T00:00:00Z';
-const make=(over={})=>({entitlements:{tablerec_pro:{product_identifier:'monthly-test',purchase_date:'2026-12-01T00:00:00Z',expires_date:expires}},subscriptions:{'monthly-test':{is_sandbox:false,store:'app_store',...over}}});
+const make=(over={})=>({original_app_user_id:userId,entitlements:{tablerec_pro:{product_identifier:'monthly-test',purchase_date:'2026-12-01T00:00:00Z',expires_date:expires}},subscriptions:{'monthly-test':{is_sandbox:false,store:'app_store',...over}}});
 test('monthly allowlist, store, refunds, expiry and sandbox restrictions',()=>{
  const args={userId,products:['monthly-test'],now:Date.parse('2026-12-21T12:00:00Z')};
  assert(monthlyMembership({...args,subscriber:make()}).active);
@@ -20,10 +20,10 @@ test('monthly allowlist, store, refunds, expiry and sandbox restrictions',()=>{
 });
 function fixture({sync=true,provider=make(),syncResult=true,providerCode=200,marks=[],url='https://jyojnjkpwhwzgarfpepm.supabase.co',sandbox=false}={}){
  let handle, writes=[], fetched=[];
- const env={SUPABASE_URL:url,SUPABASE_ANON_KEY:'not-a-real-key',SUPABASE_SERVICE_ROLE_KEY:'fixture-server-only',REVENUECAT_SECRET_KEY:'fixture-provider-only',PRO_MONTHLY_PRODUCT_IDS:'monthly-test',PRO_ENTITLEMENT_SYNC_ENABLED:String(sync),PRO_PURCHASES_ENABLED:'true',PRO_FEATURES_READY:'true',PRO_ALLOW_SANDBOX:String(sandbox)};
+ const env={SUPABASE_URL:url,SUPABASE_ANON_KEY:'not-a-real-key',SUPABASE_SERVICE_ROLE_KEY:'fixture-server-only',REVENUECAT_SECRET_KEY:'fixture-provider-only',PRO_MONTHLY_PRODUCT_IDS:'monthly-test',PRO_ENTITLEMENT_SYNC_ENABLED:String(sync),PRO_PURCHASES_ENABLED:'true',PRO_FEATURES_READY:'true',PRO_WEBHOOK_ENABLED:'true',PRO_ALLOW_SANDBOX:String(sandbox)};
  const source=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/pro-status/index.ts',import.meta.url),'utf8')).replace(/^import .*;$/gm,'');
  runInNewContext(source,{Deno:{env:{get:k=>env[k]},serve:fn=>handle=fn},Request,Response,URL,AbortSignal,Date,membership,monthlyMembership,
-  createClient:(_url,key)=>key===env.SUPABASE_SERVICE_ROLE_KEY?{rpc:async(name,args)=>{writes.push([name,args]);return {data:syncResult};}}:{auth:{getUser:async()=>({data:{user:{id:userId}}})},rpc:async()=>({data:[{user_id:userId,marks}]})},
+  createClient:(_url,key)=>key===env.SUPABASE_SERVICE_ROLE_KEY?{rpc:async(name,args)=>{writes.push([name,args]);return {data:syncResult};}}:{auth:{getUser:async()=>({data:{user:{id:userId}}})},rpc:async()=>({data:{user_id:userId,active:marks.includes('first_round'),source:marks.includes('first_round')?'first_round':'free',expires_at:null}})},
   fetch:async url=>{fetched.push(url);return new Response(providerCode===404?'':JSON.stringify({subscriber:provider}),{status:providerCode});}
  });
  const call=()=>handle(new Request('https://example.com',{method:'POST',headers:{authorization:'Bearer fixture'},body:JSON.stringify({user_id:'victim',expires_at:expires,active:true})}));

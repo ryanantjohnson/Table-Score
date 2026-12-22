@@ -16,19 +16,11 @@
     "reviewed_on": "2026-12-21"
   },
   {
-    "name": "North Italia · Dallas",
-    "address": "2301 North Akard Street, Suite 280, Dallas, TX 75201",
-    "source_url": "https://www.northitalia.com/locations/dallas-tx-uptown/?menu=happy-hour",
-    "phone": "972-619-3770",
-    "review_needed": "Weekday 3–6 PM bar menu and $10/$12 select bites confirmed; verify coordinates",
-    "reviewed_on": "2026-12-21"
-  },
-  {
     "name": "North Italia · San Antonio",
     "address": "5822 Worth Parkway, Suite 108, San Antonio, TX 78257",
     "source_url": "https://www.northitalia.com/locations/san-antonio-tx/?menu=happy-hour",
     "phone": "210-384-9491",
-    "review_needed": "Confirm detailed menu and coordinates",
+    "review_needed": "Weekday 3–6 PM location menu confirms select $10/$12 snacks; coordinate directory and address evidence do not establish exact suite pin. Recheck.",
     "reviewed_on": "2026-12-21"
   },
   {
@@ -45,6 +37,46 @@
     "source_url": "https://haymakeraustin.com/",
     "phone": null,
     "review_needed": "Daily specials published but explicit deal time windows not confirmed",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Denver Cherry Creek",
+    "address": "190 Clayton Lane, Denver, CO 80206",
+    "source_url": "https://www.northitalia.com/locations/denver-co-cherry-creek-shopping-center/?menu=happy-hour",
+    "phone": "720-941-7700",
+    "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Phoenix Arcadia",
+    "address": "4925 N 40th St, Phoenix, AZ 85018",
+    "source_url": "https://www.northitalia.com/locations/phoenix-az-arcadia/?menu=happy-hour",
+    "phone": "602-324-5600",
+    "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Atlanta Buckhead",
+    "address": "3393 Peachtree Rd NE, Atlanta, GA 30326",
+    "source_url": "https://www.northitalia.com/locations/atlanta-ga-buckhead/?menu=happy-hour",
+    "phone": "404-841-7530",
+    "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Miami",
+    "address": "900 S Miami Ave #111, Miami, FL 33130",
+    "source_url": "https://www.northitalia.com/locations/miami-fl/?menu=happy-hour",
+    "phone": "786-475-9100",
+    "review_needed": "Location publishes weekday 3–7 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
+    "reviewed_on": "2026-12-21"
+  },
+  {
+    "name": "North Italia · Tempe",
+    "address": "697 S Novus Place, Tempe, AZ 85281",
+    "source_url": "https://www.northitalia.com/locations/tempe-az/?menu=happy-hour",
+    "phone": "928-588-1007",
+    "review_needed": "Location publishes weekday 3–6 PM; recheck exact deals and coordinate evidence before promoting. Holiday closure applies.",
     "reviewed_on": "2026-12-21"
   }
 ]

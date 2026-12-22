@@ -10,6 +10,7 @@ test('subscription lease migration is isolated, revoked safely, and rejects clie
   await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth;
    create table auth.users(id uuid primary key); insert into auth.users values ('${user}');
    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+   create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
    grant usage on schema auth to authenticated,anon;
    create table public.pro_access_grants(user_id uuid primary key,source text,expires_at timestamptz);
    create table public.account_marks(user_id uuid,mark_type text,is_active boolean);
