@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
 import { membership, monthlyMembership } from './policy.mjs';
+import { productionFinancialGate } from './financial-review.mjs';
 const origins=new Set(['https://tablerec.co','https://www.tablerec.co','https://ryanantjohnson.github.io','capacitor://localhost','http://localhost','https://localhost']);
 Deno.serve(async request=>{
   const origin=request.headers.get('origin');
@@ -26,7 +27,8 @@ Deno.serve(async request=>{
   const staging=project==='umebssapbiaitjlwnvtm',production=project==='jyojnjkpwhwzgarfpepm';
   const sandbox=staging&&Deno.env.get('PRO_ALLOW_SANDBOX')==='true';
   const syncEnabled=(production||sandbox)&&Deno.env.get('PRO_ENTITLEMENT_SYNC_ENABLED')==='true'&&!!key&&!!serviceKey&&products.length>0;
-  const enabled=syncEnabled&&Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true'&&Deno.env.get('PRO_WEBHOOK_ENABLED')==='true';
+  const enabled=syncEnabled&&Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true'&&Deno.env.get('PRO_WEBHOOK_ENABLED')==='true'
+    &&productionFinancialGate({production,sandbox,review:Deno.env.get('PRO_FINANCIAL_REVIEW_V12')});
   if(!syncEnabled)return reply(membership({userId:user.id,purchasesEnabled:false}));
   try{
     // Capture observation time before the provider request to prevent stale
