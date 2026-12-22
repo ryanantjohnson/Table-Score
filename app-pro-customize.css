@@ -1,0 +1,39 @@
+/* TableRec Pro – brand-consistent optional cosmetic treatments. */
+.tr-pro-style[hidden],.tr-pro-profile-cosmetics[hidden]{display:none!important}
+.tr-pro-profile-cosmetics{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:8px auto 4px}
+.tr-pro-medallion{--medal:#be6528;--medal-light:#ffce93;display:inline-grid;place-items:center;width:33px;height:33px;border:2px solid var(--medal);border-radius:12px;background:linear-gradient(145deg,#fff7e4,var(--medal-light));color:#372316;box-shadow:inset 0 0 0 2px #fff8ed,0 2px 4px #0002;font:900 22px/1 Georgia,serif;flex:none}
+.tr-pro-medallion[data-badge="connoisseur"]{--medal:#657555;--medal-light:#c9d6b5}
+.tr-pro-medallion[data-badge="fine-taste"]{--medal:#9f7952;--medal-light:#ead7b9}
+.tr-pro-medallion[data-badge="flavor-chaser"]{--medal:#bb4841;--medal-light:#ffc4a9}
+.tr-pro-medallion[data-badge="taste-explorer"]{--medal:#426d81;--medal-light:#c1dce7}
+.tr-pro-medallion[data-badge="vip-table"]{--medal:#765675;--medal-light:#dcc9e5}
+.tr-pro-title,.tr-pro-member{display:inline-block;font-weight:900;border-radius:999px;color:#35241b;background:#fff4e6;border:1px solid #d4a47c;padding:6px 9px;font-size:11px;line-height:1.2}
+.tr-pro-member{color:#fff8e9;background:#724025;border-color:#c99a6e;font-size:10px;letter-spacing:.04em}
+[data-tr-pro-frame="copper"]{outline:3px solid #b76e45!important;outline-offset:3px;box-shadow:0 0 0 7px #f5ce9e!important}
+[data-tr-pro-frame="midnight"]{outline:3px solid #233950!important;outline-offset:3px;box-shadow:0 0 0 7px #8eb4ca!important}
+[data-tr-pro-frame="pearl"]{outline:3px solid #d4bfb5!important;outline-offset:3px;box-shadow:0 0 0 7px #fff3df!important}
+[data-tr-pro-frame="sunset"]{outline:3px solid #e17a49!important;outline-offset:3px;box-shadow:0 0 0 7px #f4ba72!important}
+.tr-pro-style-sample{display:flex;align-items:center;gap:18px;background:var(--card2);border:1px solid var(--line);border-radius:15px;padding:15px;margin:9px 0;min-height:76px}
+.tr-pro-sample-avatar{display:grid;place-items:center;width:47px;height:47px;border-radius:50%;background:#d95416;color:#fff5df;font:bold 18px Georgia,serif;flex:none}
+.tr-pro-sample-copy{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.tr-pro-sample-copy strong{width:100%;font-size:14px}
+.tr-pro-style-field{display:grid;gap:5px;margin:11px 0;font-size:12px;font-weight:800}
+#trProfileNameModal .tr-pro-style select{width:100%;min-height:44px;border:1px solid var(--line);background:var(--inputBg);color:var(--ink);border-radius:10px;padding:8px 10px;font:inherit}
+.tr-pro-style-toggle{display:flex;gap:10px;align-items:center;font-size:13px;font-weight:700;margin-top:14px}
+#trProfileNameModal .tr-pro-style-toggle input{width:20px;height:20px;accent-color:var(--gold);flex:none}
+html[data-theme="warm"][data-tr-pro-accent="sage"]{--gold:#48663d;--gold2:#48663d}
+html[data-theme="warm"][data-tr-pro-accent="berry"]{--gold:#963e67;--gold2:#963e67}
+html[data-theme="warm"][data-tr-pro-accent="ocean"]{--gold:#21617c;--gold2:#21617c}
+html[data-theme="warm"][data-tr-pro-accent="espresso"]{--gold:#80512c;--gold2:#80512c}
+html[data-theme="night"][data-tr-pro-accent="sage"]{--gold:#a9c48b;--gold2:#b4d0a1}
+html[data-theme="night"][data-tr-pro-accent="berry"]{--gold:#e4a5c6;--gold2:#efb6d3}
+html[data-theme="night"][data-tr-pro-accent="ocean"]{--gold:#8ccce6;--gold2:#a7dbef}
+html[data-theme="night"][data-tr-pro-accent="espresso"]{--gold:#e1a76c;--gold2:#edc398}
+@media(prefers-reduced-motion:no-preference){
+ html[data-tr-pro-animation="bounce"] .where-stage.running .where-stage-name{animation:trProPop .4s ease-in-out infinite alternate!important}
+ html[data-tr-pro-animation="slide"] .where-stage.running .where-stage-name{animation:trProSlide .5s ease-in-out infinite alternate!important}
+ html[data-tr-pro-animation="glow"] .where-stage.running .where-stage-name{animation:trProGlow .8s ease-in-out infinite alternate!important}
+ @keyframes trProPop{from{transform:scale(.96)}to{transform:scale(1.02)}}
+ @keyframes trProSlide{from{transform:translateX(-5px)}to{transform:translateX(5px)}}
+ @keyframes trProGlow{from{text-shadow:none}to{text-shadow:0 0 12px #ffbd7b}}
+}

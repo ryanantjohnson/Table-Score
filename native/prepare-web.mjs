@@ -1,12 +1,13 @@
 import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { installProCustomization } from './pro-customization-hooks.mjs';
 
 const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
 const webDirectory = resolve(nativeDirectory, 'www');
 const documents = ['index.html', 'legal.html'];
-const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js'];
+const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js', 'app-pro-customize.js', 'app-pro-customize.css'];
 
 // Check both source files before changing the generated bundle.
 for (const file of documents) {
@@ -51,3 +52,5 @@ await bundlePro({entryPoints:[resolve(nativeDirectory,'pro-billing.mjs')],bundle
 const proTarget=resolve(webDirectory,'index.html');
 await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-billing.js"></script>\n<script src="pantry-input.js"></script>\n<script src="app-pro-features.js"></script>\n<script src="app-pro.js"></script>'));
 
+
+await writeFile(proTarget,installProCustomization(await readFile(proTarget,'utf8')));
