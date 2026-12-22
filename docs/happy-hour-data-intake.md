@@ -41,3 +41,33 @@ Official sources:
 - https://docs.overturemaps.org/guides/places/
 - https://docs.overturemaps.org/getting-data/overturemaps-py/
 - https://docs.overturemaps.org/schema/reference/places/place/
+
+## Independent address-point reconciliation (USDOT NAD)
+The US Department of Transportation's National Address Database (NAD) provides published address points from participating governments. The official NAD disclaimer states its data can be reused, subject to its disclaimer and state mailing-list restrictions; TableRec uses it only for restaurant address reconciliation. Coverage is incomplete. A point is not proof that a restaurant is open or that an offer exists. The current official web layer describes a September 30, 2026 compilation.
+
+Generate narrowly scoped lookup URLs for the existing public business leads:
+```sh
+node scripts/happy-hour-nad-reconcile.mjs plan supabase/data/happy-hour-review-candidates.json
+```
+Keep the actual public USDOT JSON query responses and SHA-256-linked manifests. Only set source_reviewed after checking the actual official dataset, compilation date, disclaimer and response origin. A manifest shape (not an actual export approval):
+```json
+{
+  "source": "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0",
+  "license_reference": "https://www.transportation.gov/mission/open/gis/national-address-database/national-address-database-nad-disclaimer",
+  "compiled_on": "2026-09-30",
+  "retrieved_on": "2026-12-22",
+  "sha256": "REPLACE_WITH_EXACT_RESPONSE_SHA256",
+  "source_reviewed": false
+}
+```
+Run the offline matcher over the original Esri JSON responses:
+```sh
+node scripts/happy-hour-nad-reconcile.mjs reconcile supabase/data/happy-hour-review-candidates.json response.json manifest.json
+```
+The matcher requires exact number, normalized street, city, state, postcode and suite when present; rejects unsupported addresses, incomplete/truncated responses, ambiguous points, nonstructure placement and missing provenance. A matching address point still needs human venue review, especially in malls/shared buildings. It never approves or changes a catalog item. Do not alter source responses to force matches; use the provider's actual fields, consult source records, and retain source evidence. The script is offline and creates no recurring traffic or Google request.
+The 17-lead plan generated 15 queries; two require manual address review. Live response retrieval could not be completed in this environment. The eight tests use fictional source records, not retrieved NAD data. No new offer was published.
+Five revised menu/holiday observations are in `supabase/data/happy-hour-research-followup-2026-12-22.json` and were added to the private staging queue; existing evidence retained. The Henry Dallas's holiday event is specifically held until normal rooftop happy hour is confirmed.
+Official NAD sources:
+- https://www.transportation.gov/gis/national-address-database
+- https://www.transportation.gov/mission/open/gis/national-address-database/national-address-database-nad-disclaimer
+- https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/layers

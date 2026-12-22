@@ -1,0 +1,42 @@
+[
+  {
+    "name": "North Italia · Houston BLVD Place",
+    "address": "1700 Post Oak Boulevard, Suite 190, Houston, TX 77056",
+    "source_url": "https://www.northitalia.com/locations/houston-tx-blvd-place/?menu=happy-hour",
+    "phone": "281-605-4030",
+    "review_needed": "Location confirms Mon–Fri 3–6 PM and Christmas closure. Prior reviewed menu describes select $10 and $12 dishes. Still require independent exact suite address point; do not use a directory of uncertain coordinate provenance.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "North Italia · Houston City Centre",
+    "address": "818 Town & Country Blvd, Suite 100, Houston, TX 77024",
+    "source_url": "https://www.northitalia.com/locations/houston-city-centre/?menu=happy-hour",
+    "phone": "713-461-0600",
+    "review_needed": "Restaurant location-specific happy hour menu confirms Mon–Fri 3–6 PM, bar only, select flatbreads and smaller bites $10, larger selected starters $12. Christmas Day closed. Shopping center also confirms suite 100 and phone (https://www.citycentrehouston.com/directory/north-italia). Exact independent suite point still needed.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "North Italia · San Antonio",
+    "address": "5822 Worth Parkway, Suite 108, San Antonio, TX 78257",
+    "source_url": "https://www.northitalia.com/locations/san-antonio-tx/?menu=happy-hour",
+    "phone": "210-384-9491",
+    "review_needed": "Restaurant location-specific menu confirms Mon–Fri 3–6 PM bar specials including selected small bites and flatbreads $10 and larger starters $12. Closed on Christmas Day. Need independent exact suite 108 address point.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "The Henry · Dallas",
+    "address": "2301 Akard Street Suite 250, Dallas, TX 75201",
+    "source_url": "https://www.thehenryrestaurant.com/locations/the-henry-dallas/",
+    "phone": "972-677-9560",
+    "review_needed": "Venue page lists rooftop-only Mon–Fri 4–6 PM and Christmas closure. Official seasonal event (https://www.thehenryrestaurant.com/st-henrys-winter-wonderland/) states rooftop event runs Nov 4 through Jan 3 with entry fee starting at $7. Normal Happy Hour availability and deals during event not established; exclude until confirmed after event or explicit confirmation.",
+    "reviewed_on": "2026-12-22"
+  },
+  {
+    "name": "Culinary Dropout · Dallas",
+    "address": "150 Turtle Creek Boulevard, Dallas, TX 75207",
+    "source_url": "https://www.culinarydropout.com/locations/culinary-dropout-dallas/",
+    "phone": "469-259-2250",
+    "review_needed": "Location page confirms Mon–Fri 3–7 PM, Christmas Day closed. Current Dallas menu page (https://www.culinarydropout.com/menus/?location=culinary-dropout-dallas) returned menu loading error; a 2025 PDF is not sufficiently current to verify deal prices. Hold pending present menu and independent address point.",
+    "reviewed_on": "2026-12-22"
+  }
+]
