@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f9f4e9"><title>TableRec Business — registration preview</title><link rel="stylesheet" href="preview.css"></head><body>
+<header class="top"><div class="brand"><span class="logo">TR</span><div><strong>TableRec <span>Business</span></strong><small>Restaurant registration</small></div></div><span class="plan">$49.99/mo</span></header>
+<main style="max-width:540px"><p class="demo">Development preview · fictional locations, simulated secure sign-in and review states. No real applications, charges or account changes.</p>
+<div class="titleline"><div><h1>Make it official.</h1><p>One restaurant location. One dedicated business login.</p></div></div>
+<div class="panel"><h3 id="statusTitle">Claim your restaurant</h3><p class="sub" id="statusBody" aria-live="polite"></p>
+<form id="claimForm"><label>Restaurant location<select id="location" required><option value="">Choose a location</option><option value="83000000-0000-4000-8000-000000000101">Oak &amp; Ember · Georgetown, TX (demo)</option><option value="83000000-0000-4000-8000-000000000102">Juniper Kitchen · Round Rock, TX (demo)</option></select></label>
+<label class="check"><input type="checkbox" id="authority" required> I am authorized to manage this location.</label>
+<button type="submit" class="primary">Request ownership review</button></form>
+<p class="sub" id="notice" role="status"></p><p class="sub" id="locationLabel"></p>
+<a href="preview.html" id="workspace" hidden>Open sample management workspace</a></div>
+<div class="panel"><h3>What's included</h3><p class="sub">Official restaurant page, custom branding, specials, team spotlights and private business insights. Community ratings remain independent.</p><strong>$49.99 per month / location</strong><p class="sub">Requesting a review is free. Approval does not charge you or activate a subscription.</p></div>
+<details class="panel"><summary>Preview review outcomes</summary><p class="sub">Demo controls only; not available to a real applicant.</p><div class="actions"><button class="secondary" id="reset">Reset demo</button><button class="secondary" id="approve">Simulate approval</button><button class="secondary" id="deny">Simulate denial</button><button class="secondary" id="active">Simulate active plan</button></div></details>
+<footer>TableRec Business · Development preview</footer></main>
+<script src="registration.js"></script><script src="registration-preview.js"></script></body></html>
