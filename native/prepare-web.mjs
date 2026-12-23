@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { installProCustomization } from './pro-customization-hooks.mjs';
 import { installShop } from './shop-hooks.mjs';
+import { installBusiness } from './business-hooks.mjs';
 
 const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
@@ -57,3 +58,14 @@ await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script sr
 
 
 await writeFile(proTarget,installShop(installProCustomization(await readFile(proTarget,'utf8'))));
+
+// Business is not included in ordinary native builds. Require an explicitly prepared
+// staging source (never silently replace the app backend or ship an experimental build).
+if(process.env.TR_BUSINESS_STAGING==='1'){
+  if(process.env.CI==='true'||process.env.GITHUB_ACTIONS==='true')throw Error('Business staging bundle must be prepared locally until the test distribution gate is implemented.');
+  const html=installBusiness(await readFile(proTarget,'utf8'),{enabled:true});
+  await mkdir(resolve(webDirectory,'business'),{recursive:true});
+  for(const file of ['registration.js','storefront-client.js'])await copyFile(resolve(repositoryDirectory,'business',file),resolve(webDirectory,'business',file));
+  for(const file of ['app-business.js','app-business.css'])await copyFile(resolve(repositoryDirectory,file),resolve(webDirectory,file));
+  await writeFile(proTarget,html);
+}
