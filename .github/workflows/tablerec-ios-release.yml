@@ -43,7 +43,8 @@ jobs:
     env:
       TR_TEAM_ID: X9NC4BRLJ7
       TR_BUNDLE_ID: com.ryanantjohnson.tablerec
-      TR_VERSION: '1.1'
+      TR_VERSION: '1.2'
+      TR_PRO_PILOT: '1'
       TR_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
 
     steps:
@@ -60,6 +61,14 @@ jobs:
           TR_API_PRIVATE_KEY: ${{ secrets.TABLEREC_APPLE_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REF" != 'refs/heads/development/1.2-pro-pilot' || "$GITHUB_EVENT_NAME" != 'workflow_dispatch' ]]; then
+            echo 'This pilot workflow can only run on its isolated development branch.'
+            exit 1
+          fi
+          if [[ "$TR_SIGNED" == true && "$TR_UPLOAD" != true ]]; then
+            echo 'Pilot signing is for internal TestFlight upload only. Use both options or neither.'
+            exit 1
+          fi
           if [[ "$TR_UPLOAD" == true && "$TR_SIGNED" != true ]]; then
             echo 'Enable signed_release before enabling upload_to_apple.'
             exit 1
@@ -111,6 +120,7 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
+          node --test ../tests/pro-pilot.test.mjs
           node prepare-web.mjs
           node --test ../tests/apns-transport.test.mjs ../tests/ios-push-handler.test.mjs
 
@@ -124,6 +134,7 @@ jobs:
           npx cap sync ios
 
       - name: Add optional contact invitation picker
+        if: ${{ env.TR_PRO_PILOT != '1' }}
         working-directory: native
         run: |
           set -euo pipefail
@@ -349,6 +360,7 @@ jobs:
 
           path = Path('ios/App/App/Info.plist')
           info = plistlib.loads(path.read_bytes())
+          info['CFBundleDisplayName'] = 'TableRec Pro Test'
           info['CFBundleShortVersionString'] = os.environ['TR_VERSION']
           info['CFBundleVersion'] = os.environ['TR_BUILD_NUMBER']
           info['NSLocationWhenInUseUsageDescription'] = (
@@ -461,7 +473,8 @@ jobs:
               output.write('TR_APNS_ENTITLED=' + ('true' if entitlements.get('aps-environment') == 'production' else 'false') + '\n')
           options = {
               'method': 'app-store-connect',
-              'destination': 'export',
+              'destination': 'upload',
+              'testFlightInternalTestingOnly': True,
               'teamID': team,
               'signingStyle': 'manual',
               'signingCertificate': 'Apple Distribution',
@@ -482,7 +495,7 @@ jobs:
           app = project.targets.find { |target| target.name == 'App' }
           abort 'Missing App target' unless app
           # Request production APNs only if the actual profile permits it.
-          push = ENV['TR_SIGNED'] == 'true' && ENV['TR_APNS_ENTITLED'] == 'true'
+          push = ENV['TR_PRO_PILOT'] != '1' && ENV['TR_SIGNED'] == 'true' && ENV['TR_APNS_ENTITLED'] == 'true'
           info_path = 'ios/App/App/Info.plist'
           info = Xcodeproj::Plist.read_from_path(info_path)
           info['TableRecPushEntitled'] = push
@@ -498,7 +511,8 @@ jobs:
               Xcodeproj::Plist.write_to_path(values, ent_path)
               settings['CODE_SIGN_ENTITLEMENTS'] = entitlements
             else
-              puts 'Push capability not available in this signing profile.'
+              settings.delete('CODE_SIGN_ENTITLEMENTS')
+              puts 'Push capability switched off for private pilot.'
             end
             settings['PRODUCT_BUNDLE_IDENTIFIER'] = ENV.fetch('TR_BUNDLE_ID')
             settings['DEVELOPMENT_TEAM'] = ENV.fetch('TR_TEAM_ID')
@@ -542,6 +556,8 @@ jobs:
           for key, value in expected.items():
               if info.get(key) != value:
                   raise SystemExit('Unexpected archive metadata: ' + key)
+          if info.get('CFBundleDisplayName') != 'TableRec Pro Test' or info.get('TableRecPushEntitled') is not False:
+              raise SystemExit('Expected isolated test app and push disabled.')
           if info.get('UIDeviceFamily') != [1]:
               raise SystemExit('Expected an iPhone-only app.')
           if not info.get('NSCameraUsageDescription'):
@@ -549,36 +565,7 @@ jobs:
           print('Archive bundle ID, version, build number, camera permission and iPhone target verified.')
           PY
 
-      - name: Export signed App Store IPA
-        if: inputs.signed_release
-        working-directory: native
-        run: |
-          set -euo pipefail
-          xcodebuild -exportArchive -archivePath build/TableRec.xcarchive \
-            -exportOptionsPlist "$RUNNER_TEMP/tablerec-export.plist" \
-            -exportPath build/release
-          mkdir -p release-artifacts
-          python3 - <<'PY'
-          from pathlib import Path
-          import shutil
-
-          files = list(Path('build/release').glob('*.ipa'))
-          if len(files) != 1:
-              raise SystemExit('Expected exactly one exported IPA.')
-          shutil.copyfile(files[0], 'release-artifacts/TableRec.ipa')
-          PY
-          codesign --verify --deep --strict build/TableRec.xcarchive/Products/Applications/App.app
-
-      - name: Save signed IPA
-        if: inputs.signed_release
-        uses: actions/upload-artifact@v4
-        with:
-          name: TableRec-iOS-Release-${{ github.run_id }}-${{ github.run_attempt }}
-          path: native/release-artifacts/TableRec.ipa
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Validate and upload to Apple
+      - name: Upload INTERNAL ONLY with Xcode
         if: inputs.upload_to_apple
         env:
           TR_API_KEY_ID: ${{ secrets.TABLEREC_APPLE_API_KEY_ID }}
@@ -615,10 +602,22 @@ jobs:
           if result.returncode:
               raise SystemExit('Invalid Apple API private key. Check the complete downloaded .p8 text.')
           PY
-          xcrun altool --validate-app -f native/release-artifacts/TableRec.ipa -t ios \
-            --apiKey "$TR_API_KEY_ID" --apiIssuer "$TR_API_ISSUER_ID"
-          xcrun altool --upload-app -f native/release-artifacts/TableRec.ipa -t ios \
-            --apiKey "$TR_API_KEY_ID" --apiIssuer "$TR_API_ISSUER_ID"
+          # Fail closed unless the installed Xcode explicitly supports the private-test export setting.
+          xcodebuild -help > "$RUNNER_TEMP/tablerec-xcode-help.txt" 2>&1
+          grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/tablerec-xcode-help.txt"
+          python3 - <<'PY'
+          import os,plistlib
+          from pathlib import Path
+          path=Path(os.environ['RUNNER_TEMP'])/'tablerec-export.plist'
+          opt=plistlib.loads(path.read_bytes())
+          if opt.get('testFlightInternalTestingOnly') is not True or opt.get('destination')!='upload':
+              raise SystemExit('Internal-only upload gate failed.')
+          PY
+          xcodebuild -exportArchive -archivePath native/build/TableRec.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/tablerec-export.plist" \
+            -exportPath native/build/internal-pilot \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${TR_API_KEY_ID}.p8" \
+            -authenticationKeyID "$TR_API_KEY_ID" -authenticationKeyIssuerID "$TR_API_ISSUER_ID"
 
       - name: Record result
         env:
@@ -632,12 +631,12 @@ jobs:
               report.write('## TableRec iOS build passed\n\n')
               report.write('Version ' + os.environ['TR_VERSION'] + ', build ' + os.environ['TR_BUILD_NUMBER'] + '.\n\n')
               if os.environ['TR_SIGNED'] == 'true':
-                  report.write('Signed App Store IPA saved in the run artifacts.\n\n')
+                  report.write('Internal-only TestFlight upload requested. No general-release IPA exported.\n\n')
               else:
                   report.write('Unsigned physical-iPhone archive compiled successfully. It cannot be installed or uploaded.\n\n')
               if os.environ['TR_UPLOAD'] == 'true':
-                  report.write('Upload command completed. Apple processing must finish before the build appears in TestFlight. This workflow does not submit for App Review or publish the app.\n\n')
-              report.write('Real-device testing of authentication, photos and location remains required.\n')
+                  report.write('Upload command completed. After processing verify the INTERNAL indicator in TestFlight before installing. Never submit this private pilot for App Review or publish it.\n\n')
+              report.write('Private pilot: only Pro staged catalog, pantry, personal customization and early access. No billing, provider discovery, public cosmetics, or push. Device QA remains required.\n')
           PY
 
       - name: Remove temporary signing material
