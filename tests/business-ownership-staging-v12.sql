@@ -7,11 +7,10 @@ insert into auth.users(id,instance_id,aud,role,email,email_confirmed_at,raw_app_
 insert into public.restaurants(id,name) values ('83000000-0000-4000-8000-000000000101','Business fixture one'),('83000000-0000-4000-8000-000000000102','Business fixture two');
 insert into auth.mfa_factors(id,user_id,factor_type,status,created_at,updated_at) values ('84000000-0000-4000-8000-000000000101','82000000-0000-4000-8000-000000000101','totp','verified',now(),now()),('84000000-0000-4000-8000-000000000102','82000000-0000-4000-8000-000000000102','totp','verified',now(),now());
 insert into auth.sessions(id,user_id,created_at,updated_at,aal) values ('85000000-0000-4000-8000-000000000101','82000000-0000-4000-8000-000000000101',now(),now(),'aal2'),('85000000-0000-4000-8000-000000000102','82000000-0000-4000-8000-000000000102',now(),now(),'aal2');
-set local role service_role;
+-- Privileged synthetic fixtures only; service intake grants are revoked by the later claim-intake migration.
 insert into tr_business_v12.claims(restaurant_id,account_id) values
  ('83000000-0000-4000-8000-000000000101','82000000-0000-4000-8000-000000000101'),
  ('83000000-0000-4000-8000-000000000101','82000000-0000-4000-8000-000000000102'),
- ('83000000-0000-4000-8000-000000000102','82000000-0000-4000-8000-000000000101'),
  ('83000000-0000-4000-8000-000000000102','82000000-0000-4000-8000-000000000103');
 reset role;
 set local role authenticated;
@@ -28,10 +27,16 @@ do $$declare first_id uuid;other_id uuid;duplicate_id uuid;regular_id uuid;begin
  perform tr_business_v12.approve_claim(first_id,'fixture-verified');
  select id into other_id from tr_business_v12.claims where restaurant_id='83000000-0000-4000-8000-000000000101' and account_id='82000000-0000-4000-8000-000000000102';
  begin perform tr_business_v12.approve_claim(other_id,'fixture-conflict');raise exception 'Duplicate location approved';exception when unique_violation then null;end;
- select id into duplicate_id from tr_business_v12.claims where restaurant_id='83000000-0000-4000-8000-000000000102' and account_id='82000000-0000-4000-8000-000000000101';
- begin perform tr_business_v12.approve_claim(duplicate_id,'fixture-conflict');raise exception 'Duplicate account approved';exception when unique_violation then null;end;
  select id into regular_id from tr_business_v12.claims where account_id='82000000-0000-4000-8000-000000000103';
  begin perform tr_business_v12.approve_claim(regular_id,'fixture-regular');raise exception 'Personal account approved';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+-- After the first claim is approved, simulate a privileged duplicate-claim fixture.
+insert into tr_business_v12.claims(restaurant_id,account_id) values('83000000-0000-4000-8000-000000000102','82000000-0000-4000-8000-000000000101');
+set local role service_role;
+do $$declare duplicate_id uuid;begin
+ select id into duplicate_id from tr_business_v12.claims where restaurant_id='83000000-0000-4000-8000-000000000102' and account_id='82000000-0000-4000-8000-000000000101';
+ begin perform tr_business_v12.approve_claim(duplicate_id,'fixture-conflict');raise exception 'Duplicate account approved';exception when unique_violation then null;end;
 end$$;
 reset role;
 set local role authenticated;
