@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import model from '../app-pro-features.js';
-import {auditCoverage} from '../scripts/happy-hour-coverage.mjs';
+import {auditCoverage,marketTarget} from '../scripts/happy-hour-coverage.mjs';
 import {readFile} from 'node:fs/promises';
 const date=new Date('2026-12-22T18:00:00Z');
 const fixture={id:'houston-one',name:'Fixture',address:'100 Main Street, Houston TX',latitude:29.7604,longitude:-95.3698,timezone:'America/Chicago',active:true,checked_on:'2026-12-21',expires_on:'2026-12-28',source_url:'https://example.com/deals',offer:'Fixture',schedule:[{days:[1,2],start:900,end:1080}]};
@@ -34,4 +34,16 @@ test('new source evidence and expiry are explicit; original catalog not rewritte
  assert.deepEqual(phoenix.closed_dates,['2026-12-25']);assert.equal(phoenix.checked_on,'2026-12-22');
  assert.match(phoenix.coordinate_source,/matched venue name, street, postcode, phone/);
  assert.deepEqual(model.scheduleLines(phoenix.schedule),['Mon, Tue, Wed, Thu, Fri · 3:00 PM–6:00 PM']);
+});
+
+test('market coverage goals use the higher Pro minimum and distinguish stretch and fallback tiers',()=>{
+ assert.deepEqual(marketTarget('Austin, TX'),{minimum:200,stretch:500});
+ assert.deepEqual(marketTarget('Dallas–Fort Worth, TX'),{minimum:200,stretch:500});
+ assert.deepEqual(marketTarget('Nashville, TN'),{minimum:200,stretch:500});
+ assert.deepEqual(marketTarget('Waco, TX'),{minimum:25,stretch:75});
+ assert.deepEqual(marketTarget('Corpus Christi, TX'),{minimum:75,stretch:200});
+ const report=auditCoverage([fixture],date,{cities:[model.cityPoint('Houston, TX'),model.cityPoint('Temple, TX')]});
+ assert.equal(report.metros[0].target,200);assert.equal(report.metros[0].shortfall,199);
+ assert.equal(report.metros[1].target,25);assert.equal(report.target_per_metro,null);
+ assert.equal(report.ready,false);
 });
