@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { installProCustomization } from './pro-customization-hooks.mjs';
 import { installShop } from './shop-hooks.mjs';
+import {pilotMode,preparePilot} from './pro-staging.mjs';
+const privatePilot=pilotMode(process.env);
 
 const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
@@ -57,3 +59,5 @@ await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script sr
 
 
 await writeFile(proTarget,installShop(installProCustomization(await readFile(proTarget,'utf8'))));
+
+if(privatePilot)await preparePilot({webDirectory,nativeDirectory,resolve});
