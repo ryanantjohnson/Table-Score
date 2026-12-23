@@ -8,6 +8,16 @@
   const purchaseModel=()=>window.TableRecProPurchase;
   const storeReady=()=>config.billingEnabled===true&&!!window.TableRecBilling;
   const checkoutReady=()=>config.showEntry===true&&storeReady()&&config.purchasesEnabled===true&&ready()&&status?.purchases_enabled===true&&status?.active===false;
+  async function requestStatus(){
+    const c=client();
+    if(config.privatePilot===true){
+      if(typeof SUPABASE_URL==='undefined'||SUPABASE_URL!=='https://umebssapbiaitjlwnvtm.supabase.co'||config.billingEnabled!==false||config.purchasesEnabled!==false)throw Error('Unsafe pilot configuration');
+      const result=await c.rpc('get_my_pro_access_v12');
+      if(result.error)return result;
+      return {...result,data:{...result.data,purchases_enabled:false,restores_enabled:false,offer_product_ids:[]}};
+    }
+    return c.functions.invoke('pro-status',{body:{}});
+  }
   function message(copy){const el=dialog?.querySelector('#proStatus');if(el)el.textContent=copy;}
   function controls(){
     if(!dialog)return;
@@ -24,14 +34,14 @@
     if(!id){message('Sign in to manage Pro. Core restaurant discovery and Run It stay free.');return;}
     message('Checking your account…');
     try{
-      const result=await client().functions.invoke('pro-status',{body:{}});
+      const result=await requestStatus();
       if(epoch!==generation||owner()!==id)return;
       if(result.error||!(purchaseModel()?.validStatus(result.data,id)??(result.data?.user_id===id&&typeof result.data?.active==='boolean')))throw Error('status');
       status=result.data;
       const perks=dialog?.querySelector("#proPerks");if(perks){perks.replaceChildren();window.TableRecProPerks?.mountEarlyAccess(perks);}
       renderPlans();
       if(status.active)message(status.source==='first_round'?'Your First Round badge includes complimentary Pro. No subscription or payment card needed.':status.source==='tester'?'Your Pro tester access is active. No paid subscription needed.':'Your Pro membership is active.');
-      else message(checkoutReady()?'Choose a monthly plan to continue.':'New Pro subscriptions are not available right now. No payment has been started.');
+      else message(config.privatePilot?'Private Pro test: access must be granted to your test account. No payment is possible.':checkoutReady()?'Choose a monthly plan to continue.':'New Pro subscriptions are not available right now. No payment has been started.');
       if(checkoutReady()){
         const offers=await window.TableRecBilling.offerings(id);
         if(epoch!==generation||owner()!==id)return;
@@ -62,7 +72,7 @@
     let storeStarted=false;busy=true;controls();message(kind==='restore'?'Restoring purchases…':'Opening your app store…');
     try{
       // Revalidate fresh membership and release gates immediately before the store action.
-      const check=await client().functions.invoke('pro-status',{body:{}});
+      const check=await requestStatus();
       if(owner()!==id||check.error||!purchaseModel()?.validStatus(check.data,id))throw Error('status changed');
       status=check.data;
       if(kind==='restore'){if(status.restores_enabled!==true)throw Error('restore unavailable');storeStarted=true;await window.TableRecBilling.restore(id);}
@@ -102,7 +112,7 @@
   }
   async function access(){
     const id=owner();if(!id)return false;
-    try{const result=await client().functions.invoke('pro-status',{body:{}});return owner()===id&&!result.error&&result.data?.user_id===id&&result.data?.active===true;}catch{return false;}
+    try{const result=await requestStatus();return owner()===id&&!result.error&&purchaseModel()?.validStatus(result.data,id)===true&&result.data.active===true;}catch{return false;}
   }
   window.TableRecPro={open,refresh,hasAccess:access};
   document.addEventListener('DOMContentLoaded',()=>{
