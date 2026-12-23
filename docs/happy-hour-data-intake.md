@@ -71,3 +71,6 @@ Official NAD sources:
 - https://www.transportation.gov/gis/national-address-database
 - https://www.transportation.gov/mission/open/gis/national-address-database/national-address-database-nad-disclaimer
 - https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/layers
+
+## December 22 national coverage update
+Added 27 additional restaurant-published menu leads from Texas (DFW: 12; Houston: 9; San Antonio: 6), retained in the dated research batch and submitted to the private staging queue. The leads need independent address-point matching and final current schedule review; none are newly published or counted toward map coverage. Zero additional Google Places requests were used for this batch. The coverage audit now targets 200 current, distinct reviewed locations per large market with stretch goal 500, 75–200 for mid-size planning markets, and 25–75 for smaller markets such as Waco and Temple. These are internal quality goals, not claims of current availability. Coverage uses a 35-mile circle by default, rather than official metro boundaries. Explicit numerical target overrides remain available for diagnostics.
