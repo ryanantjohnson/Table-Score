@@ -18,7 +18,7 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const docs='https://docs.overturemaps.org/guides/places/';
 const reject=(reason)=>({reason});
 
-export function intakePlaces({bytes,manifest,catalog,now,cities=model.cities,radius=35,target=50}){
+export function intakePlaces({bytes,manifest,catalog,now,cities=model.cities,radius=35,target}){
  if(!(bytes instanceof Uint8Array)||!(now instanceof Date)||!Number.isFinite(now.getTime())||
    !Array.isArray(catalog)||!Array.isArray(cities))throw Error('Invalid input');
  if(!manifest||manifest.provider!=='Overture Maps Foundation'||manifest.theme!=='places'||
