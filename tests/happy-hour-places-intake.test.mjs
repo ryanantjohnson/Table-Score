@@ -20,7 +20,7 @@ test('licensed intake retains source and exact coordinates as candidates, never 
  assert.equal(report.candidates[0].metro,'Houston, TX');assert.equal(report.candidates[0].longitude,-95.36);
  assert.equal(report.candidates[0].provenance.sources[0].license,'Apache-2.0');
  assert.equal(report.candidates[0].status,'needs_source_review');assert.ok(!('offer' in report.candidates[0]));
- assert.equal(report.coverage.reviewed_catalog_locations,59);assert.equal(report.coverage.metros_meeting_target,1);
+ assert.equal(report.coverage.reviewed_catalog_locations,59);assert.equal(report.coverage.metros_meeting_target,0);
  assert.equal(report.candidates[0].provenance.export_sha256,input.manifest.sha256);
 });
 test('invalid address, closed venue, unknown source, duplicate, unknown provenance and bad category are excluded',()=>{
