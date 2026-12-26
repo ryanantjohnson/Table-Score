@@ -35,12 +35,13 @@ concurrency:
 jobs:
   ios:
     name: Build TableRec for iPhone
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     defaults:
       run:
         shell: bash
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       TR_TEAM_ID: X9NC4BRLJ7
       TR_BUNDLE_ID: com.ryanantjohnson.tablerec
       TR_VERSION: '1.2'
