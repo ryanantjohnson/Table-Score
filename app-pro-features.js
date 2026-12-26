@@ -31,6 +31,34 @@
     const best=Math.min(...matches.map(m=>m.missing.length));
     return matches.filter(m=>m.missing.length===best);
   }
+  // Keep repeat pantry searches in memory only, isolated to the current feature
+  // view and authenticated user. Ingredient order does not affect the RPC.
+  function createRecipeCache({owner,fetchMatches,now=()=>Date.now(),ttl=300000,maxEntries=6}) {
+    const account=owner(), entries=new Map(), pending=new Map();
+    let generation=0;
+    function clear(){generation++;entries.clear();pending.clear();}
+    async function get(pantry,staples){
+      if(!account||owner()!==account){clear();throw Error('account changed');}
+      const items=[...new Set(pantry)].sort(), key=JSON.stringify([items,!!staples]);
+      const existing=entries.get(key);
+      if(existing&&now()-existing.at<ttl){entries.delete(key);entries.set(key,existing);return existing.data;}
+      entries.delete(key);
+      if(pending.has(key))return pending.get(key);
+      const started=generation;
+      const task=Promise.resolve().then(async()=>{
+        const data=await fetchMatches(items,!!staples);
+        if(generation!==started||owner()!==account)throw Error('search cancelled');
+        if(!Array.isArray(data?.matches))throw Error('invalid match response');
+        const result={matches:recipeMatches(data),collection_fallback:data.collection_fallback===true};
+        entries.set(key,{at:now(),data:result});
+        while(entries.size>maxEntries)entries.delete(entries.keys().next().value);
+        return result;
+      });
+      pending.set(key,task);
+      try{return await task;}finally{if(pending.get(key)===task)pending.delete(key);}
+    }
+    return {get,clear};
+  }
   const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   function clock(n) {
     const hour=Math.floor(n/60)%24, minute=String(n%60).padStart(2,'0');
@@ -128,7 +156,7 @@
     let seq=0;
     return {cancel(){seq++;}, begin(){const id=owner(),n=++seq;return ()=>!!id&&owner()===id&&n===seq;}};
   }
-  const api={validPoint,safeLink,recipeMatches,recipePool,scheduleLines,catalogRows,distance,latestRequest,safePhone,closureNote,cities,cityPoint,findCity,createCatalogCache};
+  const api={validPoint,safeLink,recipeMatches,recipePool,createRecipeCache,scheduleLines,catalogRows,distance,latestRequest,safePhone,closureNote,cities,cityPoint,findCity,createCatalogCache};
   if(typeof module==='object'&&module.exports){module.exports=api;return;}
   const config=root.TableRecProConfig;
   if(!config)return;
@@ -193,6 +221,11 @@
   }
   function cook(body,alive){
     const request=latestRequest(owner);
+    const recipeCache=createRecipeCache({owner,fetchMatches:async(pantry,assumeStaples)=>{
+      const r=await dbClient().rpc('match_pro_pantry_recipes_v4',{p_pantry:pantry,p_collection:'everyday',p_limit:30,p_require_all:false,p_assume_staples:assumeStaples,p_category:null});
+      if(r.error)throw Error('match');
+      return r.data;
+    }});
     let matches=[],spinTimer=null,spinEnd=null;
     const input=el('textarea','');input.id='trPantryInput';input.rows=4;input.placeholder='Chicken, rice, garlic, onions…';input.maxLength=2400;
     input.style.cssText='width:100%;min-height:96px;box-sizing:border-box';
@@ -229,10 +262,10 @@
       const allowed=request.begin();find.disabled=true;
       status.textContent='Finding matching recipes…';
       try{
-        const r=await dbClient().rpc('match_pro_pantry_recipes_v4',{p_pantry:pantry,p_collection:'everyday',p_limit:30,p_require_all:false,p_assume_staples:staples.checked,p_category:null});
-        if(!alive()||!allowed())return;if(r.error)throw Error('match');
-        matches=recipeMatches(r.data);const complete=matches.filter(m=>!m.missing.length).length;
-        status.textContent=matches.length?matches.length+' matches · '+complete+' with all required ingredients'+(r.data.collection_fallback?' · Expanded recipe collection':''):'No suitable matches. Try adding a few more ingredients.';
+        const data=await recipeCache.get(pantry,staples.checked);
+        if(!alive()||!allowed())return;
+        matches=data.matches;const complete=matches.filter(m=>!m.missing.length).length;
+        status.textContent=matches.length?matches.length+' matches · '+complete+' with all required ingredients'+(data.collection_fallback?' · Expanded recipe collection':''):'No suitable matches. Try adding a few more ingredients.';
         spin.hidden=!matches.length;spin.disabled=!matches.length;render();
       }catch{if(alive()&&allowed())status.textContent='Recipe search is unavailable. Your ingredients are still here. Try again.';}
       finally{if(alive()&&allowed())find.disabled=false;}
@@ -249,7 +282,7 @@
     },'primary');spin.hidden=true;
     input.oninput=staples.onchange=()=>{clearResults();status.textContent='Find recipes using your updated ingredients.';};
     body.append(label,input,staplesLabel,find,status,spin,stage,results);
-    cleanup=()=>{request.cancel();stopSpin();input.value='';matches=[];};
+    cleanup=()=>{request.cancel();recipeCache.clear();stopSpin();input.value='';matches=[];};
   }
   function happy(body,alive){
     const request=latestRequest(owner);
