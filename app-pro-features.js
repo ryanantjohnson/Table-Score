@@ -60,6 +60,47 @@
     const h=Math.sin(dlat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dlon/2)**2;
     return 3958.8*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
   }
+  // Session-only cache of our independently sourced catalog, NOT provider Places data.
+  // Cache is discarded when the view closes or the account changes. The server still
+  // checks membership on each catalog miss. A bounded wider fetch covers small pans.
+  function createCatalogCache({fetchRows,owner,now=()=>Date.now(),ttl=300000,emptyTtl=60000,maxEntries=8}){
+    const entries=[], pending=new Map();let account=owner(),generation=0;
+    function clear(){generation++;entries.length=0;pending.clear();account=owner();}
+    function same(a,b){return a.latitude===b.latitude&&a.longitude===b.longitude;}
+    function select(entry,center,miles){
+      return catalogRows(entry.raw,new Date(now())).map(o=>({...o,distance_miles:distance(center,o)}))
+        .filter(o=>o.distance_miles<=miles).sort((a,b)=>a.distance_miles-b.distance_miles||String(a.id).localeCompare(String(b.id))).slice(0,100);
+    }
+    async function get(center,miles){
+      if(owner()!==account)clear();
+      const id=account,version=generation;
+      if(!id||!validPoint(center)||!Number.isFinite(miles)||miles<1||miles>100)throw Error('Invalid catalog request');
+      center={latitude:center.latitude,longitude:center.longitude};
+      for(let i=entries.length-1;i>=0;i--)if(entries[i].until<=now())entries.splice(i,1);
+      const match=entries.find(e=>(same(e.center,center)&&e.radius>=miles)||
+        (e.raw.length<100&&distance(e.center,center)+miles<=e.radius));
+      if(match){entries.splice(entries.indexOf(match),1);entries.unshift(match);return select(match,center,miles);}
+      const radius=Math.min(100,Math.ceil(miles*1.4+2));
+      const key=JSON.stringify([center.latitude,center.longitude,radius]);
+      let task=pending.get(key);
+      if(!task){
+        task=(async()=>{
+          const raw=await fetchRows(center,radius);
+          if(owner()!==id||generation!==version)throw Error('Catalog session changed');
+          if(!Array.isArray(raw)||raw.length>100)throw Error('Unexpected catalog response');
+          const entry={center,radius,raw,until:now()+(raw.length?ttl:emptyTtl)};
+          entries.unshift(entry);if(entries.length>maxEntries)entries.length=maxEntries;
+          return entry;
+        })();
+        pending.set(key,task);
+        task.finally(()=>{if(pending.get(key)===task)pending.delete(key);}).catch(()=>{});
+      }
+      const entry=await task;
+      if(owner()!==id||generation!==version)throw Error('Catalog session changed');
+      return select(entry,center,miles);
+    }
+    return {get,clear};
+  }
   // Approximate city centers for catalog navigation; never restaurant pins or user GPS.
   const cities=Object.freeze([
     ['Austin, TX',30.2672,-97.7431],['Houston, TX',29.7604,-95.3698],['Dallas–Fort Worth, TX',32.85,-97.04],
@@ -73,13 +114,21 @@
     ['Nashville, TN',36.1627,-86.7816],['New Orleans, LA',29.9511,-90.0715],['Minneapolis, MN',44.9778,-93.265]
   ].map(([name,latitude,longitude])=>Object.freeze({name,latitude,longitude})));
   function cityPoint(value){return cities.find(c=>c.name===value)||null;}
+  function findCity(value){
+    const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const q=norm(value);if(!q)return null;
+    const direct=cities.find(c=>norm(c.name)===q||norm(c.name.split(',')[0])===q);
+    if(direct)return direct;
+    if(['dallas','fort worth','dfw','dallas tx','fort worth tx'].includes(q))return cities[2];
+    return null;
+  }
   // Latest request wins. Cancel invalidates an outstanding request even if the RPC
   // cannot be aborted, and changing accounts prevents old results rendering.
   function latestRequest(owner) {
     let seq=0;
     return {cancel(){seq++;}, begin(){const id=owner(),n=++seq;return ()=>!!id&&owner()===id&&n===seq;}};
   }
-  const api={validPoint,safeLink,recipeMatches,recipePool,scheduleLines,catalogRows,distance,latestRequest,safePhone,closureNote,cities,cityPoint};
+  const api={validPoint,safeLink,recipeMatches,recipePool,scheduleLines,catalogRows,distance,latestRequest,safePhone,closureNote,cities,cityPoint,findCity,createCatalogCache};
   if(typeof module==='object'&&module.exports){module.exports=api;return;}
   const config=root.TableRecProConfig;
   if(!config)return;
@@ -204,6 +253,10 @@
   }
   function happy(body,alive){
     const request=latestRequest(owner);
+    const catalog=createCatalogCache({owner,fetchRows:async(center,radius)=>{
+      const r=await dbClient().rpc('nearby_happy_hours',{p_lat:center.latitude,p_lng:center.longitude,p_miles:radius});
+      if(r.error)throw Error('catalog');return r.data;
+    }});
     const status=el('p','muted','Choose an area to see sourced offers.');status.setAttribute('role','status');
     const mapHost=el('div','');mapHost.style.cssText='width:100%;height:38vh;min-height:215px;border-radius:18px;overflow:hidden';mapHost.hidden=true;
     const cards=el('div',''); const selected=el('div','');let map=null, maps=null, markers=[], mapWatch=null, idleListener=null, debounce=null, last=null, busy=false, locating=false, mapLoading=false, locationSeq=0;
@@ -230,13 +283,13 @@
       }
     }
     async function search(center,miles){
-      if(!alive()||!validPoint(center))return;last={...center,miles};const allowed=request.begin();
+      if(!alive()||!validPoint(center))return;last={...center,miles,at:Date.now()};const allowed=request.begin();
       show([]);status.textContent='Looking for published specials in this area…';
       try {
-        const r=await dbClient().rpc('nearby_happy_hours',{p_lat:center.latitude,p_lng:center.longitude,p_miles:miles});
-        if(!alive()||!allowed())return;if(r.error)throw Error('catalog');const rows=catalogRows(r.data);show(rows);
+        const rows=await catalog.get(center,miles);
+        if(!alive()||!allowed())return;show(rows);
         status.textContent=rows.length?rows.length+' current sourced offers within '+miles+' mi':'No current sourced offers found within '+miles+' mi. Move the map or try another area.';
-      }catch{if(alive()&&allowed())status.textContent='Happy Hour listings are unavailable. Try again later.';}
+      }catch{if(alive()&&allowed()){if(last)last.at=0;status.textContent='Happy Hour listings are unavailable. Try again later.';}}
     }
     function updateMap(){
       if(!alive()||!map||locating)return;
@@ -245,10 +298,10 @@
       const center={latitude:c.lat(),longitude:c.lng()};
       if(!validPoint(center))return;
       const miles=Math.min(100,Math.max(1,Math.ceil(24901*Math.cos(center.latitude*Math.PI/180)*Math.hypot(mapHost.clientWidth||320,mapHost.clientHeight||240)/(512*2**zoom))));
-      if(last&&last.miles===miles&&distance(last,center)<Math.max(.3,miles*.12))return;
+      if(last&&Date.now()-last.at<60000&&last.miles===miles&&distance(last,center)<.015)return;
       void search(center,miles);
     }
-    function queueMap(){clearTimeout(debounce);debounce=setTimeout(updateMap,350);}
+    function queueMap(){clearTimeout(debounce);debounce=setTimeout(updateMap,650);}
     async function startMap(center){
       if(!config.mapEnabled||typeof loadGoogleMaps!=='function'||map||mapLoading)return;
       mapLoading=true;
@@ -262,7 +315,7 @@
         queueMap();
       }catch{if(alive()){mapHost.hidden=true;status.textContent='Map unavailable. You can still browse sourced offers by area.';}}finally{mapLoading=false;}
     }
-    const city=el('input','');city.type='search';city.placeholder='City, state or ZIP';city.maxLength=100;city.setAttribute('aria-label','City or ZIP');
+    const city=el('input','');city.type='search';city.placeholder='City or metro area';city.maxLength=100;city.setAttribute('aria-label','City or metro area');
     function jump(center,miles=35){
       if(!alive()||!validPoint(center))return;
       last=null;
@@ -277,29 +330,26 @@
     const locate=button('Use my browsing area',async()=>{
       if(locating)return;metro.value='';locate.disabled=true;locating=true;const sequence=++locationSeq,attempt=request.begin();
       try{
-        const center=await getCurrentBrowseCoords();if(!alive()||!attempt())return;
+        const center=typeof currentTableScoreCoords==='function'?currentTableScoreCoords():null;if(!alive()||!attempt())return;
         if(!validPoint(center))throw Error('location');
         if(map){last=null;map.setCenter({lat:center.latitude,lng:center.longitude});map.setZoom(12);}else{void search(center,25);await startMap(center);}
       }catch{if(alive()&&attempt())status.textContent='Set a browsing area in Discover, then try again.';}finally{if(alive()&&sequence===locationSeq){locate.disabled=false;locating=false;if(map)queueMap();}}
     },'primary');
-    const citySearch=button('Search city',async()=>{
-      if(!config.mapEnabled||!city.value.trim()||locating)return;
-      metro.value='';citySearch.disabled=true;locating=true;const sequence=++locationSeq,attempt=request.begin();
-      try{
-        const gm=await loadGoogleMaps();if(!alive()||!attempt())return;
-        const result=await new gm.Geocoder().geocode({address:city.value.trim(),region:'US'});
-        if(!alive()||!attempt())return;const loc=result.results?.[0]?.geometry?.location;if(!loc)throw Error('location');
-        const center={latitude:typeof loc.lat==='function'?loc.lat():loc.lat,longitude:typeof loc.lng==='function'?loc.lng():loc.lng};
-        if(!validPoint(center))throw Error('location');
-        if(map){last=null;map.setCenter({lat:center.latitude,lng:center.longitude});map.setZoom(12);}else{void search(center,25);await startMap(center);}
-      }catch{if(alive()&&attempt())status.textContent='Could not find that city. Try a city and state or ZIP.';}finally{if(alive()&&sequence===locationSeq){citySearch.disabled=false;locating=false;if(map)queueMap();}}
+    // Known metros resolve offline. Do not use a paid geocoder for text search.
+    const citySearch=button('Search city',()=>{
+      const center=findCity(city.value);
+      if(!center){status.textContent='Choose a listed metro area, use your browsing area, or move the map.';return;}
+      locationSeq++;locating=false;locate.disabled=false;metro.value=center.name;jump(center);
     });
-    body.append(locate,metro);if(config.mapEnabled)body.append(city,citySearch);body.append(mapHost,status,selected,cards);
+    city.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();citySearch.click();}});
+    body.append(locate,metro,city,citySearch,mapHost,status,selected,cards);
+    const refresh=button('Refresh offers',()=>{if(last){const {latitude,longitude,miles}=last;catalog.clear();void search({latitude,longitude},miles);}});
+    body.append(refresh);
     // Load the saved browsing area immediately, without requesting GPS or paying for geocoding.
     if(typeof currentTableScoreCoords==='function'){
       try{const saved=currentTableScoreCoords();if(validPoint(saved))jump(saved,25);}catch{}
     }
-    cleanup=()=>{request.cancel();clearTimeout(debounce);clearInterval(mapWatch);idleListener?.remove();clearMarkers();map?.dispose?.();map=null;};
+    cleanup=()=>{request.cancel();catalog.clear();clearTimeout(debounce);clearInterval(mapWatch);idleListener?.remove();clearMarkers();map?.dispose?.();map=null;};
   }
   root.TableRecProFeatures=Object.freeze({open});
   document.addEventListener('DOMContentLoaded',()=>{
@@ -311,3 +361,4 @@
     let active=owner();dbClient()?.auth.onAuthStateChange((_event,session)=>{const next=session?.user?.id||null;if(next!==active){active=next;close();}});
   });
 })(typeof window!=='undefined'?window:globalThis);
+
