@@ -78,3 +78,36 @@ test('metro text lookup resolves offline without paid geocoding',()=>{
  assert.equal(findCity('DFW').name,'Dallas–Fort Worth, TX');
  assert.equal(findCity('unknown ZIP'),null);
 });
+
+const {createRecipeCache}=require('../app-pro-features.js');
+test('pantry cache ignores ingredient order and duplicates, separates staple setting',async()=>{
+ let calls=0;
+ const c=createRecipeCache({owner:()=> 'tester',fetchMatches:async(p,s)=>{calls++;assert.deepEqual(p,['chicken','rice']);return {matches:[recipe(s?'staples':'plain',[])]};}});
+ assert.equal((await c.get(['rice','chicken','rice'],false)).matches[0].recipe.id,'plain');
+ assert.equal((await c.get(['chicken','rice'],false)).matches[0].recipe.id,'plain');
+ assert.equal((await c.get(['rice','chicken'],true)).matches[0].recipe.id,'staples');
+ assert.equal(calls,2);
+});
+test('pantry cache expires, is bounded and retries failed requests',async()=>{
+ let calls=0,t=1000;
+ const c=createRecipeCache({owner:()=> 'tester',now:()=>t,ttl:100,maxEntries:1,fetchMatches:async(p)=>{calls++;if(p[0]==='fail'&&calls===6)throw Error('temporary');return {matches:[]};}});
+ await c.get(['rice'],false);t+=99;await c.get(['rice'],false);assert.equal(calls,1);
+ t+=1;await c.get(['rice'],false);assert.equal(calls,2);
+ await c.get(['chicken'],false);await c.get(['rice'],false);assert.equal(calls,4);
+ await c.get(['other'],true);await assert.rejects(c.get(['fail'],true),/temporary/);
+ await c.get(['fail'],true);assert.equal(calls,7);
+});
+test('pantry cache coalesces pending calls and invalidates private results after close',async()=>{
+ let calls=0,resolve;
+ const c=createRecipeCache({owner:()=> 'tester',fetchMatches:()=>{calls++;return new Promise(r=>resolve=r);}});
+ const a=c.get(['rice'],true),b=c.get(['rice'],true);await Promise.resolve();assert.equal(calls,1);
+ c.clear();resolve({matches:[recipe('rice',[])]});
+ await Promise.all([assert.rejects(a,/cancelled/),assert.rejects(b,/cancelled/)]);
+});
+test('pantry cache never serves another account or caches invalid responses',async()=>{
+ let account='a',calls=0;
+ const c=createRecipeCache({owner:()=>account,fetchMatches:async()=>{calls++;return calls===1?null:{matches:[recipe('rice',[])]};}});
+ await assert.rejects(c.get(['rice'],true),/invalid/);
+ await c.get(['rice'],true);
+ account='b';await assert.rejects(c.get(['rice'],true),/account/);assert.equal(calls,2);
+});
