@@ -11968,7 +11968,7 @@ function renderWhereEatPick(r,cuisineLabel){
       <button id="whereViewRatingsBtn" class="secondary" onclick="openWhereEatRatings()">View on TableRec</button>
       <button id="whereSaveBtn" class="secondary save-restaurant-btn" onclick="toggleSavePlace(whereEatPick,'whereSaveBtn')">&#9825; Save</button>
       <button class="secondary" onclick="chooseWhereEatRestaurant()">Rate It</button>
-      ${whereEatWebsiteButton(r)}
+      <button id="whereWebsiteBtn" class="secondary" onclick="openWhereEatWebsite()" ${whereEatNoWebsite.has(r)?"disabled":""}>${whereEatWebsite(r)?"Website":whereEatNoWebsite.has(r)?"No website listed":currentUser?"Find website":"Sign in to find website"}</button>
       <button class="secondary" onclick="openWhereEatDirections()">Directions</button>
     </div>
   </div>`;
@@ -12246,19 +12246,40 @@ function chooseWhereEatRestaurant(){
   closeWhereToEat();
   showScreen("rate");
 }
+const whereEatNoWebsite=new WeakSet();
 function whereEatWebsite(r){
   for(const value of [r?.website,r?.website_url,r?.websiteUri,r?.website_uri]){
-    if(typeof value!=="string"||!value.trim())continue;
-    try{const url=new URL(value);if(["http:","https:"].includes(url.protocol)&&url.hostname&&!url.username&&!url.password)return url.href;}catch(_){}
+    try{const url=new URL(value||"");if(["http:","https:"].includes(url.protocol)&&!url.username&&!url.password)return url.href;}catch(_){}
   }
   return "";
 }
-function whereEatWebsiteButton(r){
-  return whereEatWebsite(r)?'<button id="whereWebsiteBtn" class="secondary" onclick="openWhereEatWebsite()">Website</button>':"";
-}
-function openWhereEatWebsite(){
-  const url=whereEatWebsite(whereEatPick);
-  if(url)window.open(url,"_blank","noopener,noreferrer");
+async function openWhereEatWebsite(){
+  const place=whereEatPick;
+  if(!place)return;
+  const existing=whereEatWebsite(place);
+  if(existing){window.open(existing,"_blank","noopener,noreferrer");return;}
+  const btn=document.getElementById("whereWebsiteBtn");
+  if(!btn||btn.disabled||whereEatNoWebsite.has(place))return;
+  if(!currentUser){openAccount();return;}
+  const placeId=place.google_place_id||place.place_id;
+  if(!placeId){alert("This restaurant does not have a linked website listing.");return;}
+  const startingUser=currentUser.id;
+  const isCurrent=()=>whereEatPick===place&&btn.isConnected&&currentUser?.id===startingUser&&!document.getElementById("whereToEatModal")?.classList.contains("hidden");
+  btn.disabled=true;btn.textContent="Finding website...";
+  try{
+    const {data,error}=await tableRecInvokeRestaurant("run-it-website",{body:{place_id:placeId}});
+    if(!isCurrent())return;
+    if(error||data?.error)throw new Error(data?.error||"Website lookup failed");
+    const url=whereEatWebsite(data);
+    if(data?.status==="not_listed"){
+      whereEatNoWebsite.add(place);btn.textContent="No website listed";return;
+    }
+    if(data?.status!=="found"||!url)throw new Error("Website lookup failed");
+    place.website=url;
+    btn.textContent="Open website";
+  }catch(error){
+    if(isCurrent()){btn.textContent="Find website";alert("Website lookup is temporarily unavailable. Directions are still available.");}
+  }finally{if(btn.isConnected&&whereEatPick===place){btn.disabled=whereEatNoWebsite.has(place);if(btn.textContent==="Finding website...")btn.textContent=whereEatWebsite(place)?"Open website":currentUser?"Find website":"Sign in to find website";}}
 }
 function openWhereEatDirections(){
   if(!whereEatPick)return;

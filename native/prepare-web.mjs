@@ -1,16 +1,12 @@
-import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, copyFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { installProCustomization } from './pro-customization-hooks.mjs';
-import { installShop } from './shop-hooks.mjs';
-import {pilotMode,preparePilot} from './pro-staging.mjs';
-const privatePilot=pilotMode(process.env);
 
 const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
 const webDirectory = resolve(nativeDirectory, 'www');
 const documents = ['index.html', 'legal.html'];
-const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js', 'app-pro-features.js', 'app-pro-customize.js', 'app-pro-perks.js', 'app-pro-customize.css', 'app-shop.js', 'app-shop.css', 'shop-config.js', 'pro-purchase-model.js'];
+const files = [...documents, 'app-platform.js', 'app-intro.js', 'app-feedback.js', 'pro-config.js', 'app-pro.js'];
 
 // Check both source files before changing the generated bundle.
 for (const file of documents) {
@@ -26,9 +22,6 @@ for (const file of files) {
   await copyFile(resolve(repositoryDirectory, file), resolve(webDirectory, file));
   console.log('Bundled ' + file);
 }
-await copyFile(resolve(nativeDirectory,'pantry-input.js'),resolve(webDirectory,'pantry-input.js'));
-await mkdir(resolve(webDirectory,'merch/assets'),{recursive:true});
-for(const slug of ['classic-wordmark','matchbook','trust-your-detours','one-more-bite'])await copyFile(resolve(repositoryDirectory,'merch/assets',slug+'.jpg'),resolve(webDirectory,'merch/assets',slug+'.jpg'));
 // Stamp the actual store identity into the bundled page, before app-intro loads.
 // The signed iOS workflow already supplies TR_VERSION and TR_BUILD_NUMBER.
 let build;
@@ -49,15 +42,26 @@ if (build) {
   const html = await readFile(target, 'utf8');
   await writeFile(target, html.replace('<head>', '<head>\n<script>window.tableRecBuild=' + JSON.stringify(build) + ';</script>'));
 }
+// Pro files are included only in explicitly selected tester bundles.
+const proFiles = ['dining-sources.js', 'dining-evidence.js', 'pantry-input.js', 'pro-preview.js', 'pro-happy-hour.webp', 'pro-cook-at-home.webp'];
+await rm(resolve(webDirectory, 'pro-preview.html'), { force: true });
+for (const name of proFiles) await rm(resolve(webDirectory, name), { force: true });
+if (process.env.TR_PRO_PILOT === '1') {
+  for (const name of proFiles) await copyFile(resolve(nativeDirectory, name), resolve(webDirectory, name));
+  const target = resolve(webDirectory, 'index.html');
+  const html = await readFile(target, 'utf8');
+  const entry = '<script src="dining-sources.js"></script><script src="dining-evidence.js"></script><script src="pantry-input.js"></script><script src="pro-preview.js"></script>';
+  const flagged = html.replace('<script src="pro-config.js"></script>','').replace('<script src="app-pro.js"></script>','').replace('<head>', '<head>\n<script>window.tableRecProPreviewEnabled=true;</script>');
+  if (!html.includes('</body>')) throw new Error('Cannot install Pro tester entry.');
+  await writeFile(target, flagged.replace('</body>', () => entry + '\n</body>'));
+}
 console.log('TableRec web bundle prepared in native/www.');
 
-// Bundle the pinned native subscription SDK; it stays inactive until configured.
-const { build: bundlePro } = await import('esbuild');
-await bundlePro({entryPoints:[resolve(nativeDirectory,'pro-billing.mjs')],bundle:true,format:'iife',platform:'browser',outfile:resolve(webDirectory,'pro-billing.js')});
-const proTarget=resolve(webDirectory,'index.html');
-await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-purchase-model.js"></script>\n<script src="pro-billing.js"></script>\n<script src="pantry-input.js"></script>\n<script src="app-pro-features.js"></script>\n<script src="app-pro.js"></script>'));
-
-
-await writeFile(proTarget,installShop(installProCustomization(await readFile(proTarget,'utf8'))));
-
-if(privatePilot)await preparePilot({webDirectory,nativeDirectory,resolve});
+if (process.env.TR_PRO_PILOT !== '1') {
+  // Bundle the pinned native subscription SDK; it stays inactive until configured.
+  const { build: bundlePro } = await import('esbuild');
+  await bundlePro({entryPoints:[resolve(nativeDirectory,'pro-billing.mjs')],bundle:true,format:'iife',platform:'browser',outfile:resolve(webDirectory,'pro-billing.js')});
+  const proTarget=resolve(webDirectory,'index.html');
+  await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-billing.js"></script>\n<script src="app-pro.js"></script>'));
+  
+}

@@ -121,7 +121,7 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
-          node --test ../tests/pro-pilot.test.mjs ../tests/pro-feature-model.test.cjs
+          node --test ../tests/pro-recovery.test.mjs ../tests/pro-feature-model.test.cjs
           node prepare-web.mjs
           node --test ../tests/apns-transport.test.mjs ../tests/ios-push-handler.test.mjs
 
@@ -135,7 +135,6 @@ jobs:
           npx cap sync ios
 
       - name: Add optional contact invitation picker
-        if: ${{ env.TR_PRO_PILOT != '1' }}
         working-directory: native
         run: |
           set -euo pipefail
@@ -361,7 +360,7 @@ jobs:
 
           path = Path('ios/App/App/Info.plist')
           info = plistlib.loads(path.read_bytes())
-          info['CFBundleDisplayName'] = 'TableRec Pro Test'
+          info['CFBundleDisplayName'] = 'TableRec'
           info['CFBundleShortVersionString'] = os.environ['TR_VERSION']
           info['CFBundleVersion'] = os.environ['TR_BUILD_NUMBER']
           info['NSLocationWhenInUseUsageDescription'] = (
@@ -557,7 +556,7 @@ jobs:
           for key, value in expected.items():
               if info.get(key) != value:
                   raise SystemExit('Unexpected archive metadata: ' + key)
-          if info.get('CFBundleDisplayName') != 'TableRec Pro Test' or info.get('TableRecPushEntitled') is not False:
+          if info.get('CFBundleDisplayName') != 'TableRec' or info.get('TableRecPushEntitled') is not False:
               raise SystemExit('Expected isolated test app and push disabled.')
           if info.get('UIDeviceFamily') != [1]:
               raise SystemExit('Expected an iPhone-only app.')
@@ -637,7 +636,7 @@ jobs:
                   report.write('Unsigned physical-iPhone archive compiled successfully. It cannot be installed or uploaded.\n\n')
               if os.environ['TR_UPLOAD'] == 'true':
                   report.write('Upload command completed. After processing verify the INTERNAL indicator in TestFlight before installing. Never submit this private pilot for App Review or publish it.\n\n')
-              report.write('Private pilot: only Pro staged catalog, pantry, personal customization and early access. No billing, provider discovery, public cosmetics, or push. Device QA remains required.\n')
+              report.write('Internal recovery: release 1.1 design, original Pro screens, existing account, saved specials and pantry matching. No billing, paid discovery or push. Device QA remains required.\n')
           PY
 
       - name: Remove temporary signing material
