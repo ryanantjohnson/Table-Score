@@ -32,3 +32,49 @@ test('new search, cancellation and sign-out prevent stale results',()=>{
  const third=gate.begin();account='b';assert(!third());
  account=null;assert(!gate.begin()());
 });
+
+
+const {createCatalogCache,findCity}=require('../app-pro-features.js');
+const sample=(id,latitude=30,longitude=-97,expires_on='2026-12-30')=>({offer:{id,name:id,latitude,longitude,active:true,source_url:'https://example.com/menus',offer:'Test fixture',timezone:'America/Chicago',checked_on:'2026-12-20',expires_on,schedule:[{days:[1],start:900,end:1080}]}});
+const baseCenter={latitude:30,longitude:-97};
+test('cache-first: repeat, pan and zoom reuse one DB read and recalculate distance',async()=>{
+ let calls=0,t=Date.parse('2026-12-26T18:00:00Z');
+ const c=createCatalogCache({owner:()=> 'person',now:()=>t,fetchRows:async(_,r)=>{calls++;assert.equal(r,16);return [sample('near'),sample('far',30.15)];}});
+ const initial=await c.get(baseCenter,10);
+ assert.deepEqual(initial.map(x=>x.id),['near']);
+ const moved=await c.get({latitude:30.04,longitude:-97},10);
+ assert.equal(moved.length,2);assert.notEqual(moved[0].distance_miles,0);
+ assert.equal((await c.get(baseCenter,2)).length,1);
+ assert.equal(calls,1);
+});
+test('a capped result cannot certify adjacent coverage; outside coverage refetches',async()=>{
+ let calls=0;const c=createCatalogCache({owner:()=> 'person',now:()=>Date.parse('2026-12-26'),fetchRows:async()=>{calls++;return Array.from({length:100},(_,i)=>sample(String(i)));}});
+ await c.get(baseCenter,10);await c.get(baseCenter,5);assert.equal(calls,1);
+ await c.get({latitude:30.01,longitude:-97},5);assert.equal(calls,2);
+});
+test('empty results are briefly cached; errors are not cached',async()=>{
+ let t=Date.parse('2026-12-26'),calls=0;
+ const c=createCatalogCache({owner:()=> 'person',now:()=>t,fetchRows:async()=>{calls++;if(calls===2)throw Error('offline');return [];}});
+ await c.get(baseCenter,10);await c.get(baseCenter,10);assert.equal(calls,1);
+ t+=60001;await assert.rejects(c.get(baseCenter,10));await c.get(baseCenter,10);assert.equal(calls,3);
+});
+test('catalog cache expiry, account isolation and venue-local expiration',async()=>{
+ let t=Date.parse('2026-12-31T05:59:00Z'),account='a',calls=0;
+ const c=createCatalogCache({owner:()=>account,now:()=>t,ttl:300000,fetchRows:async()=>{calls++;return [sample('expired locally')];}});
+ assert.equal((await c.get(baseCenter,10)).length,1);
+ t+=120000;assert.equal((await c.get(baseCenter,10)).length,0);assert.equal(calls,1);
+ account='b';await c.get(baseCenter,10);assert.equal(calls,2);
+ t+=300001;await c.get(baseCenter,10);assert.equal(calls,3);
+});
+test('identical pending catalog requests coalesce; clear cancels pending private results',async()=>{
+ let calls=0,finish;
+ const c=createCatalogCache({owner:()=> 'person',now:()=>Date.parse('2026-12-26'),fetchRows:()=>{calls++;return new Promise(r=>finish=r);}});
+ const a=c.get(baseCenter,10),b=c.get(baseCenter,10);assert.equal(calls,1);
+ c.clear();finish([sample('never render')]);await Promise.all([assert.rejects(a),assert.rejects(b)]);
+ const d=c.get(baseCenter,10);finish([sample('fresh')]);assert.equal((await d)[0].id,'fresh');assert.equal(calls,2);
+});
+test('metro text lookup resolves offline without paid geocoding',()=>{
+ assert.equal(findCity('Austin TX').name,'Austin, TX');
+ assert.equal(findCity('DFW').name,'Dallas–Fort Worth, TX');
+ assert.equal(findCity('unknown ZIP'),null);
+});
