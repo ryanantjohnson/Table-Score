@@ -120,7 +120,7 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
-          node --test ../tests/pro-pilot.test.mjs
+          node --test ../tests/pro-pilot.test.mjs ../tests/pro-feature-model.test.cjs
           node prepare-web.mjs
           node --test ../tests/apns-transport.test.mjs ../tests/ios-push-handler.test.mjs
 
