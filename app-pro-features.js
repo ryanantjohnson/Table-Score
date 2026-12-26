@@ -222,7 +222,7 @@
   function cook(body,alive){
     const request=latestRequest(owner);
     const recipeCache=createRecipeCache({owner,fetchMatches:async(pantry,assumeStaples)=>{
-      const r=await dbClient().rpc('match_pro_pantry_recipes_v4',{p_pantry:pantry,p_collection:'everyday',p_limit:30,p_require_all:false,p_assume_staples:assumeStaples,p_category:null});
+      const r=await dbClient().rpc('match_pro_pantry_recipes_v4',{p_pantry:pantry,p_collection:'everyday_v2',p_limit:30,p_require_all:false,p_assume_staples:assumeStaples,p_category:null});
       if(r.error)throw Error('match');
       return r.data;
     }});
@@ -245,7 +245,7 @@
       if(method.children.length)details.append(el('h3','','Method'),method);
       const source=link('View original recipe',r.source_url)||link('View original recipe',r.original_source_url);if(source)details.append(source);
       if(r.attribution)details.append(el('p','muted',r.attribution));
-      if(r.source_kind!=='public_recipe_reference'){const license=link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/');if(license)details.append(license);}
+      if(r.source_kind!=='public_recipe_reference'&&r.source_kind!=='table_rec_original'){const license=link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/');if(license)details.append(license);}
       details.append(el('p','muted','Ingredient names are matched, not quantities or dietary suitability.'));
       host.replaceChildren(details);details.scrollIntoView({block:'nearest',behavior:'smooth'});
     }
@@ -265,7 +265,7 @@
         const data=await recipeCache.get(pantry,staples.checked);
         if(!alive()||!allowed())return;
         matches=data.matches;const complete=matches.filter(m=>!m.missing.length).length;
-        status.textContent=matches.length?matches.length+' matches · '+complete+' with all required ingredients'+(data.collection_fallback?' · Expanded recipe collection':''):'No suitable matches. Try adding a few more ingredients.';
+        status.textContent=matches.length?matches.length+' matches · '+complete+' with all required ingredients'+(data.collection_fallback?' · Expanded recipe collection':''):'No close everyday recipes yet. Try adding your main ingredients, such as meat, pasta, rice, eggs or vegetables.';
         spin.hidden=!matches.length;spin.disabled=!matches.length;render();
       }catch{if(alive()&&allowed())status.textContent='Recipe search is unavailable. Your ingredients are still here. Try again.';}
       finally{if(alive()&&allowed())find.disabled=false;}
