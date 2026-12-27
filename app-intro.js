@@ -1,12 +1,36 @@
 /* TableRec's welcome tour and curated release notes. No network or permissions. */
 (() => {
   'use strict';
-  // Change this ID and its copy together for each customer-facing release.
-  // Store build numbers can differ across iOS and Android.
-  const releaseNotesId = 'tablerec-1.1-social-and-feedback';
+  // Maintain the curated notes alongside each release. Never reuse older notes
+  // for an unknown version or expose tester-only features in the public app.
   const build = window.tableRecBuild;
-  // Native installs include the actual store build, so every TestFlight or store update shows notes once.
-  const release = build ? `${releaseNotesId}:${build.platform}:${build.version}:${build.number}` : releaseNotesId;
+  const pilot = window.tableRecProPreviewEnabled === true;
+  const currentVersion = build?.version || (typeof TABLESCORE_VERSION !== 'undefined' ? TABLESCORE_VERSION : '');
+  const releaseNotes = {
+    '1.1': {
+      id: 'tablerec-1.1-social-and-feedback',
+      items: [
+        ['A cleaner feed', 'First Round and founder marks now live on profile pages. Tap the reaction arrow to choose from six food-themed reactions.'],
+        ['Keep the conversation going', 'Search for a diner by name or username when mentioning them. Tagged diners appear by their display names in comments.'],
+        ['We’re listening', 'Send feedback directly to TableRec from the Suggestion Box in Settings.']
+      ]
+    },
+    'pilot:1.2': {
+      id: 'tablerec-1.2-pro-pilot-meals-happy-hour-notes',
+      items: [
+        ['Cook at Home', 'Find full meals first, or choose entrées, casseroles and oven bakes, one-pot meals, pasta, soups, breakfast, sides, appetizers or desserts.'],
+        ['Happy Hour Locator', 'Explore current saved specials on the map, with published times, offer details and restaurant contact information where available.'],
+        ['Your TableRec, as usual', 'This Pro test keeps the familiar TableRec design and your existing account. Pro is still in testing.']
+      ]
+    }
+  };
+  const notes = releaseNotes[(pilot ? 'pilot:' : '') + currentVersion] || {
+    id: 'tablerec-release-' + (pilot ? 'pilot-' : '') + (currentVersion || 'web'),
+    items: [['New build', 'You’re on a newer build of TableRec. Detailed release notes are not available for this build.']]
+  };
+  // Show once per installed build, including TestFlight builds, with version-specific copy.
+  const release = build ? `${notes.id}:${build.platform}:${build.version}:${build.number}` : notes.id;
+  const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function versionLabel() {
     if (build) return `Version ${build.version} · Build ${build.number}`;
     return 'Version ' + (typeof TABLESCORE_VERSION !== 'undefined' ? TABLESCORE_VERSION : '1.0') + ' · Web preview';
@@ -76,7 +100,7 @@
       (tour ? '' : '<p class="tri-count" id="triVersion"></p>') +
       '<p class="tri-copy" id="triBody">' + (tour ? slide[2] : 'Thanks for being part of the first table. Here’s what changed.') + '</p>' +
       (tour ? '<div class="tri-progress" aria-hidden="true">' + slides.map((_, i) => '<span class="tri-dot' + (i === page ? ' active' : '') + '"></span>').join('') + '</div><p class="tri-count">' + (page + 1) + ' of ' + slides.length + '</p>' :
-        '<ul class="tri-notes"><li><strong>A cleaner feed</strong>First Round and founder marks now live on profile pages. Tap the reaction arrow to choose from six food-themed reactions.</li><li><strong>Keep the conversation going</strong>Search for a diner by name or username when mentioning them. Tagged diners appear by their display names in comments.</li><li><strong>We’re listening</strong>Send feedback directly to TableRec from the Suggestion Box in Settings.</li></ul>') +
+        '<ul class="tri-notes">' + notes.items.map(([title, description]) => '<li><strong>' + escape(title) + '</strong>' + escape(description) + '</li>').join('') + '</ul>') +
       '<div class="tri-actions">' + (tour && page > 0 ? '<button data-action="back">Back</button>' : '') + '<button class="tri-next" data-action="next">' + (tour ? (page === slides.length - 1 ? 'Let’s eat' : 'Next') : 'Let’s eat') + '</button></div></section>';
     if (!tour) overlay.querySelector('#triVersion').textContent = versionLabel();
     overlay.querySelector('#triTitle').focus();
