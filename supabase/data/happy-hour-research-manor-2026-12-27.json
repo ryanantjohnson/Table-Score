@@ -1,0 +1,34 @@
+[
+  {
+    "name": "Casa Garcia’s Mexican Restaurant & Cantina · Manor",
+    "address": "12700 Lexington St, Suite 100, Manor, TX 78653",
+    "phone": "737-600-8171",
+    "source_url": "https://www.casagarcias.com/manor",
+    "review_needed": "Official location page advertises Mon–Fri 4–7 PM. Confirm specific discounts and independent venue coordinates before promotion.",
+    "reviewed_on": "2026-12-27"
+  },
+  {
+    "name": "Chili’s · Manor",
+    "address": "11920 E US 290 Highway Wb, Manor, TX 78653",
+    "phone": "512-967-4770",
+    "source_url": "https://www.chilis.com/locations/us/texas/manor/manor",
+    "review_needed": "Official location page lists Mon–Fri 3–6 PM; select draft beer $3–$5, wine $5, featured margarita $6 and classic tequila margarita $7. Confirm holiday exceptions and independently licensed exact location point.",
+    "reviewed_on": "2026-12-27"
+  },
+  {
+    "name": "Jalisco y Tequila Bar & Grill",
+    "address": "13700 FM 973, Building B, Manor, TX 78653",
+    "phone": "726-237-7346",
+    "source_url": "https://jaliscoytequilabarandgrill.com/specials",
+    "review_needed": "Official specials page lists Mon–Fri 3–7 PM: selected small margaritas $6.99, domestic drafts $2.99, imported drafts $3.99 and house cantarito $7.99. Official address and phone on homepage. Recheck schedule and exact building point before promotion.",
+    "reviewed_on": "2026-12-27"
+  },
+  {
+    "name": "Good Luck Grill",
+    "address": "14605 FM 973 North, Manor, TX 78653",
+    "phone": "512-272-8777",
+    "source_url": "https://goodluckgrill.com/food/",
+    "review_needed": "Official food page advertises half-price select appetizers at happy hour. PDF https://goodluckgrill.com/wp-content/uploads/2025/02/Good-Luck-Grill-menu-03.01.2025-COVER.pdf shows Mon–Thu 4–6 PM and half-price fried vegetables, dine-in only; confirm current schedule because PDF also advertises Taylor sister location. Independent venue coordinates required.",
+    "reviewed_on": "2026-12-27"
+  }
+]
