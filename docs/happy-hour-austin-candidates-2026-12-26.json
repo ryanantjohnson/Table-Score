@@ -1,0 +1,85 @@
+{
+  "reviewed_on": "2026-12-26",
+  "status": "candidate_only_not_served_to_users",
+  "notes": "Public venue sources confirm advertised happy-hour windows. Before import: verify exact venue address, independently licensed coordinates, location applicability, specific offers, holiday exceptions, current source and expiry; deduplicate by venue/address. Do not use this file as active offers or infer prices. Recheck each source before publication. No per-user paid lookup.",
+  "candidates": [
+    {
+      "name": "Odd Duck",
+      "source_url": "https://www.oddduckaustin.com/",
+      "published_schedule": "Sun–Thu 4:30–5:30 pm",
+      "offer_review": "25% off selected food and $1 off beers; other specials listed"
+    },
+    {
+      "name": "Uchiko Austin",
+      "source_url": "https://uchiko.uchirestaurants.com/location/sushi-austin/",
+      "published_schedule": "Daily 4–6 pm",
+      "offer_review": "Menu https://uchiko.uchirestaurants.com/location/sushi-austin/menu/ has $3–$9 selections"
+    },
+    {
+      "name": "Salty Sow",
+      "source_url": "https://www.saltysow.com/",
+      "published_schedule": "Daily 4–6 pm",
+      "offer_review": "Verify specific menu prices"
+    },
+    {
+      "name": "Loro South Lamar",
+      "source_url": "https://www.loroeats.com/locations/austin/south-lamar/menu/",
+      "published_schedule": "Mon–Fri 2–5 pm",
+      "offer_review": "Selected food including $5 pulled pork sliders and $7 wings"
+    },
+    {
+      "name": "Plank Provisions Domain",
+      "source_url": "https://www.plankprovisions.com/locations/austin",
+      "published_schedule": "Daily 3–6 pm",
+      "offer_review": "$1.50 chef's choice oysters and other discounted bites"
+    },
+    {
+      "name": "Culinary Dropout Austin",
+      "source_url": "https://www.culinarydropout.com/locations/austin-tx/?menu=happy-hour",
+      "published_schedule": "Mon–Fri 2–5 pm",
+      "offer_review": "Verify exact menu prices"
+    },
+    {
+      "name": "Uchi Austin",
+      "source_url": "https://uchi.uchirestaurants.com/location/sushi-austin/",
+      "published_schedule": "Daily 4–6 pm",
+      "offer_review": "Menu https://uchi.uchirestaurants.com/location/sushi-austin/menu/"
+    },
+    {
+      "name": "Uchiba Austin",
+      "source_url": "https://uchiba.uchirestaurants.com/location/sushi-austin/",
+      "published_schedule": "Daily 4–5:30 pm",
+      "offer_review": "Menu https://uchiba.uchirestaurants.com/location/sushi-austin/menu/"
+    },
+    {
+      "name": "Roaring Fork Downtown",
+      "source_url": "https://www.roaringfork.com/downtown-austin/",
+      "published_schedule": "Daily 4–6 pm",
+      "offer_review": "Bar and lounge; confirm menu details"
+    },
+    {
+      "name": "Roaring Fork Stonelake",
+      "source_url": "https://www.roaringfork.com/stonelake-austin",
+      "published_schedule": "Mon–Thu 4–6 pm; Fri–Sat 2–6 pm; Sun 4–9 pm",
+      "offer_review": "Published specials on selected cocktails, beers and wines"
+    },
+    {
+      "name": "La Condesa",
+      "source_url": "https://lacondesa.com/",
+      "published_schedule": "Mon–Fri 4–6 pm bar only; Sat–Sun 11 am–2 pm",
+      "offer_review": "Weekday details https://lacondesa.com/reservations/; verify weekend conditions separately"
+    },
+    {
+      "name": "El Alma",
+      "source_url": "https://www.elalmacafe.com/",
+      "published_schedule": "Daily 3–6 pm",
+      "offer_review": "Confirm applicability by individual location"
+    },
+    {
+      "name": "Moonshine Downtown",
+      "source_url": "https://www.moonshinegrill.com/menus",
+      "published_schedule": "Mon–Thu 3–5:30 pm",
+      "offer_review": "Verify location-specific menu and address"
+    }
+  ]
+}
