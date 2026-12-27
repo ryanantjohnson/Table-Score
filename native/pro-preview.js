@@ -269,16 +269,16 @@ function venueView(){
  (other.length?'<details class="pr-dining-manual pr-other-dishes"><summary>Other reviewed dishes: known concerns or information gaps ('+other.length+')</summary>'+other.map(x=>dishCard(x.dish,v)).join('')+'</details>':!options.length?badge('MORE INFORMATION NEEDED'):'')+
  (officialFor(v)?'<details class="pr-dining-manual"><summary>Official restaurant guidance & sources</summary>'+sourceCard(officialFor(v))+'</details>':'')+'<details class="pr-dining-manual"><summary>What should I ask the restaurant?</summary><div class="pr-group">'+['Confirm every ingredient, seasoning, sauce and substitution against your needs.','Ask about cooking oils, shared fryers, grills, utensils and preparation surfaces.','For halal or kosher, ask about current certification for this exact location and dish.'].map(t=>'<div class="pr-detail">'+esc(t)+'</div>').join('')+'</div></details>'+button('Back to restaurants','go','needs','primary')+(!v.lookup&&!v.referenceOnly?button('View restaurant','openRestaurant',v.id,'secondary'):'');
 }
-function filteredHappyDeals(){
+function filteredHappyDeals(nearby=false){
  const coords=state.happyCenter||browseCoords(),today=new Date().toISOString().slice(0,10);
  return DEALS.filter(d=>d.active&&d.checked_on<=today&&d.expires_on>=today&&(!d.valid_until||Date.parse(d.valid_until)>Date.now())&&locationPoint(d))
  .map(d=>({...d,distance:coords?miles(coords.latitude,coords.longitude,+d.latitude,+d.longitude):null}))
- .filter(d=>state.happyBounds?withinHappyBounds(d,state.happyBounds):(d.distance===null||d.distance<=state.radius))
+ .filter(d=>nearby?d.distance!==null&&d.distance<=15&&!!state.happyBounds&&!withinHappyBounds(d,state.happyBounds):state.happyBounds?withinHappyBounds(d,state.happyBounds):(d.distance===null||d.distance<=state.radius))
  .sort((a,b)=>(a.distance??Infinity)-(b.distance??Infinity));
 }
 function withinHappyBounds(d,b){return d.latitude>=b.south&&d.latitude<=b.north&&(b.west<=b.east?d.longitude>=b.west&&d.longitude<=b.east:d.longitude>=b.west||d.longitude<=b.east);}
 function cleanHappyOffer(value){return String(value||'').split(/\b(?:Menu\s+Apply|Apply\s*[-–]\s*Staff|Apply\s*[-–]\s*Managers|Careers|Catering\s*&\s*Parties)\b/i)[0].trim();}
-function happyCards(){const deals=filteredHappyDeals();return deals.map((d,i)=>'<button type="button" id="prDeal-'+esc(d.id)+'" class="card pr-deal pr-deal-card" data-pro-action="happyDetail" data-value="'+esc(d.id)+'"><span class="pr-eyebrow">'+(i+1)+(d.discovered?' · WEBSITE REPORT':' · HAPPY HOUR')+(d.distance===null?'':' · '+d.distance.toFixed(1)+' MI')+'</span><strong class="pr-deal-name">'+esc(d.name)+'</strong><span class="pr-deal-summary">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</span><small class="pr-deal-address">'+esc(d.address)+'</small><b class="pr-deal-cta">See times & specials ↗</b></button>').join('')+(!deals.length?'<div class="pr-empty"><h2>'+(state.happyDiscoveryBusy?'Loading specials…':state.happyDiscovery?.error?'Could not load specials':state.happyDiscovery?.message?.startsWith('Zoom')?'Explore a smaller area':'No current specials saved here yet.')+'</h2><p>'+(state.happyDiscoveryBusy?'Refreshing the shared specials catalog.':esc(state.happyDiscovery?.error||state.happyDiscovery?.message||'Move the map to explore saved specials. Coverage is still expanding.'))+'</p></div>':'');}
+function happyCards(){const deals=filteredHappyDeals(),nearby=!deals.length&&!state.happyDiscoveryBusy&&!state.happyDiscovery?.error&&state.happyDiscovery?.nearby?filteredHappyDeals(true).slice(0,8):[];return (nearby.length?'<h3>Nearby saved specials (outside this map)</h3><p class="pr-note">Within 15 miles of the map center. No saved specials in the visible area.</p>':'')+(deals.length?deals:nearby).map((d,i)=>'<button type="button" id="prDeal-'+esc(d.id)+'" class="card pr-deal pr-deal-card" data-pro-action="happyDetail" data-value="'+esc(d.id)+'"><span class="pr-eyebrow">'+(i+1)+(d.discovered?' · WEBSITE REPORT':' · HAPPY HOUR')+(d.distance===null?'':' · '+d.distance.toFixed(1)+' MI')+'</span><strong class="pr-deal-name">'+esc(d.name)+'</strong><span class="pr-deal-summary">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</span><small class="pr-deal-address">'+esc(d.address)+'</small><b class="pr-deal-cta">See times & specials ↗</b></button>').join('')+(!deals.length&&!nearby.length?'<div class="pr-empty"><h2>'+(state.happyDiscoveryBusy?'Loading specials…':state.happyDiscovery?.error?'Could not load specials':state.happyDiscovery?.message?.startsWith('Zoom')?'Explore a smaller area':'No current specials saved here yet.')+'</h2><p>'+(state.happyDiscoveryBusy?'Refreshing the shared specials catalog.':esc(state.happyDiscovery?.error||state.happyDiscovery?.message||'Move the map to explore saved specials. Coverage is still expanding.'))+'</p></div>':'');}
 function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).map(a=>'<p class="pr-note">'+esc(a.provider||'')+' <a href="'+safeUrl(a.providerUri)+'" target="_blank" rel="noopener noreferrer">Data provider ↗</a></p>').join('');}
 function happySearchView(){return button(state.happyDiscoveryBusy?'Refreshing…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Refreshing saved specials…':'Move the map to explore saved specials.'))+'</p>';}
 function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
@@ -335,6 +335,10 @@ function pauseHappySearch(message,retry){
   const p=locationPoint(state.happyCenter||browseCoords())||{latitude:30.508,longitude:-97.75};
   return {south:Math.max(-90,p.latitude-.2),north:Math.min(90,p.latitude+.2),west:happyWrap(p.longitude-.25),east:happyWrap(p.longitude+.25)};
  }
+ function happyNearbyArea(p){
+  if(!p)return null;const lat=15/69,lng=15/(69*Math.max(.15,Math.cos(p.latitude*Math.PI/180)));
+  return {south:Math.max(-90,p.latitude-lat),north:Math.min(90,p.latitude+lat),west:happyWrap(p.longitude-lng),east:happyWrap(p.longitude+lng)};
+ }
  function happyCatalogRead(c,area){
   const key=happyAreaKey(area),generation=happyCatalogGeneration;
   if(happyCatalogPending.has(key))return happyCatalogPending.get(key);
@@ -370,7 +374,17 @@ function pauseHappySearch(message,retry){
    const entry=cached||await happyCatalogRead(client(),area);
    if(!current())return;
    DEALS=entry.rows;const count=filteredHappyDeals().length;
-   state.happyDiscovery={message:entry.truncated?'Showing up to '+HAPPY_LIMIT+' specials; zoom in for additional results.':count?count+' sourced specials in this map area.':'No current sourced specials saved in this area yet.'};
+   let nearby=false;
+   if(!count&&!entry.truncated){
+    const wider=happyNearbyArea(locationPoint(state.happyCenter||browseCoords()));
+    if(wider&&!happyAreaTooWide(wider)){
+     const next=happyCachedArea(wider)||await happyCatalogRead(client(),wider);
+     if(!current())return;
+     DEALS=[...new Map([...entry.rows,...next.rows].map(d=>[d.id,d])).values()];
+     nearby=filteredHappyDeals(true).length>0;
+    }
+   }
+   state.happyDiscovery={nearby,message:entry.truncated?'Showing up to '+HAPPY_LIMIT+' specials; zoom in for additional results.':count?count+' sourced specials in this map area.':nearby?'No saved specials in this map; nearby saved specials are listed below.':'No current sourced specials saved in this area yet.'};
   }catch(err){if(current())state.happyDiscovery={error:err.message};}
   finally{if(current()){state.happyDiscoveryBusy=false;paintHappyCatalog();}}
  }
@@ -461,7 +475,8 @@ async function spinPantryRecipes(){
  if(!access||recipeRunning||state.recipeSearching||!state.recipeResultsReady||!state.recipeMatches.length)return;
  const e=epoch,id=user()?.id,serial=++state.recipeRoundSerial;
  // Prefer recipes with everything available, then the closest displayed matches.
- const complete=state.recipeMatches.filter(m=>m.missing.length===0),fewest=Math.min(...state.recipeMatches.map(m=>m.missing.length)),pool=complete.length?complete:state.recipeMatches.filter(m=>m.missing.length===fewest);
+ const eligible=state.recipeMatches.filter(m=>m.match_tier!=='shopping');if(!eligible.length)return;
+ const complete=eligible.filter(m=>m.missing.length===0),fewest=Math.min(...eligible.map(m=>m.missing.length)),pool=complete.length?complete:eligible.filter(m=>m.missing.length===fewest);
  const fresh=pool.filter(m=>!state.recipeHistory.includes(m.recipe.id)),options=fresh.length?fresh:pool;
  const pick=options[Math.floor(Math.random()*options.length)];recipeRunning=true;state.recipeRoundPick=null;render();
  const stage=screen.querySelector('#prRecipeStage');stage?.scrollIntoView?.({behavior:'smooth',block:'center'});
@@ -476,56 +491,22 @@ async function spinPantryRecipes(){
  screen.querySelector('#prRecipeStage')?.scrollIntoView?.({behavior:'smooth',block:'center'});screen.querySelector('#prOpenRecipePick')?.focus({preventScroll:true});
 }
 function recipeRoundView(){
- if(!state.recipeMatches.length)return '';
+ if(!state.recipeMatches.some(m=>m.match_tier!=='shopping'))return '';
  const pick=state.recipeMatches.find(m=>m.recipe.id===state.recipeRoundPick);
  if(!pick&&!recipeRunning)return '<section class="card"><h3>Let TableRec choose dinner</h3><p>Randomly select one of your best matching recipes.</p>'+button('RUN IT — RANDOM RECIPE','spinRecipes','','primary')+'</section>';
  return '<div id="prRecipeStage" class="card where-stage pr-recipe-stage '+(recipeRunning?'running':'')+'" aria-busy="'+recipeRunning+'"><div class="where-stage-label">'+(recipeRunning?'SHUFFLING YOUR MATCHES':pick?'TONIGHT, YOU’RE COOKING…':'LET TABLEREC CHOOSE')+'</div><div id="prRecipeStageName" class="where-stage-name">'+esc(pick?pick.recipe.name:recipeRunning?'RUNNING IT…':'What’s cooking?')+'</div><p class="where-stage-sub" role="status">'+(recipeRunning?'Choosing from recipes matched to your kitchen.':pick?(pick.missing.length?'Missing '+pick.missing.length+' ingredient'+(pick.missing.length===1?'':'s')+' — check before cooking.':'You have every required ingredient listed. Check quantities.'):'Your ingredients. A little help choosing.')+'</p>'+(pick?'<button type="button" id="prOpenRecipePick" class="primary" data-pro-action="matchedRecipe" data-value="'+esc(pick.recipe.id)+'">OPEN RECIPE</button>':'')+'</div><div class="pr-spin-footer">'+button(recipeRunning?'RUNNING…':pick?'RUN IT AGAIN':'RUN IT','spinRecipes','','primary')+'</div>';
 }
 const recipeCourses={"meals":"Full meals","entrees":"Entrées","bakes":"Casseroles & oven bakes","onepot":"Skillet & one-pot meals","pasta":"Pasta","soups":"Soups & stews","breakfast":"Breakfast","sides":"Sides","appetizers":"Appetizers","desserts":"Desserts","all":"All dishes"};
-const mealCourses=new Set(['entrees','bakes','onepot','pasta','soups']);
 function recipeCourseSelect(){return '<select id="prCategory">'+Object.entries(recipeCourses).map(([key,label])=>'<option value="'+esc(key)+'"'+(state.category===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';}
 function libraryRecipesView(){
  const matches=state.recipeMatches;
- return (state.recipeError?'<p role="alert" class="pr-feedback">'+esc(state.recipeError)+'</p>':'')+'<div class="pr-pantry-form"'+(state.recipeResultsReady||state.recipeSearching?' hidden':'')+'><div class="pr-recipe-intro"><span class="pr-eyebrow">COOK AT HOME</span><h2>Your ingredients.<br>Tonight’s dinner.</h2><p>What’s in your kitchen? List your ingredients and we’ll find published recipes that fit.</p></div>'+field('Tell us what you have','prPantry','<textarea id="prPantry" rows="4" maxlength="2500" aria-describedby="prPantryHelp" placeholder="I have chicken, rice, broccoli, cheddar, milk and butter…">'+esc(state.pantryText)+'</textarea>')+'<p id="prPantryHelp" class="pr-note">Type ingredient names naturally, or separate them with commas or new lines. Review the names below before searching. Up to 40 names; check quantities and preparation.</p><div id="prPantryParsed" class="pr-pantry-parsed" role="status" aria-live="polite">'+pantryPreview()+'</div>'+'<div class="pr-pantry-options"><label><input id="prStaples" type="checkbox"'+(state.assumeStaples?' checked':'')+'>I also have water, salt and black pepper</label></div>'+field('Recipe collection','prRecipeCollection','<select id="prRecipeCollection"><option value="everyday"'+(state.recipeCollection==='everyday'?' selected':'')+'>Everyday favorites</option><option value="all"'+(state.recipeCollection==='all'?' selected':'')+'>All recipes</option></select>')+field('Recipe category','prCategory',recipeCourseSelect())+button(state.recipeSearching?'Finding your recipes…':'FIND MY RECIPES','findRecipes','','primary')+button('Choose a restaurant instead','restaurants','','linkbtn')+note('Recipes are not allergy- or medical-diet screened. Check every ingredient and preparation step yourself.')+
- '</div><section id="prRecipeMatches" tabindex="-1" aria-label="Recipe search results">'+(state.recipeSearching?'<div class="pr-empty" role="status"><h2>Finding recipes that match your ingredients…</h2><p>Looking through published recipes for your kitchen.</p></div>':'')+(state.recipeResultsReady?'<div class="pr-match-heading" role="status"><h2>We found '+matches.length+' matching recipe'+(matches.length===1?'':'s')+'</h2><p>'+esc(state.recipeCollectionFallback?'All recipes — expanded search':state.recipeCollection==='everyday'?'Everyday favorites':'All recipes')+' · '+esc(state.pantryText)+'</p>'+button('Change ingredients or collection','editPantry','','secondary')+'</div>'+(state.recipeCollectionFallback?note('No everyday favorites fit this search. These options come from All Recipes and still use your ingredients.'): '')+(matches.some(m=>m.matched_count/m.required_count<0.5)?note('A few things to buy: some options use part of your pantry and need up to three more ingredients. Each card lists exactly what is missing.'): '')+recipeRoundView()+matches.map(m=>'<button type="button" class="card pr-recipe-match" data-pro-action="matchedRecipe" data-value="'+esc(m.recipe.id)+'"><span class="pr-eyebrow">'+(m.matched_count/m.required_count<0.5?'A FEW THINGS TO BUY · YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':m.missing.length?'YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':'YOU HAVE EVERYTHING')+'</span><strong>'+esc(m.recipe.name)+'</strong><span>'+esc(recipeCourses[m.recipe.course]||m.recipe.category)+'</span><span class="pr-have">Have: '+esc(m.used.join(', '))+'</span><span class="pr-missing">'+(m.missing.length?'Missing '+m.missing.length+': '+esc(m.missing.join(' · ')):'You have everything listed—check quantities.')+'</span>'+(m.unused.length?'<small>Not used: '+esc(m.unused.join(', '))+'</small>':'')+'<b>See recipe ↗</b></button>').join('')+(!matches.length?'<div class="pr-empty"><h3>No close matches yet.</h3><p>No published recipes fit yet, including options needing up to three more ingredients. Add kitchen ingredients, try another category, or try All recipes.</p></div>':''):'')+
+ return (state.recipeError?'<p role="alert" class="pr-feedback">'+esc(state.recipeError)+'</p>':'')+'<div class="pr-pantry-form"'+(state.recipeResultsReady||state.recipeSearching?' hidden':'')+'><div class="pr-recipe-intro"><span class="pr-eyebrow">COOK AT HOME</span><h2>Your ingredients.<br>Tonight’s dinner.</h2><p>What’s in your kitchen? List your ingredients and we’ll find published, reviewed recipes that fit.</p></div>'+field('Tell us what you have','prPantry','<textarea id="prPantry" rows="4" maxlength="2500" aria-describedby="prPantryHelp" placeholder="I have chicken, rice, broccoli, cheddar, milk and butter…">'+esc(state.pantryText)+'</textarea>')+'<p id="prPantryHelp" class="pr-note">Type ingredient names naturally, or separate them with commas or new lines. Review the names below before searching. Up to 40 names; check quantities and preparation.</p><div id="prPantryParsed" class="pr-pantry-parsed" role="status" aria-live="polite">'+pantryPreview()+'</div>'+'<div class="pr-pantry-options"><label><input id="prStaples" type="checkbox"'+(state.assumeStaples?' checked':'')+'>I also have water, salt and black pepper</label></div>'+field('Recipe category','prCategory',recipeCourseSelect())+button(state.recipeSearching?'Finding your recipes…':'FIND MY RECIPES','findRecipes','','primary')+button('Choose a restaurant instead','restaurants','','linkbtn')+note('Recipes are not allergy- or medical-diet screened. Check every ingredient and preparation step yourself.')+
+ '</div><section id="prRecipeMatches" tabindex="-1" aria-label="Recipe search results">'+(state.recipeSearching?'<div class="pr-empty" role="status"><h2>Finding recipes that match your ingredients…</h2><p>Looking through published recipes for your kitchen.</p></div>':'')+(state.recipeResultsReady?'<div class="pr-match-heading" role="status"><h2>We found '+matches.length+' matching recipe'+(matches.length===1?'':'s')+'</h2><p>'+'Reviewed recipe collection'+' · '+esc(state.pantryText)+'</p>'+button('Change ingredients or collection','editPantry','','secondary')+'</div>'+(state.recipeCollectionFallback?note('No everyday favorites fit this search. These options come from All Recipes and still use your ingredients.'): '')+(matches.some(m=>m.match_tier==='shopping')?note('Shopping-list ideas use several key ingredients you have, but require four or more additional ingredients. Only ready or close matches are eligible for Run It.'): '')+recipeRoundView()+matches.map(m=>'<button type="button" class="card pr-recipe-match" data-pro-action="matchedRecipe" data-value="'+esc(m.recipe.id)+'"><span class="pr-eyebrow">'+(m.match_tier==='shopping'?'SHOPPING LIST · YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':m.missing.length?'YOU HAVE '+m.matched_count+' OF '+m.required_count+' INGREDIENTS':'YOU HAVE EVERYTHING')+'</span><strong>'+esc(m.recipe.name)+'</strong><span>'+esc(recipeCourses[m.recipe.course]||m.recipe.category)+'</span><span class="pr-have">Have: '+esc(m.used.join(', '))+'</span><span class="pr-missing">'+(m.missing.length?'Missing '+m.missing.length+': '+esc(m.missing.join(' · ')):'You have everything listed—check quantities.')+'</span>'+(m.unused.length?'<small>Not used: '+esc(m.unused.join(', '))+'</small>':'')+'<b>See recipe ↗</b></button>').join('')+(!matches.length?'<div class="pr-empty"><h3>No close matches yet.</h3><p>No reviewed recipes match enough key ingredients. Add specific ingredients (such as chicken breast, rice or cheddar), or choose another dish category.</p></div>':''):'')+
  '</section>'+ (state.savedRecipes.length?'<h3 class="pr-label">Your saved recipes</h3><div class="pr-group">'+state.savedRecipes.map(r=>row(r.name,r.category,'recipe',r.id)).join('')+'</div>':'');
 }
 function isStandaloneRecipe(recipe){
  return /^(sauce|condiment|dressing|marinade|spice mix|seasoning|spread|dip|syrup)s?$/.test(norm(recipe.category))||
    /(?:^| )(?:pizza sauce|pasta sauce|salad dressing)(?: from scratch)?$/.test(norm(recipe.name));
-}
-function diverseRecipeMatches(matches,everyday=false){
- const eligible=matches.filter(m=>m.recipe&&(state.category==='all'||(state.category==='meals'?mealCourses.has(m.recipe.course):m.recipe.course===state.category))&&Array.isArray(m.missing)&&m.required_count>0&&m.matched_count>0&&(m.matched_count/m.required_count>=0.5||m.missing.length<=3));
- const families=[
-  ['scrambled eggs',/scrambl.*eggs?|eggs?.*scrambl/],['omelet',/omelett?e?|frittata/],
-  ['pancakes',/pancakes?|crepes?/],['fried rice',/fried rice/],['chicken and rice',/arroz con pollo|chicken.*rice|rice.*chicken/],
-  ['macaroni and cheese',/macaroni.*cheese|mac and cheese/],['creamy pasta',/alfredo|carbonara|creamy.*pasta/],
-  ['pasta with tomato',/spaghetti|bolognese|marinara/],['baked potato',/baked potato|potato gratin|scalloped potato/],
-  ['potato skillet',/hash brown|potato hash/],['mashed potato',/mashed potato/],
-  ['roast chicken',/roast chicken|roasted chicken|baked chicken/],['fried chicken',/fried chicken|chicken tender/]
- ];
- const ids=new Set(),titles=new Set(),sources=new Set(),limitedFamilies=new Map(),tiers=new Map();
- for(const match of eligible){
-  const r=match.recipe,title=norm(r.name);
-  let source='';try{const u=new URL(r.original_source_url||r.source_url);source=u.hostname+u.pathname.replace(/\/$/,'');}catch{}
-  if(ids.has(r.id)||titles.has(title)||(source&&sources.has(source)))continue;
-  const family=families.find(([,pattern])=>pattern.test(title))?.[0]||norm(r.category)||'other';
-  const count=limitedFamilies.get(family)||0;
-  if((family==='scrambled eggs'&&count>=1)||(family==='omelet'&&count>=2))continue;
-  limitedFamilies.set(family,count+1);ids.add(r.id);titles.add(title);if(source)sources.add(source);
-  const tier=match.match_tier|| (match.missing.length===0?'ready':match.matched_count/match.required_count>=0.5?'close':'shopping');
-  if(!tiers.has(tier))tiers.set(tier,new Map());
-  const group=tiers.get(tier);
-  if(!group.has(family))group.set(family,[]);
-  group.get(family).push(match);
- }
- const ordered=[];
- for(const groups of tiers.values()){
-  while([...groups.values()].some(queue=>queue.length)){
-   for(const queue of groups.values())if(queue.length)ordered.push(queue.shift());
-  }
- }
- return ordered.slice(0,30);
 }
 async function findPantryRecipes(){
  if(!access||state.recipeSearching)return;const input=screen.querySelector('#prPantry');if(input)state.pantryText=input.value;
@@ -534,13 +515,11 @@ async function findPantryRecipes(){
  if(!pantry.length||pantry.length>40||pantry.some(x=>x.length<2||x.length>60||!/[a-z]/i.test(x))){toast('Enter 1 to 40 ingredient names, separated by commas. Each can be 2 to 60 characters.');return;}
  invalidateRecipeRound();const e=epoch,id=user()?.id,request=++state.recipeRequest;state.recipeError='';state.recipeSearching=true;state.recipeResultsReady=false;render();screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});const button=screen.querySelector('[data-pro-action="findRecipes"]');if(button)button.disabled=true;
  try{
-  const key=JSON.stringify([state.recipeCollection,state.category,state.assumeStaples,[...pantry].sort()]);
-  const cached=recipeCache.get(key);
-  const r=cached&&Date.now()-cached.at<300000?{data:cached.data}:await client().rpc('match_pro_pantry_recipes_v5',{p_collection:state.recipeCollection,p_pantry:pantry,p_require_all:false,p_assume_staples:state.assumeStaples,p_category:state.category,p_limit:30});
-  if(access&&e===epoch&&id===user()?.id&&request===state.recipeRequest&&!r.error){recipeCache.set(key,{at:Date.now(),data:r.data});if(recipeCache.size>6)recipeCache.delete(recipeCache.keys().next().value);}
-  if(e!==epoch||id!==user()?.id||request!==state.recipeRequest)return;if(r.error)throw Error('Recipe matching is unavailable. Your ingredients are still here—please try again.');
-  state.recipeMatches=diverseRecipeMatches(Array.isArray(r.data?.matches)?r.data.matches:[],state.recipeCollection==='everyday');
- state.recipeCollectionFallback=!!r.data?.collection_fallback;state.recipeMatchCount=Number(r.data?.count)||0;state.recipeResultsReady=true;
+  const engine=root.TableRecCuratedRecipes;
+  if(!engine)throw Error('Curated recipe catalog could not load. Please reopen the app.');
+  if(e!==epoch||id!==user()?.id||request!==state.recipeRequest)return;
+  state.recipeMatches=engine.match(pantry,{category:state.category,assumeStaples:state.assumeStaples});
+  state.recipeCollectionFallback=false;state.recipeMatchCount=state.recipeMatches.length;state.recipeResultsReady=true;
  }catch(err){if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeError=err.message;}}
  finally{if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeSearching=false;if(view==='recipes'){render();if(state.recipeError){toast(state.recipeError);}screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});}}}
 }
@@ -555,7 +534,7 @@ function recipeSource(r){
 }
 function recipeView(){
  const r=state.recipe?.id===detail?state.recipe:state.savedRecipes.find(x=>x.id===detail);if(!r)return recipesView();
- return '<div class="pr-eyebrow">'+esc(r.category)+' · '+esc(r.time_text||'See recipe for timing')+'</div>'+heading(r.name,r.servings_text?'Serves '+r.servings_text:'Review quantities before cooking')+recipeSource(r)+note('Check suitability for your own needs before cooking. Matches compare ingredient names, not quantities or prepared forms.')+(r.pantry_match?'<div class="card"><h3>From your kitchen</h3><p>Matched '+r.pantry_match.matched_count+' of '+r.pantry_match.required_count+' required ingredient names.</p><p>'+esc(r.pantry_match.missing.length?'Still needed: '+r.pantry_match.missing.join(' · '):'Check that you have the listed amounts and prepared forms.')+'</p>'+note('Optional ingredients are listed in the full recipe below.')+'</div>':'')+'<h3 class="pr-label">Ingredients</h3><div class="pr-group">'+(r.ingredients||[]).map(x=>'<div class="pr-detail">'+esc(x)+'</div>').join('')+'</div><h3 class="pr-label">Method</h3><div class="pr-group">'+(r.steps||[]).map((x,i)=>'<div class="pr-method"><b>'+(i+1)+'</b><p>'+esc(x)+'</p></div>').join('')+'</div>'+(r.notes?.length?note(r.notes.join(' ')):'')+button(r.generated?'Back to pantry ideas':'Back to ingredient matches','again','','primary')+button(state.savedRecipes.some(x=>x.id===r.id)?'Saved to your recipes':'Save recipe','saveRecipe',r.id,'primary');
+ return '<div class="pr-eyebrow">'+esc(r.category)+' · '+esc(r.time_text||'See recipe for timing')+'</div>'+heading(r.name,r.servings_text?'Serves '+r.servings_text:'Review quantities before cooking')+recipeSource(r)+note('Check suitability for your own needs before cooking. Matches compare ingredient names, not quantities or prepared forms.')+(r.pantry_match?'<div class="card"><h3>From your kitchen</h3><p>Matched '+r.pantry_match.matched_count+' of '+r.pantry_match.required_count+' required ingredient names.</p><p>'+esc(r.pantry_match.missing.length?'Still needed: '+r.pantry_match.missing.join(' · '):'Check that you have the listed amounts and prepared forms.')+'</p>'+note('Check the original recipe for ingredient forms, quantities and optional ingredients.')+'</div>':'')+'<h3 class="pr-label">'+(r.source_kind==='public_recipe_reference'?'Ingredient checklist':'Ingredients')+'</h3><div class="pr-group">'+(r.ingredients||[]).map(x=>'<div class="pr-detail">'+esc(x)+'</div>').join('')+'</div>'+(r.source_kind==='public_recipe_reference'?note('Open the original recipe above for step-by-step instructions and exact measurements.'):'<h3 class="pr-label">Method</h3><div class="pr-group">'+(r.steps||[]).map((x,i)=>'<div class="pr-method"><b>'+(i+1)+'</b><p>'+esc(x)+'</p></div>').join('')+'</div>')+(r.notes?.length?note(r.notes.join(' ')):'')+button(r.generated?'Back to pantry ideas':'Back to ingredient matches','again','','primary')+button(state.savedRecipes.some(x=>x.id===r.id)?'Saved to your recipes':'Save recipe','saveRecipe',r.id,'primary');
 }
 function aboutView(){return heading(access?'Your Pro access is active':'TableRec Pro','Happy Hour Locator and Cook at Home')+note('$2.99 per month. First Round members receive complimentary Pro access. Restaurant Run It remains free. Membership purchases are currently closed.');}
 function lockedView(){return '<div class="pr-empty">'+icon('needs')+'<h2>A little more with Pro.</h2><p>Discover specials and find your next home-cooked favorite. Membership purchases are not open yet. You have not been charged.</p>'+button('Membership details','go','about','primary')+'</div>';}
@@ -614,12 +593,11 @@ async function loadAccount(force=false){
  await resolveEntitlement(force);
  if(epoch!==e||user()?.id!==id)return;
  if(!access&&openedFromEntry&&screen?.classList.contains('active')){view='about';detail=null;}
- if(access){const results=await Promise.all([
- c.from('pro_notebooks').select('document,revision').eq('user_id',id).maybeSingle(),c.rpc('pro_recipe_summary')]);
- if(epoch!==e||user()?.id!==id)return;if(results.some(r=>r.error))throw Error('Some account data could not load. Try again.');
- const [book,summary]=results;const doc=book.data?.document||{};revision=book.data?.revision||0;saveConflict=false;
+ if(access){const book=await c.from('pro_notebooks').select('document,revision').eq('user_id',id).maybeSingle();
+ if(epoch!==e||user()?.id!==id)return;if(book.error)throw Error('Some account data could not load. Try again.');
+ const doc=book.data?.document||{};revision=book.data?.revision||0;saveConflict=false;
  state.savedDeals=Array.isArray(doc.savedDeals)?doc.savedDeals:[];state.savedRecipes=Array.isArray(doc.savedRecipes)?doc.savedRecipes:[];state.trip=doc.trip||state.trip;state.journal=Array.isArray(doc.journal)?doc.journal:[];
- state.recipeSummary=summary.data||{count:0,categories:[]};
+ state.recipeSummary={count:root.TableRecCuratedRecipes?.catalog.length||0,categories:[]};
  }loaded=true;updateEntries();
  }catch(err){if(epoch===e)errorText=err.message;}finally{if(epoch===e){loading=false;loadPromise=null;render();}}})();return loadPromise;
 }
