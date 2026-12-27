@@ -136,7 +136,7 @@ root.addEventListener('resize',syncProViewport);
 document.addEventListener('focusin',syncProViewport);
 document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
 function clear(){
- catalogAt=0;catalogPromise=null;recipeCache.clear();clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;entitlementPromise=null;entitlementCheckedAt=0;entitlementRetryAt=0;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ clearHappyCatalog();recipeCache.clear();clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;entitlementPromise=null;entitlementCheckedAt=0;entitlementRetryAt=0;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
  const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
  document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>{entryObserver?.unobserve(n);n.remove();});clearing=false;
 }
@@ -278,7 +278,7 @@ function filteredHappyDeals(){
 }
 function withinHappyBounds(d,b){return d.latitude>=b.south&&d.latitude<=b.north&&(b.west<=b.east?d.longitude>=b.west&&d.longitude<=b.east:d.longitude>=b.west||d.longitude<=b.east);}
 function cleanHappyOffer(value){return String(value||'').split(/\b(?:Menu\s+Apply|Apply\s*[-–]\s*Staff|Apply\s*[-–]\s*Managers|Careers|Catering\s*&\s*Parties)\b/i)[0].trim();}
-function happyCards(){const deals=filteredHappyDeals();return deals.map((d,i)=>'<button type="button" id="prDeal-'+esc(d.id)+'" class="card pr-deal pr-deal-card" data-pro-action="happyDetail" data-value="'+esc(d.id)+'"><span class="pr-eyebrow">'+(i+1)+(d.discovered?' · WEBSITE REPORT':' · HAPPY HOUR')+(d.distance===null?'':' · '+d.distance.toFixed(1)+' MI')+'</span><strong class="pr-deal-name">'+esc(d.name)+'</strong><span class="pr-deal-summary">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</span><small class="pr-deal-address">'+esc(d.address)+'</small><b class="pr-deal-cta">See times & specials ↗</b></button>').join('')+(!deals.length?'<div class="pr-empty"><h2>No current specials saved here yet.</h2><p>'+(state.happyDiscoveryBusy?'Refreshing the shared specials catalog.':state.happyDiscovery?'No current sourced specials are saved in this map area. Coverage is still expanding.':'Move the map to explore saved specials. Coverage is still expanding.')+'</p></div>':'');}
+function happyCards(){const deals=filteredHappyDeals();return deals.map((d,i)=>'<button type="button" id="prDeal-'+esc(d.id)+'" class="card pr-deal pr-deal-card" data-pro-action="happyDetail" data-value="'+esc(d.id)+'"><span class="pr-eyebrow">'+(i+1)+(d.discovered?' · WEBSITE REPORT':' · HAPPY HOUR')+(d.distance===null?'':' · '+d.distance.toFixed(1)+' MI')+'</span><strong class="pr-deal-name">'+esc(d.name)+'</strong><span class="pr-deal-summary">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</span><small class="pr-deal-address">'+esc(d.address)+'</small><b class="pr-deal-cta">See times & specials ↗</b></button>').join('')+(!deals.length?'<div class="pr-empty"><h2>'+(state.happyDiscoveryBusy?'Loading specials…':state.happyDiscovery?.error?'Could not load specials':state.happyDiscovery?.message?.startsWith('Zoom')?'Explore a smaller area':'No current specials saved here yet.')+'</h2><p>'+(state.happyDiscoveryBusy?'Refreshing the shared specials catalog.':esc(state.happyDiscovery?.error||state.happyDiscovery?.message||'Move the map to explore saved specials. Coverage is still expanding.'))+'</p></div>':'');}
 function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).map(a=>'<p class="pr-note">'+esc(a.provider||'')+' <a href="'+safeUrl(a.providerUri)+'" target="_blank" rel="noopener noreferrer">Data provider ↗</a></p>').join('');}
 function happySearchView(){return button(state.happyDiscoveryBusy?'Refreshing…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Refreshing saved specials…':'Move the map to explore saved specials.'))+'</p>';}
 function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
@@ -296,23 +296,85 @@ function pauseHappySearch(message,retry){
  happyPauseMessage=message;happyManualRetryAt=Date.now()+60000;
  happyRatePauseUntil=retry===null?Infinity:Date.now()+1000*Math.min(3600,Math.max(1,retry||60));
 }
-let catalogAt=0,catalogPromise=null;
-const recipeCache=new Map();
-async function discoverHappy(more,manual=false){
- if(!access||view!=='happy'||catalogPromise)return;
- const e=epoch,id=user()?.id;
- const current=()=>epoch===e&&user()?.id===id&&access;
- if(Date.now()-catalogAt<300000){state.happyDiscovery={message:'Saved specials are up to date.'};updateHappyViewport();paintHappySearch();return;}
- state.happyDiscoveryBusy=true;paintHappySearch();
- const request=(async()=>{try{
-  const r=await client().from('happy_hour_offers').select('*').eq('active',true).gte('expires_on',new Date().toISOString().slice(0,10));
-  if(!current())return;if(r.error)throw Error('Saved specials could not refresh.');
-  DEALS=r.data||[];catalogAt=Date.now();state.happyDiscovery={message:'Saved specials refreshed.'};
- }catch(err){if(current())state.happyDiscovery={error:err.message};}
- finally{if(current()){state.happyDiscoveryBusy=false;if(view==='happy'){updateHappyViewport();paintHappySearch();}}}})();
- catalogPromise=request;try{await request;}finally{if(catalogPromise===request)catalogPromise=null;}
-}
-function happyView(){return '<p class="pr-note">Move the map to explore. The list and confirmed catalog pins update as you move. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Map controls</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
+// Shared bounded catalog reads; no external discovery or paid Places queries.
+ const HAPPY_LIMIT=200,HAPPY_CACHE_LIMIT=8;
+ const happyCatalogCache=new Map(),happyCatalogPending=new Map(),recipeCache=new Map();
+ let happyCatalogGeneration=0;
+ function clearHappyCatalog(){happyCatalogGeneration++;happyCatalogCache.clear();happyCatalogPending.clear();DEALS=[];}
+ function happyAreaKey(b){return b?[b.south,b.west,b.north,b.east].map(n=>Number(n).toFixed(5)).join(':'):'';}
+ function happyLongitudeSpan(b){return b.east>=b.west?b.east-b.west:360+b.east-b.west;}
+ function happyAreaValid(b){return !!b&&[b.north,b.south,b.east,b.west].every(Number.isFinite)&&b.north<=90&&b.south>=-90&&b.north>b.south&&Math.abs(b.west)<=180&&Math.abs(b.east)<=180&&happyLongitudeSpan(b)>0;}
+ function happyAreaTooWide(b){return !happyAreaValid(b)||b.north-b.south>3||happyLongitudeSpan(b)>5;}
+ function happyWrap(n){return ((n+180)%360+360)%360-180;}
+ function happyPaddedArea(b){
+  const lat=(b.north-b.south)*.2,lng=happyLongitudeSpan(b)*.2;
+  return {south:Math.max(-90,b.south-lat),north:Math.min(90,b.north+lat),west:happyWrap(b.west-lng),east:happyWrap(b.east+lng)};
+ }
+ function happyAreaContains(outer,inner){
+  if(!happyAreaValid(outer)||!happyAreaValid(inner)||outer.south>inner.south||outer.north<inner.north)return false;
+  const offset=((inner.west-outer.west)%360+360)%360;
+  return offset+happyLongitudeSpan(inner)<=happyLongitudeSpan(outer)+1e-9;
+ }
+ function happyCachedArea(area,now=Date.now()){
+  for(const [key,entry] of [...happyCatalogCache].reverse()){
+   if(now-entry.at>(entry.rows.length?300000:60000)){happyCatalogCache.delete(key);continue;}
+   if(entry.truncated?key===happyAreaKey(area):happyAreaContains(entry.bounds,area)){
+    happyCatalogCache.delete(key);happyCatalogCache.set(key,entry);return entry;
+   }
+  }
+  return null;
+ }
+ function happyQueryArea(c,area,today){
+  let q=c.from('happy_hour_offers').select('*').eq('active',true).gte('expires_on',today)
+   .gte('latitude',area.south).lte('latitude',area.north);
+  q=area.west<=area.east?q.gte('longitude',area.west).lte('longitude',area.east):q.or('longitude.gte.'+area.west+',longitude.lte.'+area.east);
+  return q.order('id',{ascending:true}).limit(HAPPY_LIMIT+1);
+ }
+ function happyRequestBounds(){
+  if(happyAreaValid(state.happyBounds))return state.happyBounds;
+  const p=locationPoint(state.happyCenter||browseCoords())||{latitude:30.508,longitude:-97.75};
+  return {south:Math.max(-90,p.latitude-.2),north:Math.min(90,p.latitude+.2),west:happyWrap(p.longitude-.25),east:happyWrap(p.longitude+.25)};
+ }
+ function happyCatalogRead(c,area){
+  const key=happyAreaKey(area),generation=happyCatalogGeneration;
+  if(happyCatalogPending.has(key))return happyCatalogPending.get(key);
+  const request=(async()=>{
+   let bounds=happyPaddedArea(area),today=new Date().toISOString().slice(0,10);
+   let r=await happyQueryArea(c,bounds,today);
+   if(r.error)throw Error('Saved specials could not refresh. Please try again.');
+   if((r.data||[]).length>HAPPY_LIMIT){bounds=area;r=await happyQueryArea(c,bounds,today);if(r.error)throw Error('Saved specials could not refresh. Please try again.');}
+   const rows=r.data||[],entry={bounds,rows:rows.slice(0,HAPPY_LIMIT),truncated:rows.length>HAPPY_LIMIT,at:Date.now()};
+   if(generation===happyCatalogGeneration){
+    happyCatalogCache.set(key,entry);
+    while(happyCatalogCache.size>HAPPY_CACHE_LIMIT)happyCatalogCache.delete(happyCatalogCache.keys().next().value);
+   }
+   return entry;
+  })();
+  happyCatalogPending.set(key,request);
+  const cleanup=()=>{if(happyCatalogPending.get(key)===request)happyCatalogPending.delete(key);};
+  request.then(cleanup,cleanup);return request;
+ }
+ function paintHappyCatalog(){
+  if(view!=='happy')return;
+  if(happyMap)updateHappyViewport();else{const list=screen?.querySelector('#prHappyResults');if(list)list.innerHTML=happyCards();}
+  paintHappySearch();
+ }
+ async function discoverHappy(more,manual=false){
+  if(!access||view!=='happy')return;
+  const area=happyRequestBounds(),key=happyAreaKey(area),e=epoch,id=user()?.id,version=happyMapVersion,serial=++state.happyDiscoveryRequest;
+  const current=()=>epoch===e&&user()?.id===id&&access&&view==='happy'&&version===happyMapVersion&&serial===state.happyDiscoveryRequest&&happyAreaKey(happyRequestBounds())===key;
+  if(happyAreaTooWide(area)){DEALS=[];state.happyDiscoveryBusy=false;state.happyDiscovery={message:'Zoom in to see saved Happy Hours in a city or neighborhood.'};paintHappyCatalog();return;}
+  const cached=happyCachedArea(area);
+  if(!cached){state.happyDiscoveryBusy=true;state.happyDiscovery=null;paintHappyCatalog();}
+  try{
+   const entry=cached||await happyCatalogRead(client(),area);
+   if(!current())return;
+   DEALS=entry.rows;const count=filteredHappyDeals().length;
+   state.happyDiscovery={message:entry.truncated?'Showing up to '+HAPPY_LIMIT+' specials; zoom in for additional results.':count?count+' sourced specials in this map area.':'No current sourced specials saved in this area yet.'};
+  }catch(err){if(current())state.happyDiscovery={error:err.message};}
+  finally{if(current()){state.happyDiscoveryBusy=false;paintHappyCatalog();}}
+ }
+ function happyView(){return '<p class="pr-note">Move the map to explore. The list and confirmed catalog pins update as you move. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Map controls</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
  '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="pr-map-loading" role="status">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling.');}
 function happyDetailView(){const d=DEALS.find(d=>d.id===detail);if(!d)return happyView();if(d.discovered)return '<div class="pr-eyebrow">AUTOMATIC WEBSITE REPORT · CONFIRM WITH VENUE</div>'+heading(d.name,d.address)+'<div class="card pr-offer-panel"><h3>Published hours & specials</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+note('Website text found '+d.checked_on+'. This is not a confirmation that the offer is available today. Check dates, restrictions and the exact location before traveling.')+button('Get directions','directions',d.id,'secondary')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>'+happyProviders(d.attributions)+note('Venue information: Google Maps. Automatically found reports are temporary and cannot yet be saved.');return '<div class="pr-eyebrow">HAPPY HOUR · RESTAURANT DETAILS</div>'+heading(d.name,d.address)+'<div class="card pr-schedule-panel"><h3 class="pr-label">Happy Hour times</h3>'+d.schedule.map(s=>'<div class="pr-detail"><strong>'+esc(s.days.map(n=>DAY[n-1]).join(' · '))+'</strong><p>'+clock(s.start)+'–'+clock(s.end)+'</p></div>').join('')+note('Local restaurant time · '+d.timezone)+(d.closed_dates?.length?note('Published closure dates: '+d.closed_dates.join(', ')):'')+'</div><div class="card pr-offer-panel"><h3 class="pr-label">Specials & restrictions</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+button(state.savedDeals.includes(d.id)?'Saved special':'Save special','deal',d.id,'primary')+button('Get directions','directions',d.id,'secondary')+note('Source checked '+d.checked_on+'. Schedules, availability and prices can change; confirm with the restaurant.')+(d.phone?'<a class="secondary pr-website-action" href="tel:'+esc(d.phone.replace(/[^+0-9]/g,''))+'">Call '+esc(d.phone)+'</a>':'')+'<a class="secondary pr-website-action" href="'+safeUrl(d.venue_url||d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>';}
 let happySnapshotTrigger=null,happySnapshotOverflow=null,happySnapshotBackground=[];
@@ -345,7 +407,7 @@ function closeHappySnapshot(restore=true){
  screen?.querySelectorAll('.pr-selected').forEach(b=>b.classList.remove('pr-selected'));
  if(restore){const target=happySnapshotTrigger?.isConnected?happySnapshotTrigger:screen?.querySelector('#prHappyMap');target?.focus?.({preventScroll:true});}happySnapshotTrigger=null;
 }
-function disposeHappyMap(){if(happyAbort){happyAbort.abort();happyAbort=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;}happyMapVersion++;clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=null;happyDiscoveryTimer=null;happyMapListener?.remove?.();happyMapListener=null;for(const marker of happyMarkers)marker.setMap?.(null);happyMarkers=[];happyMarkerKey='';happyMap?.dispose?.();happyMap=null;}
+function disposeHappyMap(){state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;if(happyAbort){happyAbort.abort();happyAbort=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;}happyMapVersion++;clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=null;happyDiscoveryTimer=null;happyMapListener?.remove?.();happyMapListener=null;for(const marker of happyMarkers)marker.setMap?.(null);happyMarkers=[];happyMarkerKey='';happyMap?.dispose?.();happyMap=null;}
 function happyBoundsFromMap(map,host){
  const b=map.getBounds?.();if(b){const ne=b.getNorthEast(),sw=b.getSouthWest();return {north:ne.lat(),east:ne.lng(),south:sw.lat(),west:sw.lng()};}
  // The existing native HTTPS bridge publishes idle center/zoom. Its flat north-up
@@ -362,7 +424,9 @@ function updateHappyViewport(version=happyMapVersion){
  const host=screen?.querySelector('#prHappyMap'),map=happyMap;if(version!==happyMapVersion||!map||!host||view!=='happy')return;
  const c=map.getCenter();if(!Number.isFinite(c.lat())||!Number.isFinite(c.lng()))return;
  const nextBounds=happyBoundsFromMap(map,host);
+ const changed=happyAreaKey(state.happyBounds)!==happyAreaKey(nextBounds);
  state.happyCenter={latitude:c.lat(),longitude:c.lng()};state.happyZoom=map.getZoom?.()||11;state.happyBounds=nextBounds;
+ if(changed){state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;state.happyDiscovery=null;}
  paintHappySearch();const list=screen.querySelector('#prHappyResults');if(list)list.innerHTML=happyCards();const discovery=screen.querySelector('#prHappyDiscovery');if(discovery){discovery.innerHTML=happyDiscoveryView();discovery.querySelectorAll('button').forEach(button=>button.disabled=state.happyDiscoveryBusy);}
  const visible=filteredHappyDeals();const markerKey=visible.map(d=>[d.id,d.latitude,d.longitude,d.name].join(':')).join('|');
  if(markerKey!==happyMarkerKey){happyMarkerKey=markerKey;
@@ -370,10 +434,10 @@ function updateHappyViewport(version=happyMapVersion){
  for(const [i,d] of visible.entries()){
   const m=new root.google.maps.Marker({map,position:{lat:+d.latitude,lng:+d.longitude},title:d.name,label:String(i+1)});happyMarkers.push(m);m.addListener('click',()=>{if(version===happyMapVersion)openHappySnapshot(d.id);});
  }}
- const status=screen.querySelector('#prMapStatus');if(status)status.textContent=filteredHappyDeals().length+' sourced specials in this map area. List updates after you stop moving the map.';
+ const status=screen.querySelector('#prMapStatus');if(status)status.textContent=state.happyDiscoveryBusy?'Loading saved specials in this area…':state.happyDiscovery?.error||state.happyDiscovery?.message||'Loading this area…';
 }
 function queueHappyViewport(version){clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=setTimeout(()=>{updateHappyViewport(version);queueHappyAutoDiscovery(version);},180);}
-function queueHappyAutoDiscovery(version){clearTimeout(happyDiscoveryTimer);/* Viewport changes filter the existing shared catalog, without paid searches. */}
+function queueHappyAutoDiscovery(version){clearTimeout(happyDiscoveryTimer);happyDiscoveryTimer=setTimeout(()=>{if(version===happyMapVersion)void discoverHappy(false);},350);}
 async function mountHappyMap(){
  const host=document.getElementById('prHappyMap'),version=happyMapVersion;if(!host)return;
  try{
@@ -385,7 +449,7 @@ async function mountHappyMap(){
    const receive=map.receive.bind(map);map.receive=msg=>{receive(msg);if(msg.event==='state'&&msg.center)queueHappyViewport(version);};
   }else happyMapListener=map.addListener?.('idle',()=>queueHappyViewport(version));
   await map.ready;if(version!==happyMapVersion)return;updateHappyViewport(version);queueHappyAutoDiscovery(version);
- }catch{if(host.isConnected&&version===happyMapVersion){host.innerHTML='<div class="pr-empty"><h3>Map unavailable right now</h3><p>You can still open specials from the list.</p></div>';const status=screen.querySelector('#prMapStatus');if(status)status.textContent='Showing saved browsing-area results.';}}
+ }catch{if(host.isConnected&&version===happyMapVersion){host.innerHTML='<div class="pr-empty"><h3>Map unavailable right now</h3><p>You can still open specials from the list.</p></div>';const status=screen.querySelector('#prMapStatus');if(status)status.textContent='Showing saved browsing-area results.';void discoverHappy(false);}}
 }
 function recipesView(){return libraryRecipesView();}
 function pantryParsed(text){return root.TableRecPantryInput?.parse(text)||{ingredients:[],unknown:[],unavailable:true};}
@@ -526,13 +590,13 @@ function resolveEntitlement(force=false){
   const wasEntitled=access;
   access=result.data;entitlementKnown=true;entitlementCheckedAt=Date.now();entitlementRetryAt=0;
   if(wasEntitled&&!access){
-   loaded=false;DEALS=[];catalogAt=0;recipeCache.clear();invalidateRecipeRound();
+   loaded=false;clearHappyCatalog();recipeCache.clear();invalidateRecipeRound();
    if(screen?.classList.contains('active')&&!loading)render();
   }
   return access;
  }).catch(error=>{
   if(!current())return false;
-  entitlementKnown=false;access=false;loaded=false;
+  entitlementKnown=false;access=false;loaded=false;clearHappyCatalog();
   entitlementRetryAt=Date.now()+60_000;
   if(screen?.classList.contains('active')&&!loading){errorText=error.message;render();}
   throw error;
@@ -551,12 +615,11 @@ async function loadAccount(force=false){
  if(epoch!==e||user()?.id!==id)return;
  if(!access&&openedFromEntry&&screen?.classList.contains('active')){view='about';detail=null;}
  if(access){const results=await Promise.all([
- c.from('pro_notebooks').select('document,revision').eq('user_id',id).maybeSingle(),c.rpc('pro_recipe_summary'),
- c.from('happy_hour_offers').select('*').eq('active',true).gte('expires_on',new Date().toISOString().slice(0,10))]);
+ c.from('pro_notebooks').select('document,revision').eq('user_id',id).maybeSingle(),c.rpc('pro_recipe_summary')]);
  if(epoch!==e||user()?.id!==id)return;if(results.some(r=>r.error))throw Error('Some account data could not load. Try again.');
- const [book,summary,deals]=results;const doc=book.data?.document||{};revision=book.data?.revision||0;saveConflict=false;
+ const [book,summary]=results;const doc=book.data?.document||{};revision=book.data?.revision||0;saveConflict=false;
  state.savedDeals=Array.isArray(doc.savedDeals)?doc.savedDeals:[];state.savedRecipes=Array.isArray(doc.savedRecipes)?doc.savedRecipes:[];state.trip=doc.trip||state.trip;state.journal=Array.isArray(doc.journal)?doc.journal:[];
- state.recipeSummary=summary.data||{count:0,categories:[]};DEALS=deals.data||[];catalogAt=Date.now();
+ state.recipeSummary=summary.data||{count:0,categories:[]};
  }loaded=true;updateEntries();
  }catch(err){if(epoch===e)errorText=err.message;}finally{if(epoch===e){loading=false;loadPromise=null;render();}}})();return loadPromise;
 }
