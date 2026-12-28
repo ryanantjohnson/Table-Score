@@ -1,6 +1,7 @@
 import { mkdir, readFile, copyFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import {installProCustomization} from './pro-customization-hooks.mjs';
 
 const nativeDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(nativeDirectory, '..');
@@ -46,14 +47,16 @@ if (build) {
 const proFiles = ['dining-sources.js', 'dining-evidence.js', 'pantry-input.js', 'pro-curated-recipes.js', 'pro-preview.js', 'pro-happy-hour.webp', 'pro-cook-at-home.webp'];
 await rm(resolve(webDirectory, 'pro-preview.html'), { force: true });
 for (const name of proFiles) await rm(resolve(webDirectory, name), { force: true });
+for (const name of ['app-pro-customize.js','app-pro-customize.css']) await rm(resolve(webDirectory,name),{force:true});
 if (process.env.TR_PRO_PILOT === '1') {
+  for (const name of ['app-pro-customize.js','app-pro-customize.css']) await copyFile(resolve(repositoryDirectory,name),resolve(webDirectory,name));
   for (const name of proFiles) await copyFile(resolve(nativeDirectory, name), resolve(webDirectory, name));
   const target = resolve(webDirectory, 'index.html');
   const html = await readFile(target, 'utf8');
-  const entry = '<script src="dining-sources.js"></script><script src="dining-evidence.js"></script><script src="pantry-input.js"></script><script src="pro-curated-recipes.js"></script><script src="pro-preview.js"></script>';
+  const entry = '<script src="dining-sources.js"></script><script src="dining-evidence.js"></script><script src="pantry-input.js"></script><script src="pro-curated-recipes.js"></script><script>window.TableRecProConfig=Object.freeze({showEntry:true,purchasesEnabled:false,features:{customization:true},publicStylesEnabled:false});</script><script src="app-pro-customize.js"></script><script src="pro-preview.js"></script>';
   const flagged = html.replace('<script src="pro-config.js"></script>','').replace('<script src="app-pro.js"></script>','').replace('<head>', '<head>\n<script>window.tableRecProPreviewEnabled=true;</script>');
   if (!html.includes('</body>')) throw new Error('Cannot install Pro tester entry.');
-  await writeFile(target, flagged.replace('</body>', () => entry + '\n</body>'));
+  await writeFile(target, installProCustomization(flagged).replace('</body>', () => entry + '\n</body>'));
 }
 console.log('TableRec web bundle prepared in native/www.');
 
@@ -65,3 +68,4 @@ if (process.env.TR_PRO_PILOT !== '1') {
   await writeFile(proTarget,(await readFile(proTarget,'utf8')).replace('<script src="app-pro.js"></script>','<script src="pro-billing.js"></script>\n<script src="app-pro.js"></script>'));
   
 }
+
