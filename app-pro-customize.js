@@ -9,6 +9,8 @@ const choices=Object.freeze({
  accent:Object.freeze([['none','TableRec Orange'],['sage','Sage Green'],['berry','Vintage Burgundy'],['ocean','Ocean Blue'],['espresso','Espresso']]),
  animation:Object.freeze([['none','Classic'],['bounce','Pop'],['slide','Slide'],['glow','Spotlight']])
 });
+const BADGE_ART=Object.freeze({"royalty":"<ellipse cx=\"36\" cy=\"53\" rx=\"22\" ry=\"8\" fill=\"#F5EBDD\"/><ellipse cx=\"36\" cy=\"52\" rx=\"14\" ry=\"4\" fill=\"#D8CCBE\"/><path d=\"M17 23l11 8 8-16 8 16 11-8-5 23H22z\" fill=\"#F5B63E\" stroke=\"#AA7427\" stroke-width=\"2\" stroke-linejoin=\"round\"/><path d=\"M23 43h26v5H23z\" fill=\"#CF882C\"/><circle cx=\"36\" cy=\"35\" r=\"3\" fill=\"#A94948\"/><circle cx=\"17\" cy=\"22\" r=\"3\" fill=\"#FFD675\"/><circle cx=\"36\" cy=\"14\" r=\"3\" fill=\"#FFD675\"/><circle cx=\"55\" cy=\"22\" r=\"3\" fill=\"#FFD675\"/>","connoisseur":"<ellipse cx=\"36\" cy=\"53\" rx=\"22\" ry=\"8\" fill=\"#F5EBDD\"/><ellipse cx=\"36\" cy=\"52\" rx=\"14\" ry=\"4\" fill=\"#D8CCBE\"/><path d=\"M26 13h20l3 15c1 9-5 16-13 16s-14-7-13-16z\" fill=\"#F8E6D7\" stroke=\"#A77A76\" stroke-width=\"2\"/><path d=\"M25 28h22c1 8-4 13-11 13s-12-5-11-13z\" fill=\"#893B4C\"/><path d=\"M36 43v9m-8 0h16\" stroke=\"#A77A76\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M30 17l-2 8\" stroke=\"#FFF9EF\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>","fine-taste":"<ellipse cx=\"36\" cy=\"36\" rx=\"24\" ry=\"24\" fill=\"#F5EBDD\"/><circle cx=\"36\" cy=\"36\" r=\"17\" fill=\"#DED1BE\"/><circle cx=\"36\" cy=\"36\" r=\"14\" fill=\"#F9F0E0\"/><g fill=\"none\" stroke=\"#A47B42\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M23 20v9c0 5 3 7 7 7l19 19M20 23l7 7m7-7v7M48 19c-11 6-14 13-8 19L24 55\"/><path d=\"M48 19l-8 19\"/></g>","flavor-chaser":"<path d=\"M38 10c4 7 4 11 2 17 6-3 8-6 9-12 8 9 11 19 5 29-5 8-15 11-23 7-12-5-12-16-3-28 0 5 2 9 5 10 3-6 1-14 5-23z\" fill=\"#FBA43B\"/><path d=\"M55 31c-4 15-16 29-37 29-4 0-7-2-7-4 16-2 19-10 21-19 3-10 13-13 23-6z\" fill=\"#E94C40\" stroke=\"#AF302D\" stroke-width=\"2\"/><path d=\"M55 31c1-6-1-10-5-13\" fill=\"none\" stroke=\"#459C59\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M38 37c-1 6-5 11-9 14\" stroke=\"#FFAA79\" stroke-width=\"3\" stroke-linecap=\"round\" fill=\"none\"/>","taste-explorer":"<circle cx=\"36\" cy=\"36\" r=\"25\" fill=\"#318EBC\" stroke=\"#26617F\" stroke-width=\"2\"/><circle cx=\"36\" cy=\"36\" r=\"20\" fill=\"#F5EBDD\"/><g stroke=\"#A5A5A0\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M36 17v4m0 30v4M17 36h4m30 0h4\"/></g><path d=\"M46 20l-6 20-14 12 6-20z\" fill=\"#E76A3E\"/><path d=\"M26 52l6-20 8 8z\" fill=\"#3B6A84\"/><path d=\"M43 18l-4 8m9-5-4 8m-6-13-4 8\" fill=\"none\" stroke=\"#E76A3E\" stroke-width=\"2.6\" stroke-linecap=\"round\"/><circle cx=\"36\" cy=\"36\" r=\"3\" fill=\"#FFF5DC\"/>","vip-table":"<ellipse cx=\"36\" cy=\"53\" rx=\"22\" ry=\"8\" fill=\"#F5EBDD\"/><ellipse cx=\"36\" cy=\"52\" rx=\"14\" ry=\"4\" fill=\"#D8CCBE\"/><path d=\"M14 46c0-17 9-28 22-28s22 11 22 28z\" fill=\"#E9B34D\" stroke=\"#B27D29\" stroke-width=\"2\"/><path d=\"M21 39c1-8 6-13 12-15\" stroke=\"#FFE4A0\" stroke-width=\"4\" fill=\"none\" stroke-linecap=\"round\"/><circle cx=\"36\" cy=\"16\" r=\"4\" fill=\"#B27D29\"/><rect x=\"11\" y=\"44\" width=\"50\" height=\"5\" rx=\"2.5\" fill=\"#C18C36\"/><path d=\"M57 12l2 5 5 2-5 2-2 5-2-5-5-2 5-2z\" fill=\"#F0B846\"/>"});
+function badgeArtwork(id){return BADGE_ART[id]?'<svg viewBox="0 0 72 72" width="42" height="42" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">'+BADGE_ART[id]+'</svg>':'';}
 const DEFAULT=Object.freeze({badge:'none',title:'none',frame:'none',accent:'none',animation:'none',show_pro:false});
 const fields=Object.keys(choices);
 function normalize(input){
@@ -21,8 +23,9 @@ const same=(a,b)=>JSON.stringify(normalize(a))===JSON.stringify(normalize(b));
 const activeStyle=response=>response?.active===true&&isValid(response.style)?normalize(response.style):{...DEFAULT};
 const label=(field,id)=>choices[field]?.find(x=>x[0]===id)?.[1]||'';
 function newGate(owner){let n=0;return {invalidate(){n++;},start(){const id=owner(),generation=++n;return ()=>!!id&&owner()===id&&n===generation;}};}
-const model={choices,DEFAULT,normalize,isValid,same,activeStyle,label,newGate};
+const model={choices,DEFAULT,normalize,isValid,same,activeStyle,label,newGate,badgeArtwork};
 if(typeof module==='object'&&module.exports){module.exports=model;return;}
+root.TableRecProBadgeArt=Object.freeze({choices:choices.badge,badgeArtwork});
 const config=root.TableRecProConfig;
 if(!config?.showEntry||!config.features?.customization)return;
 const owner=()=>typeof currentUser!=='undefined'?currentUser?.id||null:null;
@@ -34,7 +37,7 @@ const gate=newGate(owner),ttl=60000;
 const el=(tag,cls,copy)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(copy!=null)n.textContent=copy;return n;};
 function badgeNode(id){
  const entry=choices.badge.find(x=>x[0]===id);if(!entry||id==='none')return null;
- const b=el('span','tr-pro-medallion',entry[2]);b.dataset.badge=id;b.title=entry[1]+' · Pro cosmetic';b.setAttribute('aria-label',b.title);return b;
+ const b=el('span','tr-pro-medallion');b.innerHTML=badgeArtwork(id);b.dataset.badge=id;b.title=entry[1]+' · Pro cosmetic';b.setAttribute('aria-label',b.title);return b;
 }
 function renderAt(prefix,raw){
  const v=normalize(raw),avatar=byId(prefix+'Avatar'),title=byId(prefix+'Title');
@@ -112,7 +115,7 @@ function renderEditor(){
  const names={badge:'Pro badge',title:'Pro title',frame:'Profile photo frame',accent:'App accent color',animation:'Run It animation'};
  for(const k of fields){
    const l=el('label','tr-pro-style-field',names[k]);const select=el('select','');select.id='trProStyle_'+k;select.setAttribute('aria-label',names[k]);
-   for(const [id,name,glyph] of choices[k]){const o=el('option','',glyph?glyph+'  '+name:name);o.value=id;select.append(o);}
+   for(const [id,name,glyph] of choices[k]){const o=el('option','',name);o.value=id;select.append(o);}
    select.value=editor.draft[k];select.disabled=editor.busy;
    select.onchange=()=>{if(!editor?.active||editor.busy)return;editor.draft[k]=select.value;updatePreview();};
    l.append(select);p.append(l);
