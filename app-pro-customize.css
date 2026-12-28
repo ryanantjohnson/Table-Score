@@ -1,12 +1,8 @@
 /* TableRec Pro – brand-consistent optional cosmetic treatments. */
 .tr-pro-style[hidden],.tr-pro-profile-cosmetics[hidden]{display:none!important}
 .tr-pro-profile-cosmetics{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;margin:8px auto 4px}
-.tr-pro-medallion{--medal:#be6528;--medal-light:#ffce93;display:inline-grid;place-items:center;width:33px;height:33px;border:2px solid var(--medal);border-radius:12px;background:linear-gradient(145deg,#fff7e4,var(--medal-light));color:#372316;box-shadow:inset 0 0 0 2px #fff8ed,0 2px 4px #0002;font:900 22px/1 Georgia,serif;flex:none}
-.tr-pro-medallion[data-badge="connoisseur"]{--medal:#657555;--medal-light:#c9d6b5}
-.tr-pro-medallion[data-badge="fine-taste"]{--medal:#9f7952;--medal-light:#ead7b9}
-.tr-pro-medallion[data-badge="flavor-chaser"]{--medal:#bb4841;--medal-light:#ffc4a9}
-.tr-pro-medallion[data-badge="taste-explorer"]{--medal:#426d81;--medal-light:#c1dce7}
-.tr-pro-medallion[data-badge="vip-table"]{--medal:#765675;--medal-light:#dcc9e5}
+.tr-pro-medallion{display:inline-flex;width:42px;height:42px;align-items:center;justify-content:center;flex:none}
+.tr-pro-medallion svg{width:100%;height:100%;display:block}
 .tr-pro-title,.tr-pro-member{display:inline-block;font-weight:900;border-radius:999px;color:#35241b;background:#fff4e6;border:1px solid #d4a47c;padding:6px 9px;font-size:11px;line-height:1.2}
 .tr-pro-member{color:#fff8e9;background:#724025;border-color:#c99a6e;font-size:10px;letter-spacing:.04em}
 [data-tr-pro-frame="copper"]{outline:3px solid #b76e45!important;outline-offset:3px;box-shadow:0 0 0 7px #f5ce9e!important}
