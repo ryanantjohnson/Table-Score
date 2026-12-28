@@ -152,11 +152,11 @@ function render(){
  screen.querySelectorAll('#prPantry,#prCategory,#prStaples,[data-pro-action="findRecipes"],[data-pro-action="spinRecipes"]').forEach(el=>{el.disabled=recipeRunning||state.recipeSearching;});
 }
 function proPerksPreview(){
- return '<section class="card pr-perks-preview"><h2>Make TableRec yours</h2><p class="pr-note">Customization preview · planned Pro perks; not enabled in this test build.</p><div class="pr-perk-list">'+
- '<div><strong>✦ Cosmetic badges &amp; titles</strong><p>Table Royalty, Flavor Chaser, The Usual and more. Earned rewards stay separate.</p></div>'+
- '<div><strong>◉ Profile photo frames</strong><p>Copper, Midnight, Pearl and Sunset.</p></div>'+
+ return '<section class="card pr-perks-preview"><h2>Make TableRec yours</h2><p class="pr-note">Customize in Profile → Edit profile. Your earned rewards remain unchanged.</p><div class="pr-perk-list">'+
+ '<div><strong>Cosmetic badges &amp; titles</strong><p>Table Royalty, Flavor Chaser, The Usual and more. Earned rewards stay separate.</p><div class="pr-perk-swatches">'+(root.TableRecProBadgeArt?.choices||[]).filter(x=>x[0]!=='none').map(x=>root.TableRecProBadgeArt.badgeArtwork(x[0])).join('')+'</div></div>'+
+ '<div><strong>Profile photo frames</strong><p>Copper, Midnight, Pearl and Sunset.</p></div>'+
  '<div><strong>App accent colors</strong><div class="pr-perk-swatches" aria-label="Orange, Sage Green, Vintage Burgundy, Ocean Blue and Espresso"><span style="background:#e96622"></span><span style="background:#73856b"></span><span style="background:#793c49"></span><span style="background:#317b9d"></span><span style="background:#654738"></span></div><p>Sage Green · Vintage Burgundy · Ocean Blue · Espresso</p></div>'+
- '<div><strong>Run It effects</strong><p>Pop, Slide and Spotlight.</p></div><div><strong>Alternate app icons</strong><p>Sage Green, Espresso and Midnight on supported devices.</p></div>'+
+ '<div><strong>Run It effects</strong><p>Pop, Slide and Spotlight.</p></div>'+
  '</div></section>';
 }
 function homeView(){
@@ -290,7 +290,30 @@ function happyCards(){const deals=filteredHappyDeals(),nearby=!deals.length&&!st
 function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).map(a=>'<p class="pr-note">'+esc(a.provider||'')+' <a href="'+safeUrl(a.providerUri)+'" target="_blank" rel="noopener noreferrer">Data provider ↗</a></p>').join('');}
 function happySearchView(){return button(state.happyDiscoveryBusy?'Refreshing…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Refreshing saved specials…':'Move the map to explore saved specials.'))+'</p>';}
 function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
-function happyDiscoveryView(){return '';}
+function happyDiscoveryView(){
+ if(!canDiagnoseHappy()||state.happyDiscoveryBusy||state.happyDiscovery?.error||!state.happyDiscovery||filteredHappyDeals().length)return '';
+ const b=happyRequestBounds();if(!happyAreaValid(b)||b.north-b.south>.5||happyLongitudeSpan(b)>.6)return note('Zoom closer to test live discovery.');
+ if(state.happyDiscovery.pilotAttempted)return '';
+ return '<div class="card"><h3>Find more specials</h3>'+note('Private founder test · one capped provider request per neighborhood per day. No paid searches when moving the map.')+button('Check restaurant websites','pilotHappy','','primary')+'</div>';
+}
+async function pilotHappy(){
+ if(!access||!canDiagnoseHappy()||view!=='happy'||state.happyDiscoveryBusy||filteredHappyDeals().length||state.happyDiscovery?.pilotAttempted)return;
+ const b=happyRequestBounds(),p=locationPoint(state.happyCenter||browseCoords());if(!p||!happyAreaValid(b)||b.north-b.south>.5||happyLongitudeSpan(b)>.6)return;
+ const e=epoch,id=user()?.id,version=happyMapVersion,serial=++state.happyDiscoveryRequest,key=happyAreaKey(b);
+ const current=()=>epoch===e&&user()?.id===id&&view==='happy'&&version===happyMapVersion&&serial===state.happyDiscoveryRequest&&happyAreaKey(happyRequestBounds())===key;
+ state.happyDiscoveryBusy=true;state.happyDiscovery={pilotAttempted:true,message:'Checking restaurant websites…'};paintHappyCatalog();
+ try{
+  const r=await client().functions.invoke('discover-happy-hours-private-pilot',{body:p});
+  if(!current())return;
+  if(r.error){let message='Live check unavailable or daily limit reached. Saved specials remain available.';try{message=(await r.error.context?.json())?.error||message;}catch{}if(current())state.happyDiscovery={pilotAttempted:true,message};return;}
+  const today=new Date().toISOString().slice(0,10);
+  const rows=(r.data?.results||[]).filter(x=>locationPoint(x)&&x.source_url&&x.excerpt&&x.place_id).map(x=>({id:'pilot:'+x.place_id,name:x.name,address:x.address,latitude:x.latitude,longitude:x.longitude,offer:x.excerpt,source_url:x.source_url,attributions:x.attributions,active:true,discovered:true,checked_on:today,expires_on:today}));
+  DEALS=[...DEALS.filter(d=>!d.discovered),...rows];
+  const count=filteredHappyDeals().length;
+  state.happyDiscovery={pilotAttempted:true,message:count?count+' website reports in this map area. Confirm with the venue.':'Checked '+(r.data?.venues_checked||0)+' restaurant websites; no location-specific specials confirmed in this map. This is not proof there are no Happy Hours.'};
+ }catch{if(current())state.happyDiscovery={pilotAttempted:true,message:'Live check could not finish. No automatic retry.'};}
+ finally{if(current()){state.happyDiscoveryBusy=false;paintHappyCatalog();}}
+}
 let activeHappyBounds=null,happyPauseMessage='',happyManualRetryAt=0;
 function happyOverlap(cached,current){
  if(!cached||!current)return 0;
@@ -372,7 +395,7 @@ function pauseHappySearch(message,retry){
   paintHappySearch();
  }
  async function discoverHappy(more,manual=false){
-  if(!access||view!=='happy')return;
+  if(!access||view!=='happy'||state.happyDiscoveryBusy&&state.happyDiscovery?.pilotAttempted)return;
   const area=happyRequestBounds(),key=happyAreaKey(area),e=epoch,id=user()?.id,version=happyMapVersion,serial=++state.happyDiscoveryRequest;
   const current=()=>epoch===e&&user()?.id===id&&access&&view==='happy'&&version===happyMapVersion&&serial===state.happyDiscoveryRequest&&happyAreaKey(happyRequestBounds())===key;
   if(happyAreaTooWide(area)){DEALS=[];state.happyDiscoveryBusy=false;state.happyDiscovery={message:'Zoom in to see saved Happy Hours in a city or neighborhood.'};paintHappyCatalog();return;}
@@ -381,7 +404,7 @@ function pauseHappySearch(message,retry){
   try{
    const entry=cached||await happyCatalogRead(client(),area);
    if(!current())return;
-   DEALS=entry.rows;const count=filteredHappyDeals().length;
+   DEALS=[...entry.rows,...DEALS.filter(d=>d.discovered&&withinHappyBounds(d,area))];const count=filteredHappyDeals().length;
    let nearby=false;
    if(!count&&!entry.truncated){
     const wider=happyNearbyArea(locationPoint(state.happyCenter||browseCoords()));
@@ -620,6 +643,7 @@ function action(act,val){
  if(act==='confirmHappySpecial'&&canDiagnoseHappy()&&happyDiagnostic&&state.happySelected===val){
   happyDiagnostic.venueConfirmations.add(val);toast('Venue confirmation recorded.');return;
  }
+ if(act==='pilotHappy')return void pilotHappy();
  if(act==='discoverHappy')return void discoverHappy(false,true);if(act==='moreHappy')return void discoverHappy(true,true);
  if(act==='retryContact')return void loadDiningContact(venue(val),true);
  if(act==='toggleDiningAll'){state.diningShowAll=!state.diningShowAll;render();return;}
@@ -1040,3 +1064,4 @@ proEntryStyles.textContent=`
 }
 `;
 document.head.append(proEntryStyles);
+
