@@ -155,8 +155,8 @@ function proPerksPreview(){
  return '<section class="card pr-perks-preview"><h2>Make TableRec yours</h2><p class="pr-note">Customization preview · planned Pro perks; not enabled in this test build.</p><div class="pr-perk-list">'+
  '<div><strong>✦ Cosmetic badges &amp; titles</strong><p>Table Royalty, Flavor Chaser, The Usual and more. Earned rewards stay separate.</p></div>'+
  '<div><strong>◉ Profile photo frames</strong><p>Copper, Midnight, Pearl and Sunset.</p></div>'+
- '<div><strong>App accent colors</strong><div class="pr-perk-swatches" aria-label="Orange, Herb Garden, Berry Crush, Ocean Blue and Espresso"><span style="background:#e96622"></span><span style="background:#73856b"></span><span style="background:#a24b70"></span><span style="background:#317b9d"></span><span style="background:#654738"></span></div><p>Make the app feel like you.</p></div>'+
- '<div><strong>Run It effects</strong><p>Pop, Slide and Spotlight.</p></div><div><strong>Alternate app icons</strong><p>Herb Garden, Espresso and Midnight on supported devices.</p></div>'+
+ '<div><strong>App accent colors</strong><div class="pr-perk-swatches" aria-label="Orange, Sage Green, Vintage Burgundy, Ocean Blue and Espresso"><span style="background:#e96622"></span><span style="background:#73856b"></span><span style="background:#793c49"></span><span style="background:#317b9d"></span><span style="background:#654738"></span></div><p>Sage Green · Vintage Burgundy · Ocean Blue · Espresso</p></div>'+
+ '<div><strong>Run It effects</strong><p>Pop, Slide and Spotlight.</p></div><div><strong>Alternate app icons</strong><p>Sage Green, Espresso and Midnight on supported devices.</p></div>'+
  '</div></section>';
 }
 function homeView(){
