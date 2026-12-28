@@ -151,7 +151,7 @@ jobs:
               public let jsName = "TableRecContacts"
               public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "invite", returnType: CAPPluginReturnPromise)]
               private var pending: CAPPluginCall?
-              private let invitation = "Join me on TableRec to discover restaurants, share ratings, and find your next good meal. https://ryanantjohnson.github.io/Table-Score/"
+              private let invitation = "Join me on TableRec to discover restaurants, share ratings, and find your next good meal. https://tablerec.co/"
 
               @objc func invite(_ call: CAPPluginCall) {
                   DispatchQueue.main.async {
