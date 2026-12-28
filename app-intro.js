@@ -16,10 +16,12 @@
       ]
     },
     'pilot:1.2': {
-      id: 'tablerec-1.2-pro-pilot-meals-happy-hour-notes',
+      id: 'tablerec-1.2-pro-pilot-customization-discovery',
       items: [
         ['Cook at Home', 'Find full meals first, or choose entrées, casseroles and oven bakes, one-pot meals, pasta, soups, breakfast, sides, appetizers or desserts.'],
-        ['Happy Hour Locator', 'Explore current saved specials on the map, with published times, offer details and restaurant contact information where available.'],
+        ['Happy Hour Locator', 'Explore saved specials on the map. The founder pilot can check restaurant websites in uncovered neighborhoods using a capped live lookup.'],
+        ['Make TableRec yours', 'Try the new cosmetic badges, titles, profile frames, accent colors and Run It effects in Edit Profile.'],
+        ['Founder growth', 'The owner dashboard includes recorded account trends and automatically refreshed snapshots.'],
         ['Your TableRec, as usual', 'This Pro test keeps the familiar TableRec design and your existing account. Pro is still in testing.']
       ]
     }
