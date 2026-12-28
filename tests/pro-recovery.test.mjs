@@ -5,7 +5,7 @@ import {Script} from 'node:vm';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('recovered preview parses and uses the existing account plus a shared catalog',()=>{
 const source=read('native/pro-preview.js');new Script(source);
-assert.match(source,/has_tablerec_pro/);assert.match(source,/root\.loadGoogleMaps/);assert.match(source,/happy_hour_offers/);assert.match(source,/TableRecCuratedRecipes/);assert.doesNotMatch(source,/match_pro_pantry_recipes_v5/);assert.doesNotMatch(source,/functions\.invoke\(['"]discover-happy-hours/);assert.match(source,/recipeCache.clear/);
+assert.match(source,/has_tablerec_pro/);assert.match(source,/root\.loadGoogleMaps/);assert.match(source,/happy_hour_offers/);assert.match(source,/TableRecCuratedRecipes/);assert.doesNotMatch(source,/match_pro_pantry_recipes_v5/);assert.match(source,/functions\.invoke\('discover-happy-hours-private-pilot'/);assert.doesNotMatch(source.slice(source.indexOf('async function discoverHappy('),source.indexOf('function happyView()')),/functions\.invoke/);assert.match(source,/recipeCache.clear/);
 });
 test('pilot bundle uses the original preview, not staging identity overrides',()=>{const source=read('native/prepare-web.mjs');assert.match(source,/TR_PRO_PILOT === '1'/);assert.match(source,/tableRecProPreviewEnabled=true/);assert.doesNotMatch(source,/pro-staging/);assert.match(source,/pro-happy-hour.webp/);});
 
@@ -47,3 +47,4 @@ test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  assert.ok(api.match(['chicken breast','fettuccine','heavy cream','parmesan']).some(m=>m.recipe.id==='curated-chicken-alfredo'));
  assert.match(read('native/prepare-web.mjs'),/pro-curated-recipes.js/);
 });
+
