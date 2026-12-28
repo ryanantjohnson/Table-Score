@@ -151,13 +151,21 @@ function render(){
  screen.querySelectorAll('[data-pro-action="nearbyDining"],[data-pro-action="searchDining"],#prDiningRadius').forEach(el=>{el.disabled=state.diningSearching;});
  screen.querySelectorAll('#prPantry,#prCategory,#prStaples,[data-pro-action="findRecipes"],[data-pro-action="spinRecipes"]').forEach(el=>{el.disabled=recipeRunning||state.recipeSearching;});
 }
+function proPerksPreview(){
+ return '<section class="card pr-perks-preview"><h2>Make TableRec yours</h2><p class="pr-note">Customization preview · planned Pro perks; not enabled in this test build.</p><div class="pr-perk-list">'+
+ '<div><strong>✦ Cosmetic badges &amp; titles</strong><p>Table Royalty, Flavor Chaser, The Usual and more. Earned rewards stay separate.</p></div>'+
+ '<div><strong>◉ Profile photo frames</strong><p>Copper, Midnight, Pearl and Sunset.</p></div>'+
+ '<div><strong>App accent colors</strong><div class="pr-perk-swatches" aria-label="Orange, Herb Garden, Berry Crush, Ocean Blue and Espresso"><span style="background:#e96622"></span><span style="background:#73856b"></span><span style="background:#a24b70"></span><span style="background:#317b9d"></span><span style="background:#654738"></span></div><p>Make the app feel like you.</p></div>'+
+ '<div><strong>Run It effects</strong><p>Pop, Slide and Spotlight.</p></div><div><strong>Alternate app icons</strong><p>Herb Garden, Espresso and Midnight on supported devices.</p></div>'+
+ '</div></section>';
+}
 function homeView(){
  return '<div class="pr-landing"><header class="pr-landing-head"><h1 tabindex="-1">TableRec <span>PRO</span></h1><h2>Good food. Better decisions.</h2><p>Going out or staying in? We’ve got you.</p></header>'+
   '<div class="pr-feature-grid"><section class="pr-feature-going"><img src="pro-happy-hour.webp" alt="" width="620" height="820">'+
   '<div><p class="pr-feature-context">Going out</p><h3>Happy Hour Locator</h3><p>Good drinks. Great bites. Better prices.</p>'+button('Find your happy hour','go','happy','pr-feature-button')+'</div></section>'+
   '<section class="pr-feature-staying"><img src="pro-cook-at-home.webp" alt="" width="620" height="820">'+
   '<div><p class="pr-feature-context">Staying in</p><h3>Cook at Home</h3><p>Your ingredients. Endless inspiration.</p>'+button('Let’s get cooking','go','recipes','pr-feature-button')+'</div></section></div>'+
-  '<footer><p>Two great tools. One delicious membership.</p>'+button('Membership details','go','about','linkbtn')+'</footer></div>';
+  proPerksPreview()+'<footer><p>Two great tools. One delicious membership.</p>'+button('Membership details','go','about','linkbtn')+'</footer></div>';
 }
 function needsSummary(){const n=activeNeeds();return '<div class="pr-needs-summary"><span class="pr-eyebrow">YOUR SAVED DINING NEEDS</span><h2>'+esc(n.length?n.map(x=>x.replace(' (manual review)','')).join(' · '):state.dietNotes?'Additional needs saved':'Let’s make this your table')+'</h2>'+(state.dietNotes?note('Additional notes saved. These need individual review and are not automatically matched.'):'')+button(n.length||state.dietNotes?'Edit my needs':'Set my dining needs','go','edit','linkbtn')+'</div>';}
 function diningOptions(v){return dishesFor(v).map(d=>({dish:d,e:dishEvaluation(d,v)}));}
@@ -872,6 +880,7 @@ proLandingStyles.textContent=`
 #pro .pr-feature-going .pr-feature-button{background:var(--tr-orange,#f36f21);border-color:var(--tr-orange,#f36f21);color:#24160e}
 #pro .pr-feature-going .pr-feature-button:focus-visible{outline-color:#fff0d7}
 #pro .pr-feature-button:active{transform:translateY(2px)}
+#pro .pr-perks-preview{margin:18px 0 0;padding:18px;border-radius:18px}#pro .pr-perks-preview h2{font-size:23px;margin:0 0 8px}#pro .pr-perk-list>div{padding:13px 0;border-top:1px solid var(--line)}#pro .pr-perk-list strong{font-size:15px}#pro .pr-perk-list p{font-size:13px;color:var(--muted);margin:5px 0 0;line-height:1.4}#pro .pr-perk-swatches{display:flex;gap:8px;margin:8px 0}#pro .pr-perk-swatches span{width:22px;height:22px;border:1px solid var(--line);border-radius:50%}
 #pro .pr-landing footer{text-align:center;padding:16px 4px 12px;scroll-margin-bottom:16px}
 #pro .pr-landing footer button{min-height:44px}
 #pro .pr-recipe-source{border:1px solid var(--line);background:var(--card);border-radius:15px;padding:12px;margin:12px 0}
