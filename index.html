@@ -10523,7 +10523,7 @@ async function trDismissPerson(id,button){
   await Promise.all([loadPeopleSuggestions(true),loadPeopleSuggestions()]);
  }catch(e){if(trAccountRequestCurrent(userId,epoch)){button.disabled=false;alert("Could not remove that suggestion. Please try again.");}}
 }
-const trInvitationURL="https://ryanantjohnson.github.io/Table-Score/";
+const trInvitationURL="https://tablerec.co/";
 async function trShareInvite(){
  const text="Join me on TableRec to discover restaurants, share ratings, and find your next good meal.";
  try{
