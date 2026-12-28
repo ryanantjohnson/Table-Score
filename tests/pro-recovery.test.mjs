@@ -31,7 +31,7 @@ test('national viewport catalog queries only visible geography and never downloa
 
 test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  const ctx={};new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);const api=ctx.TableRecCuratedRecipes;
- assert.equal(api.catalog.length,18);
+ assert.equal(api.catalog.length,23);
  assert.ok(api.catalog.every(r=>r.source_url.startsWith('https://www.budgetbytes.com/')&&r.ingredients.length>=5));
  const pantry=['chicken breast','rice','broccoli','cheddar','milk','butter','flour','onion','olive oil','carrots','chicken broth','smoked paprika','garlic powder','onion powder','cooking spray'];
  const results=api.match(pantry,{assumeStaples:true});
@@ -42,5 +42,8 @@ test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  assert.ok(api.match(['egg','spinach','mushroom','feta','milk'],{category:'breakfast'}).some(m=>m.recipe.id==='curated-quiche'));
  assert.ok(api.match(['chicken','rice','broccoli','cheddar','milk']).some(m=>m.recipe.id==='curated-chicken-rice-casserole'&&m.missing.includes('chicken breast')));
  assert.ok(api.match(['ground beef','egg','breadcrumbs','ketchup']).some(m=>m.recipe.id==='curated-meatloaf'&&m.match_tier==='shopping'));
+ assert.equal(api.match(['italian sausage','cannellini beans','spinach','olive oil','black pepper'])[0].recipe.id,'curated-sausage-white-bean');
+ assert.ok(api.match(['andouille','rice','bell pepper','fire roasted tomatoes']).some(m=>m.recipe.id==='curated-cajun-sausage-rice'));
+ assert.ok(api.match(['chicken breast','fettuccine','heavy cream','parmesan']).some(m=>m.recipe.id==='curated-chicken-alfredo'));
  assert.match(read('native/prepare-web.mjs'),/pro-curated-recipes.js/);
 });
