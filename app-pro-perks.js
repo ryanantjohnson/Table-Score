@@ -1,7 +1,7 @@
 /* Optional Pro perks. Device icons never affect account or rating credibility. */
 (function(root){
 'use strict';
-const icons=Object.freeze([['classic','Classic'],['sage','Herb Garden'],['espresso','Espresso'],['midnight','Midnight']].map(Object.freeze));
+const icons=Object.freeze([['classic','Classic'],['sage','Sage Green'],['espresso','Espresso'],['midnight','Midnight']].map(Object.freeze));
 const validIcon=id=>icons.some(x=>x[0]===id);
 const canChoose=(id,active)=>validIcon(id)&&(id==='classic'||active===true);
 const validEarly=(r,id)=>!!id&&r?.user_id===id&&typeof r.active==='boolean'&&typeof r.opted_in==='boolean'&&r.eligible===(r.active&&r.opted_in);
