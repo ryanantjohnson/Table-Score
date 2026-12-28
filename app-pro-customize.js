@@ -94,36 +94,44 @@ function panel(){
  const host=byId('trProfileEditScroll');if(!host)return null;
  let p=byId(panelId);if(!p){p=el('section','tr-edit-section tr-pro-style');p.id=panelId;host.append(p);}return p;
 }
-function sample(style){
- const area=el('div','tr-pro-style-sample');const avatar=el('span','tr-pro-sample-avatar','TR');
- if(style.frame!=='none')avatar.dataset.trProFrame=style.frame;area.append(avatar);
- const side=el('div','tr-pro-sample-copy'),title=el('strong','',style.title==='none'?'Your profile':label('title',style.title));side.append(title);
- const b=badgeNode(style.badge);if(b)side.append(b);
- if(style.show_pro)side.append(el('span','tr-pro-member','PRO'));
- area.append(side);return area;
+const mountIds=[panelId,'trProTitles','trProBadges'];
+const accentColors={none:'#d95416',sage:'#48663d',berry:'#793c49',ocean:'#21617c',espresso:'#80512c'};
+function choiceGrid(k,heading){
+ const group=el('div','tr-pro-choice-group');group.append(el('h4','',heading));
+ const grid=el('div','tr-pro-choice-grid tr-pro-choice-'+k);group.append(grid);
+ for(const [id,name] of choices[k]){
+  const card=el('button','tr-pro-choice');card.type='button';card.dataset.field=k;card.dataset.choice=id;
+  if(k==='badge')card.append(badgeNode(id)||el('span','tr-pro-choice-none','—'));
+  if(k==='frame'){const avatar=el('span','tr-pro-sample-avatar','TR');if(id!=='none')avatar.dataset.trProFrame=id;card.append(avatar);}
+  if(k==='accent'){const swatch=el('span','tr-pro-accent-swatch');swatch.style.background=accentColors[id];swatch.append(el('span','','Aa'));card.append(swatch);}
+  if(k==='animation'){const demo=el('span','tr-pro-animation-demo','⚄');demo.dataset.effect=id;card.append(demo);}
+  card.append(el('span','',name));
+  card.onclick=()=>{if(!editor?.active||editor.busy)return;editor.draft[k]=id;updatePreview();};
+  grid.append(card);
+ }
+ return group;
 }
 function renderEditor(){
- const p=panel();if(!p)return;p.replaceChildren();
- if(!editor){p.hidden=true;return;}p.hidden=false;
- p.append(el('h3','','Pro customization'));
+ const p=panel(),titles=byId('trProTitles'),badges=byId('trProBadges');if(!p||!titles||!badges)return;
+ for(const m of [p,titles,badges]){m.replaceChildren();m.hidden=!editor;}
+ if(!editor)return;
+ p.append(el('h3','','Pro themes & customization'));
  if(editor.loading){p.append(el('p','muted','Checking membership…'));return;}
- if(editor.error){p.append(el('p','muted','Could not check your membership. Your existing style is safe.'));const retry=el('button','secondary','Try again');retry.type='button';retry.onclick=()=>void openEditor(editor.account);p.append(retry);root.TableRecProPerks?.mountIconPicker(p);return;}
- if(!editor.active){
-  p.append(el('p','muted','Unlock exclusive cosmetic badges, titles, frames, accent colors and Run It effects with TableRec Pro.'),sample({badge:'royalty',title:'chief-taste',frame:'copper',show_pro:true}));root.TableRecProPerks?.mountIconPicker(p);return;
- }
- const preview=sample(editor.draft);preview.id='trProStylePreview';p.append(preview,el('p','muted','Cosmetics only — earned badges and your existing profile title stay unchanged.'));
- const names={badge:'Pro badge',title:'Pro title',frame:'Profile photo frame',accent:'App accent color',animation:'Run It animation'};
- for(const k of fields){
-   const l=el('label','tr-pro-style-field',names[k]);const select=el('select','');select.id='trProStyle_'+k;select.setAttribute('aria-label',names[k]);
-   for(const [id,name,glyph] of choices[k]){const o=el('option','',name);o.value=id;select.append(o);}
-   select.value=editor.draft[k];select.disabled=editor.busy;
-   select.onchange=()=>{if(!editor?.active||editor.busy)return;editor.draft[k]=select.value;updatePreview();};
-   l.append(select);p.append(l);
- }
- const l=el('label','tr-pro-style-toggle');const toggle=el('input','');toggle.type='checkbox';toggle.checked=editor.draft.show_pro;toggle.disabled=editor.busy;toggle.id='trProStyle_show_pro';toggle.onchange=()=>{if(!editor?.active||editor.busy)return;editor.draft.show_pro=toggle.checked;updatePreview();};l.append(toggle,el('span','','Show Pro membership on profile'));p.append(l);
- root.TableRecProPerks?.mountIconPicker(p);
+ if(editor.error){p.append(el('p','muted','Could not check your membership. Your existing style is safe.'));const retry=el('button','secondary','Try again');retry.type='button';retry.onclick=()=>void openEditor(editor.account);p.append(retry);return;}
+ titles.append(choiceGrid('title','Pro exclusive titles'));badges.append(choiceGrid('badge','Pro exclusive badges'));
+ if(!editor.active){p.append(el('p','muted','Unlock these styles with TableRec Pro.'));titles.append(el('p','muted','Pro membership required'));badges.append(el('p','muted','Pro membership required'));}
+ for(const [k,name] of [['frame','Profile photo frame'],['accent','App accent color'],['animation','Run It animation']])p.append(choiceGrid(k,name));
+ if(editor.active){const l=el('label','tr-pro-style-toggle');const toggle=el('input','');toggle.type='checkbox';toggle.checked=editor.draft.show_pro;toggle.id='trProStyle_show_pro';toggle.onchange=()=>{if(!editor?.active||editor.busy)return;editor.draft.show_pro=toggle.checked;updatePreview();};l.append(toggle,el('span','','Show Pro membership on profile'));p.append(l);}
+ root.TableRecProPerks?.mountIconPicker(p);syncChoices();
 }
-function updatePreview(){const old=byId('trProStylePreview');if(old&&editor){const next=sample(editor.draft);next.id=old.id;old.replaceWith(next);}if(typeof trProfileEditorUpdate==='function')trProfileEditorUpdate();}
+function syncChoices(){
+ if(!editor)return;
+ for(const id of mountIds)for(const n of byId(id)?.querySelectorAll('[data-field]')||[]){
+  n.disabled=editor.busy||!editor.active;n.setAttribute('aria-pressed',String(editor.draft?.[n.dataset.field]===n.dataset.choice));
+ }
+ const toggle=byId('trProStyle_show_pro');if(toggle)toggle.disabled=editor.busy;
+}
+function updatePreview(){syncChoices();if(typeof trProfileEditorUpdate==='function')trProfileEditorUpdate();}
 async function openEditor(id){
  if(id!==owner())return;const token={account:id,loading:true,active:false,busy:false};editor=token;renderEditor();
  const result=await refresh(true);
@@ -132,7 +140,7 @@ async function openEditor(id){
  token.original=normalize(result?.style);token.draft=normalize(result?.style);renderEditor();if(typeof trProfileEditorUpdate==='function')trProfileEditorUpdate();
 }
 function dirty(id){return editor?.account===id&&editor.active===true&&!editor.loading&&!same(editor.original,editor.draft);}
-function setBusy(busy){if(!editor)return;editor.busy=!!busy;for(const n of byId(panelId)?.querySelectorAll('select,input,button')||[])n.disabled=editor.busy;}
+function setBusy(busy){if(!editor)return;editor.busy=!!busy;syncChoices();}
 async function saveEditor(id){
  if(!dirty(id))return false;
  const token=editor;if(id!==owner()||!isValid(token.draft))throw Error('Pro customization is unavailable.');
@@ -147,7 +155,7 @@ async function saveEditor(id){
  gate.invalidate();request=null;current={account:id,active:true,style:normalize(r.data.style),checked:Date.now()};
  token.original=normalize(current.style);token.draft=normalize(current.style);applyOwn();return true;
 }
-function resetEditor(){editor=null;const p=byId(panelId);if(p){p.hidden=true;p.replaceChildren();}}
+function resetEditor(){editor=null;for(const id of mountIds){const p=byId(id);if(p){p.hidden=true;p.replaceChildren();}}}
 function authChanged(){clearOwn();clearPublic();resetEditor();setTimeout(()=>void refresh(true),0);}
 root.TableRecProStyle=Object.freeze({renderOwn,renderPublic,clearPublic,openEditor,dirty,setBusy,saveEditor,resetEditor});
 document.addEventListener('DOMContentLoaded',()=>{
@@ -158,3 +166,4 @@ document.addEventListener('DOMContentLoaded',()=>{
  root.setInterval(()=>{if(!document.hidden&&owner())void refresh();},ttl);
 });
 })(typeof window!=='undefined'?window:globalThis);
+

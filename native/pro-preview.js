@@ -30,7 +30,7 @@ const initial=()=>({needs:[],dietNotes:'',group:[],groupOn:false,filter:'all',qu
 let clearing=false,signingOut=false,epoch=0,loadPromise=null,loaded=false,access=false,revision=0,saveBusy=false,savePending=false,saveConflict=false,loading=false,errorText='',feature='home';
 const client=()=>{try{return typeof db!=='undefined'?db:null;}catch{return null;}};
 let happyMap=null,happyMarkers=[],happyMarkerKey='',happyMapVersion=0,happyMapTimer=null,happyDiscoveryTimer=null,happyMapListener=null;
-let lastHappyAutoArea='',lastHappyAutoAt=0;const happyCompletedAreas=new Map();let happyRatePauseUntil=0;
+let lastHappyAutoArea='',lastHappyAutoAt=0;const happyCompletedAreas=new Map();let pilotTimer=null,pilotFlight=null,pilotAutoCount=0;let happyRatePauseUntil=0;
 let recipeRunning=false;
 const diningContacts=new Map(), localMenus=new Map();
 let happyAbort=null;
@@ -136,7 +136,7 @@ root.addEventListener('resize',syncProViewport);
 document.addEventListener('focusin',syncProViewport);
 document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
 function clear(){
- clearHappyCatalog();recipeCache.clear();clearing=true;if(founderDialog?.open)founderDialog.close();document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;entitlementPromise=null;entitlementCheckedAt=0;entitlementRetryAt=0;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ clearHappyCatalog();recipeCache.clear();clearing=true;if(founderCleanup)founderCleanup();founderCleanup=null;document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;entitlementPromise=null;entitlementCheckedAt=0;entitlementRetryAt=0;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();clearTimeout(pilotTimer);pilotFlight=null;pilotAutoCount=0;lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
  const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
  document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>{entryObserver?.unobserve(n);n.remove();});clearing=false;
 }
@@ -286,33 +286,55 @@ function filteredHappyDeals(nearby=false){
 }
 function withinHappyBounds(d,b){return d.latitude>=b.south&&d.latitude<=b.north&&(b.west<=b.east?d.longitude>=b.west&&d.longitude<=b.east:d.longitude>=b.west||d.longitude<=b.east);}
 function cleanHappyOffer(value){return String(value||'').split(/\b(?:Menu\s+Apply|Apply\s*[-–]\s*Staff|Apply\s*[-–]\s*Managers|Careers|Catering\s*&\s*Parties)\b/i)[0].trim();}
-function happyCards(){const deals=filteredHappyDeals(),nearby=!deals.length&&!state.happyDiscoveryBusy&&!state.happyDiscovery?.error&&state.happyDiscovery?.nearby?filteredHappyDeals(true).slice(0,8):[];return (nearby.length?'<h3>Nearby saved specials (outside this map)</h3><p class="pr-note">Within 15 miles of the map center. No saved specials in the visible area.</p>':'')+(deals.length?deals:nearby).map((d,i)=>'<button type="button" id="prDeal-'+esc(d.id)+'" class="card pr-deal pr-deal-card" data-pro-action="happyDetail" data-value="'+esc(d.id)+'"><span class="pr-eyebrow">'+(i+1)+(d.discovered?' · WEBSITE REPORT':' · HAPPY HOUR')+(d.distance===null?'':' · '+d.distance.toFixed(1)+' MI')+'</span><strong class="pr-deal-name">'+esc(d.name)+'</strong><span class="pr-deal-summary">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</span><small class="pr-deal-address">'+esc(d.address)+'</small><b class="pr-deal-cta">See times & specials ↗</b></button>').join('')+(!deals.length&&!nearby.length?'<div class="pr-empty"><h2>'+(state.happyDiscoveryBusy?'Loading specials…':state.happyDiscovery?.error?'Could not load specials':state.happyDiscovery?.message?.startsWith('Zoom')?'Explore a smaller area':'No current specials saved here yet.')+'</h2><p>'+(state.happyDiscoveryBusy?'Refreshing the shared specials catalog.':esc(state.happyDiscovery?.error||state.happyDiscovery?.message||'Move the map to explore saved specials. Coverage is still expanding.'))+'</p></div>':'');}
+function happyCards(){const deals=filteredHappyDeals(),nearby=!deals.length&&!state.happyDiscoveryBusy&&!state.happyDiscovery?.error&&state.happyDiscovery?.nearby?filteredHappyDeals(true).slice(0,8):[];return (nearby.length?'<h3>Nearby saved specials (outside this map)</h3><p class="pr-note">Within 15 miles of the map center. No saved specials in the visible area.</p>':'')+(deals.length?deals:nearby).map((d,i)=>'<button type="button" id="prDeal-'+esc(d.id)+'" class="card pr-deal pr-deal-card'+(state.happySelected===d.id?' pr-selected':'')+'" data-pro-action="happyDetail" data-value="'+esc(d.id)+'"><span class="pr-eyebrow">'+(i+1)+(d.discovered?' · WEBSITE REPORT':' · HAPPY HOUR')+(d.distance===null?'':' · '+d.distance.toFixed(1)+' MI')+'</span><strong class="pr-deal-name">'+esc(d.name)+'</strong><span class="pr-deal-summary">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</span><small class="pr-deal-address">'+esc(d.address)+'</small><b class="pr-deal-cta">See times & specials ↗</b></button>').join('')+(!deals.length&&!nearby.length?'<div class="pr-empty"><h2>'+(state.happyDiscoveryBusy?'Loading specials…':state.happyDiscovery?.error?'Could not load specials':state.happyDiscovery?.message?.startsWith('Zoom')?'Explore a smaller area':'No current specials saved here yet.')+'</h2><p>'+(state.happyDiscoveryBusy?'Refreshing the shared specials catalog.':esc(state.happyDiscovery?.error||state.happyDiscovery?.message||'Move the map to explore saved specials. Coverage is still expanding.'))+'</p></div>':'');}
 function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).map(a=>'<p class="pr-note">'+esc(a.provider||'')+' <a href="'+safeUrl(a.providerUri)+'" target="_blank" rel="noopener noreferrer">Data provider ↗</a></p>').join('');}
 function happySearchView(){return button(state.happyDiscoveryBusy?'Refreshing…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Refreshing saved specials…':'Move the map to explore saved specials.'))+'</p>';}
 function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
+function pilotAreaKey(p){return p?Math.round(p.latitude*10)+':'+Math.round(p.longitude*10):'';}
+function pilotEligible(){
+ const p=locationPoint(state.happyCenter||browseCoords()),b=happyRequestBounds();
+ return access&&canDiagnoseHappy()&&view==='happy'&&!state.happyDiscoveryBusy&&!!state.happyDiscovery&&!state.happyDiscovery.error&&filteredHappyDeals().length<3&&p&&happyAreaValid(b)&&b.north-b.south<=.5&&happyLongitudeSpan(b)<=.6&&!happyCompletedAreas.has(pilotAreaKey(p))&&!pilotFlight;
+}
+function mergePilotRows(saved){
+ const today=new Date().toISOString().slice(0,10);
+ const rows=[...happyCompletedAreas.values()].flatMap(r=>r.rows||[]).filter(r=>r.checked_on===today);
+ const unique=new Map();for(const d of [...saved.filter(d=>!d.discovered),...rows]){const key=d.place_id||d.google_place_id||d.id;if(!unique.has(key))unique.set(key,d);}return [...unique.values()];
+}
+function schedulePilot(){
+ clearTimeout(pilotTimer);if(!happyMap||!pilotEligible()||pilotAutoCount>=6)return;
+ const key=happyAreaKey(happyRequestBounds());
+ pilotTimer=setTimeout(()=>{if(key===happyAreaKey(happyRequestBounds())&&pilotEligible()&&pilotAutoCount<6){pilotAutoCount++;void pilotHappy();}},2500);
+}
 function happyDiscoveryView(){
- if(!canDiagnoseHappy()||state.happyDiscoveryBusy||state.happyDiscovery?.error||!state.happyDiscovery||filteredHappyDeals().length)return '';
- const b=happyRequestBounds();if(!happyAreaValid(b)||b.north-b.south>.5||happyLongitudeSpan(b)>.6)return note('Zoom closer to test live discovery.');
- if(state.happyDiscovery.pilotAttempted)return '';
- return '<div class="card"><h3>Find more specials</h3>'+note('Private founder test · one capped provider request per neighborhood per day. No paid searches when moving the map.')+button('Check restaurant websites','pilotHappy','','primary')+'</div>';
+ if(!canDiagnoseHappy()||!state.happyDiscovery||filteredHappyDeals().length>=3)return '';
+ if(state.happyDiscoveryBusy||pilotFlight)return note('Checking saved or published specials…');
+ const p=locationPoint(state.happyCenter||browseCoords()),b=happyRequestBounds();
+ if(!p||!happyAreaValid(b)||b.north-b.south>.5||happyLongitudeSpan(b)>.6)return note('Zoom closer to test live discovery.');
+ if(happyCompletedAreas.has(pilotAreaKey(p)))return note('Live check already attempted here this session. Saved results remain available.');
+ return '<div class="card"><h3>Find more specials</h3>'+note(pilotAutoCount<6?'Private pilot · checks sparse areas after the map settles; shared limits still apply.':'Automatic checks paused for this session. You may request a manual check within the existing server limits.')+button('Check restaurant websites','pilotHappy','','primary')+'</div>';
 }
 async function pilotHappy(){
- if(!access||!canDiagnoseHappy()||view!=='happy'||state.happyDiscoveryBusy||filteredHappyDeals().length||state.happyDiscovery?.pilotAttempted)return;
- const b=happyRequestBounds(),p=locationPoint(state.happyCenter||browseCoords());if(!p||!happyAreaValid(b)||b.north-b.south>.5||happyLongitudeSpan(b)>.6)return;
- const e=epoch,id=user()?.id,version=happyMapVersion,serial=++state.happyDiscoveryRequest,key=happyAreaKey(b);
- const current=()=>epoch===e&&user()?.id===id&&view==='happy'&&version===happyMapVersion&&serial===state.happyDiscoveryRequest&&happyAreaKey(happyRequestBounds())===key;
- state.happyDiscoveryBusy=true;state.happyDiscovery={pilotAttempted:true,message:'Checking restaurant websites…'};paintHappyCatalog();
+ if(!pilotEligible())return;
+ clearTimeout(pilotTimer);
+ const p=locationPoint(state.happyCenter||browseCoords()),key=pilotAreaKey(p),e=epoch,id=user()?.id,version=happyMapVersion,token={};
+ pilotFlight=token;happyCompletedAreas.set(key,{rows:[]});
+ const owned=()=>epoch===e&&user()?.id===id;
+ const current=()=>owned()&&view==='happy'&&version===happyMapVersion&&key===pilotAreaKey(locationPoint(state.happyCenter||browseCoords()));
+ state.happyDiscoveryBusy=true;state.happyDiscovery={...state.happyDiscovery,pilotAttempted:true,message:'Checking restaurant websites…'};paintHappyCatalog();
+ let message='Live check could not finish. No automatic retry.';
  try{
   const r=await client().functions.invoke('discover-happy-hours-private-pilot',{body:p});
-  if(!current())return;
-  if(r.error){let message='Live check unavailable or daily limit reached. Saved specials remain available.';try{message=(await r.error.context?.json())?.error||message;}catch{}if(current())state.happyDiscovery={pilotAttempted:true,message};return;}
+  if(!owned())return;
+  if(r.error){message='Live check unavailable or daily limit reached. Saved specials remain available.';return;}
   const today=new Date().toISOString().slice(0,10);
-  const rows=(r.data?.results||[]).filter(x=>locationPoint(x)&&x.source_url&&x.excerpt&&x.place_id).map(x=>({id:'pilot:'+x.place_id,name:x.name,address:x.address,latitude:x.latitude,longitude:x.longitude,offer:x.excerpt,source_url:x.source_url,attributions:x.attributions,active:true,discovered:true,checked_on:today,expires_on:today}));
-  DEALS=[...DEALS.filter(d=>!d.discovered),...rows];
-  const count=filteredHappyDeals().length;
-  state.happyDiscovery={pilotAttempted:true,message:count?count+' website reports in this map area. Confirm with the venue.':'Checked '+(r.data?.venues_checked||0)+' restaurant websites; no location-specific specials confirmed in this map. This is not proof there are no Happy Hours.'};
- }catch{if(current())state.happyDiscovery={pilotAttempted:true,message:'Live check could not finish. No automatic retry.'};}
- finally{if(current()){state.happyDiscoveryBusy=false;paintHappyCatalog();}}
+  const rows=(r.data?.results||[]).filter(x=>locationPoint(x)&&x.source_url&&x.excerpt&&x.place_id).map(x=>({id:'pilot:'+x.place_id,place_id:x.place_id,name:x.name,address:x.address,latitude:x.latitude,longitude:x.longitude,offer:x.excerpt,source_url:x.source_url,attributions:x.attributions,active:true,discovered:true,checked_on:today,expires_on:today}));
+  happyCompletedAreas.set(key,{rows});
+  message='Checked '+(r.data?.venues_checked||0)+' restaurant websites. Website reports require confirmation; coverage is still expanding.';
+ }catch{}finally{
+  if(pilotFlight===token)pilotFlight=null;
+  if(current()){DEALS=mergePilotRows(DEALS);state.happyDiscovery={...state.happyDiscovery,pilotAttempted:true,nearby:true,message};state.happyDiscoveryBusy=false;paintHappyCatalog();}
+  else if(owned()&&view==='happy'&&version===happyMapVersion){void discoverHappy(false);}
+ }
 }
 let activeHappyBounds=null,happyPauseMessage='',happyManualRetryAt=0;
 function happyOverlap(cached,current){
@@ -404,55 +426,49 @@ function pauseHappySearch(message,retry){
   try{
    const entry=cached||await happyCatalogRead(client(),area);
    if(!current())return;
-   DEALS=[...entry.rows,...DEALS.filter(d=>d.discovered&&withinHappyBounds(d,area))];const count=filteredHappyDeals().length;
+   DEALS=mergePilotRows(entry.rows);const count=filteredHappyDeals().length;
    let nearby=false;
    if(!count&&!entry.truncated){
     const wider=happyNearbyArea(locationPoint(state.happyCenter||browseCoords()));
     if(wider&&!happyAreaTooWide(wider)){
      const next=happyCachedArea(wider)||await happyCatalogRead(client(),wider);
      if(!current())return;
-     DEALS=[...new Map([...entry.rows,...next.rows].map(d=>[d.id,d])).values()];
+     DEALS=mergePilotRows([...new Map([...entry.rows,...next.rows].map(d=>[d.id,d])).values()]);
      nearby=filteredHappyDeals(true).length>0;
     }
    }
    state.happyDiscovery={nearby,message:entry.truncated?'Showing up to '+HAPPY_LIMIT+' specials; zoom in for additional results.':count?count+' sourced specials in this map area.':nearby?'No saved specials in this map; nearby saved specials are listed below.':'No current sourced specials saved in this area yet.'};
   }catch(err){if(current())state.happyDiscovery={error:err.message};}
-  finally{if(current()){state.happyDiscoveryBusy=false;paintHappyCatalog();}}
+  finally{if(current()){state.happyDiscoveryBusy=false;paintHappyCatalog();schedulePilot();}}
  }
  function happyView(){return '<p class="pr-note">Move the map to explore. The list and confirmed catalog pins update as you move. Website reports must be confirmed with the venue.</p><div class="pr-happy-toolbar"><span>Map controls</span>'+button('Reload map','reloadHappyMap','','linkbtn')+button('My area','resetMap','','linkbtn')+'</div><div id="prHappySearch">'+happySearchView()+'</div>'+
  '<div class="pr-happy-explorer"><div class="pr-happy-map-pane"><div id="prHappyMap" class="pr-happy-map" role="region" tabindex="0" aria-label="Happy Hour map"><p class="pr-map-loading" role="status">Loading map…</p></div><p id="prMapStatus" role="status" aria-live="polite" class="pr-note">Loading this area…</p></div><h2 class="pr-happy-list-title">Happy Hours in this area</h2><div id="prHappyResults" class="pr-happy-results" role="region" aria-label="Happy Hour restaurant list">'+happyCards()+'</div><div id="prHappyDiscovery">'+happyDiscoveryView()+'</div></div>'+note('All published schedules are included, even when Happy Hour is not active right now. Confirm current specials before traveling.');}
-function happyDetailView(){const d=DEALS.find(d=>d.id===detail);if(!d)return happyView();if(d.discovered)return '<div class="pr-eyebrow">AUTOMATIC WEBSITE REPORT · CONFIRM WITH VENUE</div>'+heading(d.name,d.address)+'<div class="card pr-offer-panel"><h3>Published hours & specials</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+note('Website text found '+d.checked_on+'. This is not a confirmation that the offer is available today. Check dates, restrictions and the exact location before traveling.')+button('Get directions','directions',d.id,'secondary')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>'+happyProviders(d.attributions)+note('Venue information: Google Maps. Automatically found reports are temporary and cannot yet be saved.');return '<div class="pr-eyebrow">HAPPY HOUR · RESTAURANT DETAILS</div>'+heading(d.name,d.address)+'<div class="card pr-schedule-panel"><h3 class="pr-label">Happy Hour times</h3>'+d.schedule.map(s=>'<div class="pr-detail"><strong>'+esc(s.days.map(n=>DAY[n-1]).join(' · '))+'</strong><p>'+clock(s.start)+'–'+clock(s.end)+'</p></div>').join('')+note('Local restaurant time · '+d.timezone)+(d.closed_dates?.length?note('Published closure dates: '+d.closed_dates.join(', ')):'')+'</div><div class="card pr-offer-panel"><h3 class="pr-label">Specials & restrictions</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+button(state.savedDeals.includes(d.id)?'Saved special':'Save special','deal',d.id,'primary')+button('Get directions','directions',d.id,'secondary')+note('Source checked '+d.checked_on+'. Schedules, availability and prices can change; confirm with the restaurant.')+(d.phone?'<a class="secondary pr-website-action" href="tel:'+esc(d.phone.replace(/[^+0-9]/g,''))+'">Call '+esc(d.phone)+'</a>':'')+'<a class="secondary pr-website-action" href="'+safeUrl(d.venue_url||d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>';}
-let happySnapshotTrigger=null,happySnapshotOverflow=null,happySnapshotBackground=[];
+function happyDetailView(){const d=DEALS.find(d=>d.id===detail)||(happySelectedDeal?.id===detail?happySelectedDeal:null);if(!d)return '';if(d.discovered)return '<div class="pr-eyebrow">AUTOMATIC WEBSITE REPORT · CONFIRM WITH VENUE</div>'+heading(d.name,d.address)+'<div class="card pr-offer-panel"><h3>Published hours & specials</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+note('Website text found '+d.checked_on+'. This is not a confirmation that the offer is available today. Check dates, restrictions and the exact location before traveling.')+button('Get directions','directions',d.id,'secondary')+'<a class="secondary pr-website-action" href="'+safeUrl(d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>'+happyProviders(d.attributions)+note('Venue information: Google Maps. Automatically found reports are temporary and cannot yet be saved.');return '<div class="pr-eyebrow">HAPPY HOUR · RESTAURANT DETAILS</div>'+heading(d.name,d.address)+'<div class="card pr-schedule-panel"><h3 class="pr-label">Happy Hour times</h3>'+d.schedule.map(s=>'<div class="pr-detail"><strong>'+esc(s.days.map(n=>DAY[n-1]).join(' · '))+'</strong><p>'+clock(s.start)+'–'+clock(s.end)+'</p></div>').join('')+note('Local restaurant time · '+d.timezone)+(d.closed_dates?.length?note('Published closure dates: '+d.closed_dates.join(', ')):'')+'</div><div class="card pr-offer-panel"><h3 class="pr-label">Specials & restrictions</h3><p class="pr-preserve">'+esc(d.discovered?cleanHappyOffer(d.offer):d.offer)+'</p></div>'+button(state.savedDeals.includes(d.id)?'Saved special':'Save special','deal',d.id,'primary')+button('Get directions','directions',d.id,'secondary')+note('Source checked '+d.checked_on+'. Schedules, availability and prices can change; confirm with the restaurant.')+(d.phone?'<a class="secondary pr-website-action" href="tel:'+esc(d.phone.replace(/[^+0-9]/g,''))+'">Call '+esc(d.phone)+'</a>':'')+'<a class="secondary pr-website-action" href="'+safeUrl(d.venue_url||d.source_url)+'" target="_blank" rel="noopener noreferrer">Visit restaurant website ↗</a>';}
+let happySnapshotTrigger=null,happySelectedDeal=null;
 function openHappySnapshot(id){
- if(!access||view!=='happy'||!DEALS.some(d=>d.id===id))return;
- if(!state.happySelected){happySnapshotTrigger=document.activeElement;happySnapshotOverflow=document.body.style.overflow;}
- state.happySelected=id;document.body.style.overflow='hidden';renderHappySnapshot();
+ const d=DEALS.find(d=>d.id===id);
+ if(!access||view!=='happy'||!d)return;
+ happySnapshotTrigger=document.activeElement;happySelectedDeal=d;state.happySelected=id;
+ if(happyMap&&state.happyBounds&&!withinHappyBounds(d,state.happyBounds))happyMap.setCenter({lat:+d.latitude,lng:+d.longitude});
+ renderHappySnapshot();
+ screen?.querySelector('#prHappyMap')?.scrollIntoView({block:'start',behavior:'auto'});
 }
 function renderHappySnapshot(){
- const d=DEALS.find(d=>d.id===state.happySelected);if(!d)return;
+ const d=DEALS.find(d=>d.id===state.happySelected)||happySelectedDeal;if(!d||!screen)return;
  let host=screen.querySelector('#prHappySnapshot');if(!host){
-  host=document.createElement('div');host.id='prHappySnapshot';
-  happySnapshotBackground=[...screen.children].filter(el=>!el.hasAttribute('inert'));
-  for(const el of happySnapshotBackground)el.setAttribute('inert','');
-  screen.append(host);
+  host=document.createElement('section');host.id='prHappySnapshot';host.className='card pr-inline-detail';
+  screen.querySelector('.pr-happy-map-pane')?.after(host);
  }
- const snapshotScroll=host.querySelector('.pr-snapshot-scroll')?.scrollTop||0;
- const savedFocus=host.contains(document.activeElement)&&document.activeElement.dataset.proAction==='deal';
  const oldDetail=detail;detail=d.id;const content=happyDetailView().replace('<h2>','<h2 id="prSnapshotTitle">');detail=oldDetail;
- host.innerHTML='<div class="pr-snapshot-backdrop"><section class="pr-snapshot" role="dialog" aria-modal="true" aria-labelledby="prSnapshotTitle" tabindex="-1"><div class="pr-snapshot-top"><strong>'+esc(d.name)+'</strong><button type="button" class="secondary" data-pro-action="closeHappy" aria-label="Close Happy Hour details">✕</button></div><div class="pr-snapshot-scroll">'+content+(canDiagnoseHappy()&&happyDiagnostic?button('Record venue confirmation','confirmHappySpecial',d.id):'')+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div></div></section></div>';
- host.querySelector('.pr-snapshot-scroll').scrollTop=snapshotScroll;
- host.querySelector(savedFocus?'[data-pro-action="deal"]':'[data-pro-action="closeHappy"]')?.focus({preventScroll:true});
+ host.innerHTML='<div class="pr-inline-detail-top"><strong>Selected restaurant</strong><button type="button" class="secondary" data-pro-action="closeHappy" aria-label="Close Happy Hour details">Close</button></div>'+content+(canDiagnoseHappy()&&happyDiagnostic?button('Record venue confirmation','confirmHappySpecial',d.id):'')+'<div class="pr-feedback pr-snapshot-feedback" role="status" aria-live="polite"></div>';
  screen.querySelectorAll('.pr-deal-card').forEach(b=>b.classList.toggle('pr-selected',b.dataset.value===d.id));
 }
 function closeHappySnapshot(restore=true){
- if(!state.happySelected)return;state.happySelected=null;screen?.querySelector('#prHappySnapshot')?.remove();
- document.body.style.overflow=happySnapshotOverflow??'';happySnapshotOverflow=null;
- for(const el of happySnapshotBackground)el.removeAttribute('inert');
- happySnapshotBackground=[];
+ state.happySelected=null;happySelectedDeal=null;screen?.querySelector('#prHappySnapshot')?.remove();
  screen?.querySelectorAll('.pr-selected').forEach(b=>b.classList.remove('pr-selected'));
  if(restore){const target=happySnapshotTrigger?.isConnected?happySnapshotTrigger:screen?.querySelector('#prHappyMap');target?.focus?.({preventScroll:true});}happySnapshotTrigger=null;
 }
-function disposeHappyMap(){state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;if(happyAbort){happyAbort.abort();happyAbort=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;}happyMapVersion++;clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=null;happyDiscoveryTimer=null;happyMapListener?.remove?.();happyMapListener=null;for(const marker of happyMarkers)marker.setMap?.(null);happyMarkers=[];happyMarkerKey='';happyMap?.dispose?.();happyMap=null;}
+function disposeHappyMap(){clearTimeout(pilotTimer);state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;if(happyAbort){happyAbort.abort();happyAbort=null;state.happyDiscoveryRequest++;state.happyDiscoveryBusy=false;}happyMapVersion++;clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=null;happyDiscoveryTimer=null;happyMapListener?.remove?.();happyMapListener=null;for(const marker of happyMarkers)marker.setMap?.(null);happyMarkers=[];happyMarkerKey='';happyMap?.dispose?.();happyMap=null;}
 function happyBoundsFromMap(map,host){
  const b=map.getBounds?.();if(b){const ne=b.getNorthEast(),sw=b.getSouthWest();return {north:ne.lat(),east:ne.lng(),south:sw.lat(),west:sw.lng()};}
  // The existing native HTTPS bridge publishes idle center/zoom. Its flat north-up
@@ -481,7 +497,7 @@ function updateHappyViewport(version=happyMapVersion){
  }}
  const status=screen.querySelector('#prMapStatus');if(status)status.textContent=state.happyDiscoveryBusy?'Loading saved specials in this area…':state.happyDiscovery?.error||state.happyDiscovery?.message||'Loading this area…';
 }
-function queueHappyViewport(version){clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=setTimeout(()=>{updateHappyViewport(version);queueHappyAutoDiscovery(version);},180);}
+function queueHappyViewport(version){clearTimeout(pilotTimer);clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);happyMapTimer=setTimeout(()=>{updateHappyViewport(version);queueHappyAutoDiscovery(version);},180);}
 function queueHappyAutoDiscovery(version){clearTimeout(happyDiscoveryTimer);happyDiscoveryTimer=setTimeout(()=>{if(version===happyMapVersion)void discoverHappy(false);},350);}
 async function mountHappyMap(){
  const host=document.getElementById('prHappyMap'),version=happyMapVersion;if(!host)return;
@@ -663,14 +679,14 @@ function action(act,val){
  if(act==='localMenu')return void loadLocalMenu(venue(val));
  if(act==='spinRecipes')return void spinPantryRecipes();
  if(act==='openRestaurant'){if(typeof root.openRestaurantById==='function')root.openRestaurantById(val);return;}
- if(act==='directions'){const d=DEALS.find(d=>d.id===val);if(d)root.open('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(d.address),'_blank','noopener,noreferrer');return;}
+ if(act==='directions'){const d=DEALS.find(d=>d.id===val)||(happySelectedDeal?.id===val?happySelectedDeal:null);if(d)root.open('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(d.address),'_blank','noopener,noreferrer');return;}
  if(act==='deal'){state.savedDeals=state.savedDeals.includes(val)?state.savedDeals.filter(x=>x!==val):[...state.savedDeals,val];if(state.happySelected){renderHappySnapshot();void saveNotebook();return;}}
  if(act==='saveRecipe'){const r=state.recipe?.id===val?state.recipe:state.savedRecipes.find(r=>r.id===val);if(r&&!state.savedRecipes.some(x=>x.id===val))state.savedRecipes.push(r);}
  render();void saveNotebook();
 }
 function bind(){
  screen.addEventListener('click',e=>{if(e.target.classList.contains('pr-snapshot-backdrop'))closeHappySnapshot();});
- screen.addEventListener('keydown',e=>{if(!state.happySelected)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeHappySnapshot();}else if(e.key==='Tab'){const nodes=[...screen.querySelectorAll('.pr-snapshot button,.pr-snapshot a[href],.pr-snapshot summary')];const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&(document.activeElement===first||document.activeElement.classList.contains('pr-snapshot'))){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}});
+ screen.addEventListener('keydown',e=>{if(state.happySelected&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeHappySnapshot();}});
 
  screen.addEventListener('keydown',e=>{if(e.target.id==='prSearch'&&e.key==='Enter'){e.preventDefault();void searchDining();}});
  screen.addEventListener('click',e=>{const b=e.target.closest('[data-pro-action]');if(b&&screen.contains(b))action(b.dataset.proAction,b.dataset.value);});
@@ -728,7 +744,7 @@ function mountEntries(){
  updateEntries();
 }
 // Founder controls: database RLS is the authorization boundary.
-let founderChecked=null, founderDialog=null, founderDiagnosticsOwner=null, happyDiagnostic=null;
+let founderChecked=null, founderCleanup=null, founderDiagnosticsOwner=null, happyDiagnostic=null;
 const canDiagnoseHappy=()=>!!founderDiagnosticsOwner&&founderDiagnosticsOwner===user()?.id;
 function diagnosticSearch(more){
  if(!canDiagnoseHappy()||!happyDiagnostic)return null;
@@ -791,62 +807,45 @@ function founderGrowthMarkup(g,h){
 }
 async function mountFounder(){
  const uid=user()?.id,c=client();if(!uid||!c)return;
- const key=uid+':'+epoch;
- if(founderChecked===key)return;founderChecked=key;
+ const key=uid+':'+epoch;if(founderChecked===key)return;founderChecked=key;
  try{
- const a=await c.from('founder_control_access').select('user_id').eq('user_id',uid).maybeSingle();
- if(a.error){founderChecked=null;return;}if(!a.data||user()?.id!==uid||founderChecked!==key)return;
- founderDiagnosticsOwner=uid;
- const n=document.createElement('div');n.className='card';n.dataset.trProEntry='founder';n.innerHTML='<div class="section-title">Owner workspace</div><p class="muted">Private business insights and operating controls.</p><button class="primary" type="button">Founder Control Center →</button>';
- n.querySelector('button').onclick=async()=>{
- if(user()?.id!==uid||founderDialog)return;
- const dialog=document.createElement('dialog');founderDialog=dialog;dialog.className='tr-founder-dashboard';document.body.append(dialog);
- dialog.innerHTML='<header class="fc-header"><div><small>TABLEREC / OWNER WORKSPACE</small><h1>Founder Control Center</h1></div><button class="fc-close" aria-label="Close dashboard">×</button></header><main class="fc-body" aria-live="polite"></main>';
- let growthTimer, growthPending=false, refreshing=false;
- dialog.querySelector('.fc-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{clearInterval(growthTimer);dialog.remove();if(founderDialog===dialog)founderDialog=null;},{once:true});dialog.showModal();
- const body=dialog.querySelector('main');
- async function readGrowth(){
-  const g=await c.from('founder_growth_snapshot').select('accounts,new_7d,signed_in_30d,captured_at').eq('id',true).maybeSingle();
-  if(g.error||!g.data)return [g,{error:true}];
-  const cutoff=new Date(Date.parse(g.data.captured_at)-30*86400000).toISOString();
-  const h=await c.from('founder_growth_history').select('accounts,captured_at').gte('captured_at',cutoff).order('captured_at');
-  return [g,h];
- }
- async function refreshGrowth(){
-  if(refreshing||growthPending||document.hidden||!dialog.open||user()?.id!==uid)return;
-  growthPending=true;
-  try{
-   const [g,h]=await readGrowth();
-   const panel=body.querySelector('.fc-growth-content');
-   if(!refreshing&&panel&&dialog.open&&user()?.id===uid&&!g.error&&!h.error&&g.data)panel.innerHTML=founderGrowthMarkup(g,h);
-  }catch(_){}finally{growthPending=false;}
- }
- async function refresh(){
- refreshing=true;
- try{
- body.textContent='Loading live operating data…';
- const month=new Date().toISOString().slice(0,7)+'-01';
- const [b,t,[g,h]]=await Promise.all([c.from('happy_staging_monthly_budget').select('request_count').eq('month_start',month).maybeSingle(),c.from('happy_staging_control').select('enabled').eq('id',true).single(),readGrowth()]);
- if(user()?.id!==uid||!dialog.open){dialog.close();return;}
- if(b.error||t.error){body.textContent='Unable to load authorized controls.';return;}
- const used=b.data?.request_count||0,enabled=t.data.enabled;
- body.innerHTML='<section class="fc-hero"><small>OPERATING STATUS · STAGING</small><h2>'+ (enabled?'Discovery online':'Discovery paused')+'</h2><p>Private owner access · Live database controls</p></section><h2 class="fc-label">Financial overview</h2><div class="fc-grid"><article><small>Monthly budget target</small><strong>$150</strong><span>Not a hard account-wide cap</span></article><article><small>Pro monthly price</small><strong>$2.99</strong><span>Planned subscription</span></article><article><small>Actual expenses</small><strong>—</strong><span>Billing not connected</span></article><article><small>Revenue</small><strong>—</strong><span>Payments not connected</span></article></div><h2 class="fc-label">API usage</h2><section class="fc-panel"><small>HAPPY HOUR · '+esc(month.slice(0,7))+' UTC</small><div class="fc-usage"><strong>'+esc(used)+'</strong><span>/ 1,000 reservations</span></div><progress max="1000" value="'+esc(used)+'"></progress><p>'+esc(1000-used)+' remaining · '+esc((used/10).toFixed(1))+'% used</p><small>Reservations are not actual billed charges.</small></section><h2 class="fc-label">Growth</h2><div class="fc-growth-content">'+founderGrowthMarkup(g,h)+'</div>'+'<h2 class="fc-label">Operating controls</h2><section class="fc-panel"><strong>Live Happy Hour discovery</strong><p>Pause new staging request reservations. Existing cached results and core app features remain available.</p><button class="fc-toggle '+(enabled?'fc-stop':'')+'">'+(enabled?'Pause paid discovery':'Resume paid discovery')+'</button><p class="fc-message" role="status"></p></section><button class="fc-refresh">Refresh live data</button><p class="fc-foot">TableRec LLC · Private founder workspace</p>';
- showHappyDiagnostics(body);
- body.querySelector('.fc-refresh').onclick=refresh;
- const toggle=body.querySelector('.fc-toggle');toggle.onclick=async()=>{if(user()?.id!==uid||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;const result=await c.from('happy_staging_control').update({enabled:!enabled}).eq('id',true).select('enabled').single();if(result.error){toggle.disabled=false;body.querySelector('.fc-message').textContent='Change failed. Please retry.';return;}await refresh();};
- }finally{refreshing=false;}
- }
- await refresh();
- if(dialog.open)growthTimer=setInterval(refreshGrowth,5*60*1000);
- };
- const parent=document.querySelector('#settingsModal .tr-modal-scroll');if(parent)parent.prepend(n);else founderChecked=null;
- }catch(_){founderChecked=null;}
+  const a=await c.from('founder_control_access').select('user_id').eq('user_id',uid).maybeSingle();
+  if(a.error){founderChecked=null;return;}if(!a.data||user()?.id!==uid||founderChecked!==key)return;
+  founderDiagnosticsOwner=uid;
+  const modal=document.getElementById('ownerTableModal'),overview=document.getElementById('ownerMetricsGrid')?.closest('.tr-owner-panel'),api=document.getElementById('ownerHappyCalls')?.closest('.tr-owner-panel');
+  if(!modal||!overview||!api){founderChecked=null;return;}
+  const growth=document.createElement('div'),controls=document.createElement('div'),diagnostics=document.createElement('div');
+  growth.dataset.trProEntry='founder';controls.dataset.trProEntry='founder';diagnostics.dataset.trProEntry='founder';
+  overview.after(growth);api.after(controls);controls.after(diagnostics);showHappyDiagnostics(diagnostics);
+  const visible=()=>user()?.id===uid&&founderChecked===key&&!modal.classList.contains('hidden')&&!document.hidden;
+  let pending=false;
+  async function refresh(){
+   if(!visible()||pending)return;pending=true;
+   try{
+    const month=new Date().toISOString().slice(0,7)+'-01';
+    const [g,b,t]=await Promise.all([c.from('founder_growth_snapshot').select('accounts,new_7d,signed_in_30d,captured_at').eq('id',true).maybeSingle(),c.from('happy_staging_monthly_budget').select('request_count').eq('month_start',month).maybeSingle(),c.from('happy_staging_control').select('enabled').eq('id',true).single()]);
+    if(!visible())return;
+    let h={error:true};if(!g.error&&g.data){const cutoff=new Date(Date.parse(g.data.captured_at)-30*86400000).toISOString();h=await c.from('founder_growth_history').select('accounts,captured_at').gte('captured_at',cutoff).order('captured_at');}
+    if(!visible())return;
+    growth.innerHTML=founderGrowthMarkup(g,h);
+    if(b.error||t.error){controls.textContent='Happy Hour controls unavailable.';return;}
+    const used=b.data?.request_count||0,enabled=t.data.enabled;
+    controls.innerHTML='<section class="tr-owner-panel fc-panel"><h3>Happy Hour discovery</h3><p>'+esc(month.slice(0,7))+' UTC · '+esc(used)+' / 1,000 reservations</p><progress max="1000" value="'+esc(used)+'"></progress><p>'+esc(Math.max(0,1000-used))+' remaining. Reservations are not actual billed charges.</p><button class="fc-toggle '+(enabled?'fc-stop':'')+'">'+(enabled?'Pause paid discovery':'Resume paid discovery')+'</button><p class="fc-message" role="status"></p></section>';
+    const toggle=controls.querySelector('button');toggle.onclick=async()=>{if(!visible()||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;try{const result=await c.from('happy_staging_control').update({enabled:!enabled}).eq('id',true).select('enabled').single();if(result.error)throw Error('Change failed. Please retry.');await refresh();}catch(err){if(visible())controls.querySelector('.fc-message').textContent=err.message;}finally{toggle.disabled=false;}};
+   }catch{if(visible()&&!growth.innerHTML)growth.textContent='Growth snapshot unavailable.';}finally{pending=false;}
+  }
+  const observer=new MutationObserver(()=>{if(visible())void refresh();});observer.observe(modal,{attributes:true,attributeFilter:['class']});
+  const timer=setInterval(()=>void refresh(),5*60*1000);
+  const onVisible=()=>void refresh();document.addEventListener('visibilitychange',onVisible);
+  founderCleanup=()=>{observer.disconnect();clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);growth.remove();controls.remove();diagnostics.remove();};
+  void refresh();
+ }catch{founderChecked=null;}
 }
 const founderStyle=document.createElement('style');founderStyle.textContent=`
 .tr-founder-dashboard{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;border:0;padding:0;background:#faf4eb;color:#242321;overflow:auto;font-family:inherit;box-sizing:border-box}
 .tr-founder-dashboard *{box-sizing:border-box}.tr-founder-dashboard::backdrop{background:#211b18}.fc-header{position:sticky;top:0;z-index:2;background:#242321;color:#fff5e9;padding:calc(env(safe-area-inset-top) + 18px) 20px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}.fc-header small{font-size:10px;letter-spacing:1.5px;color:#ffb77e;font-weight:800}.fc-header h1{font-size:23px;margin:6px 0 0;line-height:1.1}.fc-close{width:44px!important;min-width:44px;border:1px solid #a69b91!important;background:transparent!important;color:white!important;font-size:26px!important;padding:0!important}.fc-body{max-width:760px;margin:auto;padding:18px 18px calc(24px + env(safe-area-inset-bottom))}.fc-hero{background:#282421;color:#fff5e9;border-radius:22px;padding:24px;border-left:6px solid #f36f21}.fc-hero small,.fc-panel small,.fc-grid small{font-size:11px;font-weight:800;letter-spacing:.5px}.fc-hero h2{font-size:30px;margin:10px 0}.fc-hero p{color:#e8cbb7;font-size:13px;margin:0}.fc-label{font-size:17px;margin:26px 0 12px}.fc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fc-grid article,.fc-panel{background:#fffaf3;border:1px solid #e1cdb9;border-radius:16px;padding:16px;box-shadow:0 3px 0 #e9d9c9}.fc-grid article{display:flex;flex-direction:column;gap:8px}.fc-grid strong,.fc-usage strong{font-size:30px;letter-spacing:-1px}.fc-grid span,.fc-panel p,.fc-panel small,.fc-foot{font-size:12px;color:#746458;line-height:1.5}.fc-usage{display:flex;align-items:baseline;gap:8px;margin:10px 0}.fc-usage span{font-size:13px}.fc-panel progress{width:100%;height:12px;accent-color:#e66017}.fc-panel button,.fc-refresh{width:100%;min-height:48px;border-radius:12px!important;background:#d85013!important;color:white!important;font-weight:800;border:0!important}.fc-panel .fc-stop{background:#fff1e8!important;color:#a23a12!important;border:1px solid #d85013!important}.fc-refresh{margin-top:20px}.fc-foot{text-align:center;margin-top:18px}
 .fc-growth-chart{margin-top:12px}.fc-growth-chart h3{font-size:15px;margin:0 0 10px}.fc-growth-rate{display:flex;align-items:baseline;gap:10px}.fc-growth-rate strong{font-size:32px;letter-spacing:-1px}.fc-growth-rate span{font-weight:700;font-size:13px}.fc-growth-rate.positive,.fc-growth-plot.positive{color:#287344}.fc-growth-rate.negative,.fc-growth-plot.negative{color:#ac3628}.fc-growth-rate.flat,.fc-growth-plot.flat{color:#746458}.fc-growth-plot{display:block;width:100%;height:auto;max-height:220px;margin:10px 0 0}.fc-growth-plot text{font-size:10px;fill:#746458}.fc-growth-chart p{margin:8px 0}.fc-growth-chart .fc-growth-note{font-size:11px;margin-bottom:0}
-`;document.head.append(founderStyle);
+`;document.head.append(founderStyle);const inlineDetailStyle=document.createElement("style");inlineDetailStyle.textContent=".pr-inline-detail{scroll-margin-top:10px;margin:12px 0;padding:14px}.pr-inline-detail-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.pr-inline-detail-top button{width:auto!important;min-height:44px}";document.head.append(inlineDetailStyle);
 function sync(){
  if(clearing||signingOut)return;syncProViewport();const u=user(),next=u?.id||null;if(next!==account){account=next;clear();}
  mountEntries();if(!u)return;void mountFounder();
