@@ -6,7 +6,7 @@ const choices=Object.freeze({
  badge:Object.freeze([['none','None',''],['royalty','Table Royalty','♛'],['connoisseur','The Connoisseur','✦'],['fine-taste','Fine Taste','◇'],['flavor-chaser','Flavor Chaser','✷'],['taste-explorer','Taste Explorer','✧'],['vip-table','VIP Table','◈']]),
  title:Object.freeze([['none','None'],['professional-foodie','Professional Foodie'],['menu-explorer','Certified Menu Explorer'],['the-usual','The Usual'],['chief-taste','Chief Taste Officer'],['table-enthusiast','Table Enthusiast'],['always-hungry','Always Hungry'],['food-snob','Food Snob']]),
  frame:Object.freeze([['none','Classic'],['copper','Copper Edge'],['midnight','Midnight Edge'],['pearl','Pearl Edge'],['sunset','Sunset Ring']]),
- accent:Object.freeze([['none','TableRec Orange'],['sage','Herb Garden'],['berry','Berry Crush'],['ocean','Ocean Blue'],['espresso','Espresso']]),
+ accent:Object.freeze([['none','TableRec Orange'],['sage','Sage Green'],['berry','Vintage Burgundy'],['ocean','Ocean Blue'],['espresso','Espresso']]),
  animation:Object.freeze([['none','Classic'],['bounce','Pop'],['slide','Slide'],['glow','Spotlight']])
 });
 const DEFAULT=Object.freeze({badge:'none',title:'none',frame:'none',accent:'none',animation:'none',show_pro:false});
