@@ -722,6 +722,41 @@ function showHappyDiagnostics(body){
  paint();
  body.append(section);
 }
+// Growth is measured from recorded totals, never inferred from missing days.
+function founderGrowthChart(history,snapshot){
+ const day=86400000,end=Date.parse(snapshot?.captured_at),cutoff=end-30*day;
+ const byDay=new Map();
+ for(const r of [...(history||[]),snapshot]){
+  if(!r)continue;
+  const t=Date.parse(r.captured_at),n=Number(r.accounts);
+  if(!Number.isFinite(t)||t<cutoff||t>end||!Number.isSafeInteger(n)||n<0||r.accounts==null)continue;
+  const key=new Date(t).toISOString().slice(0,10),old=byDay.get(key);
+  if(!old||t>=old.t)byDay.set(key,{t,n});
+ }
+ const points=[...byDay.values()].sort((a,b)=>a.t-b.t),first=points[0],last=points.at(-1);
+ const prefix='<section class="fc-panel fc-growth-chart"><h3>Account growth · Last 30 days</h3>';
+ if(points.length<2||!first||first.n===0)return prefix+'<p>Not enough recorded history to calculate a percentage yet.</p></section>';
+ const date=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ const pct=n=>100*(n-first.n)/first.n,fmt=n=>(n>0?'+':'')+n.toFixed(1)+'%';
+ const delta=pct(last.n),direction=delta>0?'positive':delta<0?'negative':'flat';
+ const low=Math.min(0,...points.map(p=>pct(p.n))),high=Math.max(0,...points.map(p=>pct(p.n)));
+ const min=low===high?-5:low-Math.max(3,(high-low)*.12),max=low===high?5:high+Math.max(3,(high-low)*.12);
+ const x=t=>48+282*(t-cutoff)/(30*day),y=n=>12+104*(max-n)/(max-min),num=n=>n.toFixed(2);
+ let lines='';
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i];
+  lines+='<line x1="'+num(x(a.t))+'" y1="'+num(y(pct(a.n)))+'" x2="'+num(x(b.t))+'" y2="'+num(y(pct(b.n)))+'" stroke="currentColor" stroke-width="2" '+(b.t-a.t>1.6*day?'stroke-dasharray="4 5"':'')+'/>';
+ }
+ const dots=points.map(p=>'<circle cx="'+num(x(p.t))+'" cy="'+num(y(pct(p.n)))+'" r="3" fill="currentColor"><title>'+esc(date(p.t)+': '+p.n+' accounts ('+fmt(pct(p.n))+')')+'</title></circle>').join('');
+ const span=(last.t-first.t)/day;
+ const summary=fmt(delta)+' · '+first.n+' → '+last.n+' accounts';
+ return prefix+'<div class="fc-growth-rate '+direction+'"><strong>'+esc(fmt(delta))+'</strong><span>'+esc(delta>0?'Growth':delta<0?'Decline':'No change')+'</span></div><p>'+esc(first.n)+' → '+esc(last.n)+' registered accounts · '+esc(date(first.t))+' – '+esc(date(last.t))+'</p><svg class="fc-growth-plot '+direction+'" viewBox="0 0 350 144" role="img" aria-label="'+esc(summary)+'"><line x1="48" x2="330" y1="'+num(y(0))+'" y2="'+num(y(0))+'" stroke="#aa9988" stroke-dasharray="3 4"/><text x="3" y="'+num(y(0)+4)+'">0%</text>'+lines+dots+'<text x="48" y="137">'+esc(date(cutoff))+'</text><text x="330" y="137" text-anchor="end">'+esc(date(end))+'</text></svg><p class="fc-growth-note">'+(span<29?'Partial history: change since '+esc(date(first.t))+'. ':'Change from earliest recorded total in the window. ')+(points.some((p,i)=>i>0&&p.t-points[i-1].t>1.6*day)?'Dashed segments indicate missing daily records. ':'')+'One recorded total per UTC day.</p></section>';
+}
+function founderGrowthMarkup(g,h){
+ if(g.error||!g.data)return '<section class="fc-panel">Growth snapshot unavailable</section>';
+ const d=g.data;
+ return '<div class="fc-grid"><article><small>Registered accounts</small><strong>'+esc(d.accounts)+'</strong><span>Includes unconfirmed accounts</span></article><article><small>New accounts · 7 days</small><strong>'+esc(d.new_7d)+'</strong></article><article><small>Signed in · 30 days</small><strong>'+esc(d.signed_in_30d)+'</strong><span>Not monthly active users</span></article></div>'+(h.error?'<section class="fc-panel fc-growth-chart">Growth history unavailable</section>':founderGrowthChart(h.data,d))+'<p class="fc-foot">Updated '+esc(new Date(d.captured_at).toLocaleString())+' · Automatic hourly snapshots</p>';
+}
 async function mountFounder(){
  const uid=user()?.id,c=client();if(!uid||!c)return;
  const key=uid+':'+epoch;
@@ -735,21 +770,42 @@ async function mountFounder(){
  if(user()?.id!==uid||founderDialog)return;
  const dialog=document.createElement('dialog');founderDialog=dialog;dialog.className='tr-founder-dashboard';document.body.append(dialog);
  dialog.innerHTML='<header class="fc-header"><div><small>TABLEREC / OWNER WORKSPACE</small><h1>Founder Control Center</h1></div><button class="fc-close" aria-label="Close dashboard">×</button></header><main class="fc-body" aria-live="polite"></main>';
- dialog.querySelector('.fc-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();if(founderDialog===dialog)founderDialog=null;},{once:true});dialog.showModal();
+ let growthTimer, growthPending=false, refreshing=false;
+ dialog.querySelector('.fc-close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{clearInterval(growthTimer);dialog.remove();if(founderDialog===dialog)founderDialog=null;},{once:true});dialog.showModal();
  const body=dialog.querySelector('main');
+ async function readGrowth(){
+  const g=await c.from('founder_growth_snapshot').select('accounts,new_7d,signed_in_30d,captured_at').eq('id',true).maybeSingle();
+  if(g.error||!g.data)return [g,{error:true}];
+  const cutoff=new Date(Date.parse(g.data.captured_at)-30*86400000).toISOString();
+  const h=await c.from('founder_growth_history').select('accounts,captured_at').gte('captured_at',cutoff).order('captured_at');
+  return [g,h];
+ }
+ async function refreshGrowth(){
+  if(refreshing||growthPending||document.hidden||!dialog.open||user()?.id!==uid)return;
+  growthPending=true;
+  try{
+   const [g,h]=await readGrowth();
+   const panel=body.querySelector('.fc-growth-content');
+   if(!refreshing&&panel&&dialog.open&&user()?.id===uid&&!g.error&&!h.error&&g.data)panel.innerHTML=founderGrowthMarkup(g,h);
+  }catch(_){}finally{growthPending=false;}
+ }
  async function refresh(){
+ refreshing=true;
+ try{
  body.textContent='Loading live operating data…';
  const month=new Date().toISOString().slice(0,7)+'-01';
- const [b,t,g]=await Promise.all([c.from('happy_staging_monthly_budget').select('request_count').eq('month_start',month).maybeSingle(),c.from('happy_staging_control').select('enabled').eq('id',true).single(),c.from('founder_growth_snapshot').select('accounts,new_7d,signed_in_30d,captured_at').eq('id',true).maybeSingle()]);
+ const [b,t,[g,h]]=await Promise.all([c.from('happy_staging_monthly_budget').select('request_count').eq('month_start',month).maybeSingle(),c.from('happy_staging_control').select('enabled').eq('id',true).single(),readGrowth()]);
  if(user()?.id!==uid||!dialog.open){dialog.close();return;}
  if(b.error||t.error){body.textContent='Unable to load authorized controls.';return;}
  const used=b.data?.request_count||0,enabled=t.data.enabled;
- body.innerHTML='<section class="fc-hero"><small>OPERATING STATUS · STAGING</small><h2>'+ (enabled?'Discovery online':'Discovery paused')+'</h2><p>Private owner access · Live database controls</p></section><h2 class="fc-label">Financial overview</h2><div class="fc-grid"><article><small>Monthly budget target</small><strong>$150</strong><span>Not a hard account-wide cap</span></article><article><small>Pro monthly price</small><strong>$2.99</strong><span>Planned subscription</span></article><article><small>Actual expenses</small><strong>—</strong><span>Billing not connected</span></article><article><small>Revenue</small><strong>—</strong><span>Payments not connected</span></article></div><h2 class="fc-label">API usage</h2><section class="fc-panel"><small>HAPPY HOUR · '+esc(month.slice(0,7))+' UTC</small><div class="fc-usage"><strong>'+esc(used)+'</strong><span>/ 1,000 reservations</span></div><progress max="1000" value="'+esc(used)+'"></progress><p>'+esc(1000-used)+' remaining · '+esc((used/10).toFixed(1))+'% used</p><small>Reservations are not actual billed charges.</small></section><h2 class="fc-label">Growth</h2>'+(!g.error&&g.data?'<div class="fc-grid"><article><small>Registered accounts</small><strong>'+esc(g.data.accounts)+'</strong><span>Includes unconfirmed accounts</span></article><article><small>New accounts · 7 days</small><strong>'+esc(g.data.new_7d)+'</strong></article><article><small>Signed in · 30 days</small><strong>'+esc(g.data.signed_in_30d)+'</strong><span>Not monthly active users</span></article></div><p class="fc-foot">Growth snapshot: '+esc(new Date(g.data.captured_at).toLocaleString())+' · Manual refresh of snapshot required</p>':'<section class="fc-panel">Growth snapshot unavailable</section>')+'<h2 class="fc-label">Operating controls</h2><section class="fc-panel"><strong>Live Happy Hour discovery</strong><p>Pause new staging request reservations. Existing cached results and core app features remain available.</p><button class="fc-toggle '+(enabled?'fc-stop':'')+'">'+(enabled?'Pause paid discovery':'Resume paid discovery')+'</button><p class="fc-message" role="status"></p></section><button class="fc-refresh">Refresh live data</button><p class="fc-foot">TableRec LLC · Private founder workspace</p>';
+ body.innerHTML='<section class="fc-hero"><small>OPERATING STATUS · STAGING</small><h2>'+ (enabled?'Discovery online':'Discovery paused')+'</h2><p>Private owner access · Live database controls</p></section><h2 class="fc-label">Financial overview</h2><div class="fc-grid"><article><small>Monthly budget target</small><strong>$150</strong><span>Not a hard account-wide cap</span></article><article><small>Pro monthly price</small><strong>$2.99</strong><span>Planned subscription</span></article><article><small>Actual expenses</small><strong>—</strong><span>Billing not connected</span></article><article><small>Revenue</small><strong>—</strong><span>Payments not connected</span></article></div><h2 class="fc-label">API usage</h2><section class="fc-panel"><small>HAPPY HOUR · '+esc(month.slice(0,7))+' UTC</small><div class="fc-usage"><strong>'+esc(used)+'</strong><span>/ 1,000 reservations</span></div><progress max="1000" value="'+esc(used)+'"></progress><p>'+esc(1000-used)+' remaining · '+esc((used/10).toFixed(1))+'% used</p><small>Reservations are not actual billed charges.</small></section><h2 class="fc-label">Growth</h2><div class="fc-growth-content">'+founderGrowthMarkup(g,h)+'</div>'+'<h2 class="fc-label">Operating controls</h2><section class="fc-panel"><strong>Live Happy Hour discovery</strong><p>Pause new staging request reservations. Existing cached results and core app features remain available.</p><button class="fc-toggle '+(enabled?'fc-stop':'')+'">'+(enabled?'Pause paid discovery':'Resume paid discovery')+'</button><p class="fc-message" role="status"></p></section><button class="fc-refresh">Refresh live data</button><p class="fc-foot">TableRec LLC · Private founder workspace</p>';
  showHappyDiagnostics(body);
  body.querySelector('.fc-refresh').onclick=refresh;
  const toggle=body.querySelector('.fc-toggle');toggle.onclick=async()=>{if(user()?.id!==uid||!root.confirm(toggle.textContent+'?'))return;toggle.disabled=true;const result=await c.from('happy_staging_control').update({enabled:!enabled}).eq('id',true).select('enabled').single();if(result.error){toggle.disabled=false;body.querySelector('.fc-message').textContent='Change failed. Please retry.';return;}await refresh();};
+ }finally{refreshing=false;}
  }
  await refresh();
+ if(dialog.open)growthTimer=setInterval(refreshGrowth,5*60*1000);
  };
  const parent=document.querySelector('#settingsModal .tr-modal-scroll');if(parent)parent.prepend(n);else founderChecked=null;
  }catch(_){founderChecked=null;}
@@ -757,6 +813,7 @@ async function mountFounder(){
 const founderStyle=document.createElement('style');founderStyle.textContent=`
 .tr-founder-dashboard{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100%;max-height:none;border:0;padding:0;background:#faf4eb;color:#242321;overflow:auto;font-family:inherit;box-sizing:border-box}
 .tr-founder-dashboard *{box-sizing:border-box}.tr-founder-dashboard::backdrop{background:#211b18}.fc-header{position:sticky;top:0;z-index:2;background:#242321;color:#fff5e9;padding:calc(env(safe-area-inset-top) + 18px) 20px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}.fc-header small{font-size:10px;letter-spacing:1.5px;color:#ffb77e;font-weight:800}.fc-header h1{font-size:23px;margin:6px 0 0;line-height:1.1}.fc-close{width:44px!important;min-width:44px;border:1px solid #a69b91!important;background:transparent!important;color:white!important;font-size:26px!important;padding:0!important}.fc-body{max-width:760px;margin:auto;padding:18px 18px calc(24px + env(safe-area-inset-bottom))}.fc-hero{background:#282421;color:#fff5e9;border-radius:22px;padding:24px;border-left:6px solid #f36f21}.fc-hero small,.fc-panel small,.fc-grid small{font-size:11px;font-weight:800;letter-spacing:.5px}.fc-hero h2{font-size:30px;margin:10px 0}.fc-hero p{color:#e8cbb7;font-size:13px;margin:0}.fc-label{font-size:17px;margin:26px 0 12px}.fc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fc-grid article,.fc-panel{background:#fffaf3;border:1px solid #e1cdb9;border-radius:16px;padding:16px;box-shadow:0 3px 0 #e9d9c9}.fc-grid article{display:flex;flex-direction:column;gap:8px}.fc-grid strong,.fc-usage strong{font-size:30px;letter-spacing:-1px}.fc-grid span,.fc-panel p,.fc-panel small,.fc-foot{font-size:12px;color:#746458;line-height:1.5}.fc-usage{display:flex;align-items:baseline;gap:8px;margin:10px 0}.fc-usage span{font-size:13px}.fc-panel progress{width:100%;height:12px;accent-color:#e66017}.fc-panel button,.fc-refresh{width:100%;min-height:48px;border-radius:12px!important;background:#d85013!important;color:white!important;font-weight:800;border:0!important}.fc-panel .fc-stop{background:#fff1e8!important;color:#a23a12!important;border:1px solid #d85013!important}.fc-refresh{margin-top:20px}.fc-foot{text-align:center;margin-top:18px}
+.fc-growth-chart{margin-top:12px}.fc-growth-chart h3{font-size:15px;margin:0 0 10px}.fc-growth-rate{display:flex;align-items:baseline;gap:10px}.fc-growth-rate strong{font-size:32px;letter-spacing:-1px}.fc-growth-rate span{font-weight:700;font-size:13px}.fc-growth-rate.positive,.fc-growth-plot.positive{color:#287344}.fc-growth-rate.negative,.fc-growth-plot.negative{color:#ac3628}.fc-growth-rate.flat,.fc-growth-plot.flat{color:#746458}.fc-growth-plot{display:block;width:100%;height:auto;max-height:220px;margin:10px 0 0}.fc-growth-plot text{font-size:10px;fill:#746458}.fc-growth-chart p{margin:8px 0}.fc-growth-chart .fc-growth-note{font-size:11px;margin-bottom:0}
 `;document.head.append(founderStyle);
 function sync(){
  if(clearing||signingOut)return;syncProViewport();const u=user(),next=u?.id||null;if(next!==account){account=next;clear();}
