@@ -16,11 +16,11 @@
       ]
     },
     'pilot:1.2': {
-      id: 'tablerec-1.2-pro-pilot-integrated-profile-map',
+      id: 'tablerec-1.2-pro-pilot-meals-and-coverage',
       items: [
-        ['Cook at Home', 'Find full meals first, or choose entrées, casseroles and oven bakes, one-pot meals, pasta, soups, breakfast, sides, appetizers or desserts.'],
-        ['Happy Hour Locator', 'Select a nearby special to move the map to its location. The private founder pilot can check sparse areas automatically, within existing limits.'],
-        ['Make TableRec yours', 'Pro badges and titles are in their existing profile sections, with visual previews for frames, accent colors and Run It effects.'],
+        ['Cook at Home', 'More complete meals, including Tex-Mex, pasta, skillet dinners and casseroles. Ingredient recognition is improved.'],
+        ['Happy Hour Locator', 'Select a nearby special to move the map to its location. The private founder pilot now checks areas with fewer than 12 saved specials, within existing limits.'],
+        ['Make TableRec yours', 'Pro badges and titles are in their existing profile sections, with a revised Fine Taste badge, profile frames and distinct Run It effects. Personal accent colors are removed.'],
         ['Founder growth', 'The Owner’s Table combines account growth, operating controls and private Happy Hour diagnostics.'],
         ['Your TableRec, as usual', 'This Pro test keeps the familiar TableRec design and your existing account. Pro is still in testing.']
       ]

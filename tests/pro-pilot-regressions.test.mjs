@@ -17,7 +17,7 @@ test('sparse founder viewport checks use matching server cell and session cache'
  ctx.canDiagnoseHappy=()=>true;happyCompletedAreas.set('294:-985',{rows:[{id:'pilot:x',place_id:'x',discovered:true,checked_on:new Date().toISOString().slice(0,10)}]});
  assert.equal(api.pilotEligible(),false);
  const rows=api.mergePilotRows([{id:'saved-x',place_id:'x'}]);assert.equal(rows.length,1);assert.equal(rows[0].id,'saved-x');
- ctx.happyCompletedAreas.clear();ctx.filteredHappyDeals=()=>[1,2,3];assert.equal(api.pilotEligible(),false);
+ ctx.happyCompletedAreas.clear();ctx.filteredHappyDeals=()=>[1,2,3,4];assert.ok(api.pilotEligible());ctx.filteredHappyDeals=()=>Array(12).fill(1);assert.equal(api.pilotEligible(),false);
 });
 test('nearby selection recenters without trapping the screen',()=>{
  const code=source.slice(source.indexOf('let happySnapshotTrigger='),source.indexOf('function renderHappySnapshot'));
@@ -32,7 +32,7 @@ test('native mounts put Pro rewards inside existing sections, not another dropdo
  const html=installProCustomization(read('index.html'));
  assert.match(html,/<div id="trProfileTitleHint"[^>]*><\/div><div id="trProTitles" hidden><\/div><\/section>/);
  assert.match(html,/<div id="badgePicker"><\/div><div id="trProBadges" hidden><\/div><\/section>/);
- const js=read('app-pro-customize.js');assert.match(js,/badgeNode\(id\)/);assert.match(js,/tr-pro-accent-swatch/);
+ const js=read('app-pro-customize.js');assert.match(js,/badgeNode\(id\)/);assert.doesNotMatch(js,/tr-pro-accent-swatch/);assert.match(js,/delete html.dataset.trProAccent/);
  assert.doesNotMatch(js.slice(js.indexOf('function renderEditor'),js.indexOf('async function openEditor')),/el\('select'/);
 });
 test('founder controls mount into the existing owner modal',()=>{

@@ -31,11 +31,11 @@ test('national viewport catalog queries only visible geography and never downloa
 
 test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  const ctx={};new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);const api=ctx.TableRecCuratedRecipes;
- assert.equal(api.catalog.length,23);
- assert.ok(api.catalog.every(r=>r.source_url.startsWith('https://www.budgetbytes.com/')&&r.ingredients.length>=5));
+ assert.equal(api.catalog.length,41);
+ assert.ok(api.catalog.every(r=>r.ingredients.length>=5&&(r.source_kind==='tablerec_original'?r.steps.length>=3:r.source_url.startsWith('https://www.budgetbytes.com/'))));
  const pantry=['chicken breast','rice','broccoli','cheddar','milk','butter','flour','onion','olive oil','carrots','chicken broth','smoked paprika','garlic powder','onion powder','cooking spray'];
  const results=api.match(pantry,{assumeStaples:true});
- assert.equal(results[0].recipe.id,'curated-chicken-rice-casserole');assert.equal(results[0].missing.length,0);
+ assert.ok(results.some(r=>r.recipe.id==='curated-chicken-rice-casserole'&&r.missing.length===0));
  assert.ok(results.every(m=>!['sides','appetizers','desserts'].includes(m.recipe.course)));
  assert.equal(api.match(['water','salt','black pepper','butter']).length,0);
  assert.ok(api.match(['potatoes','butter','milk'],{category:'sides',assumeStaples:true}).some(m=>m.recipe.id==='curated-mashed-potatoes'));
@@ -48,3 +48,14 @@ test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  assert.match(read('native/prepare-web.mjs'),/pro-curated-recipes.js/);
 });
 
+
+test('Ryan’s exact pantry produces substantial complete meals with no paid calls',()=>{
+ const ctx={};new Script(read('native/pantry-input.js')).runInNewContext(ctx);new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);
+ const parsed=ctx.TableRecPantryInput.parse('Chicken breast Ground beef Bacon Eggs Russet potatoes White rice Penne pasta Cheddar cheese Parmesan cheese Heavy cream Butter Milk Garlic Yellow onion Bell peppers Broccoli Spinach Canned diced tomatoes Black beans Flour tortillas Chicken broth Breadcrumbs Olive oil Smoked paprika Italian seasoning Worcestershire sauce');
+ assert.equal(parsed.ingredients.length,26);assert.equal(parsed.unknown.length,0);
+ const opts={assumeStaples:true},api=ctx.TableRecCuratedRecipes;
+ const meals=api.match(parsed.ingredients,opts),entrees=api.match(parsed.ingredients,{...opts,category:'entrees'});
+ assert.ok(meals.filter(m=>m.match_tier==='ready').length>=15);
+ assert.ok(entrees.filter(m=>m.match_tier==='ready').length>=6);
+ assert.ok(meals.every(m=>!['sides','appetizers','desserts'].includes(m.recipe.course)));
+});
