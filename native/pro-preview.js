@@ -30,7 +30,7 @@ const initial=()=>({needs:[],dietNotes:'',group:[],groupOn:false,filter:'all',qu
 let clearing=false,signingOut=false,epoch=0,loadPromise=null,loaded=false,access=false,revision=0,saveBusy=false,savePending=false,saveConflict=false,loading=false,errorText='',feature='home';
 const client=()=>{try{return typeof db!=='undefined'?db:null;}catch{return null;}};
 let happyMap=null,happyMarkers=[],happyMarkerKey='',happyMapVersion=0,happyMapTimer=null,happyDiscoveryTimer=null,happyMapListener=null;
-let lastHappyAutoArea='',lastHappyAutoAt=0;const happyCompletedAreas=new Map();let pilotTimer=null,pilotFlight=null,pilotAutoCount=0;let happyRatePauseUntil=0;
+let lastHappyAutoArea='',lastHappyAutoAt=0;const happyCompletedAreas=new Map(),pilotAutoAreas=new Set();let pilotTimer=null,pilotFlight=null,pilotAutoCount=0;let happyRatePauseUntil=0;
 let recipeRunning=false;
 const diningContacts=new Map(), localMenus=new Map();
 let happyAbort=null;
@@ -136,7 +136,7 @@ root.addEventListener('resize',syncProViewport);
 document.addEventListener('focusin',syncProViewport);
 document.addEventListener('focusout',()=>root.setTimeout(syncProViewport,0));
 function clear(){
- clearHappyCatalog();recipeCache.clear();clearing=true;if(founderCleanup)founderCleanup();founderCleanup=null;document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;entitlementPromise=null;entitlementCheckedAt=0;entitlementRetryAt=0;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();clearTimeout(pilotTimer);pilotFlight=null;pilotAutoCount=0;lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
+ clearHappyCatalog();recipeCache.clear();clearing=true;if(founderCleanup)founderCleanup();founderCleanup=null;document.body.classList.remove('pr-keyboard-open');epoch++;recipeReturn=null;proOrigin=null;proParents=[];openedFromEntry=false;entitlementKnown=false;entitlementPromise=null;entitlementCheckedAt=0;entitlementRetryAt=0;closeHappySnapshot(false);disposeHappyMap();recipeRunning=false;clearTimeout(recipeTimer);recipeTimer=null;state=initial();diningContacts.clear();localMenus.clear();founderDiagnosticsOwner=null;happyDiagnostic=null;happyCompletedAreas.clear();pilotAutoAreas.clear();clearTimeout(pilotTimer);pilotFlight=null;pilotAutoCount=0;lastHappyAutoArea='';lastHappyAutoAt=0;happyRatePauseUntil=0;happyPauseMessage='';activeHappyBounds=null;loaded=false;loadPromise=null;loading=false;access=false;revision=0;saveBusy=false;saveConflict=false;errorText='';VENUES=[];DEALS=[];RECIPES=[];
  const wasActive=screen?.classList.contains('active');screen?.remove();screen=null;if(wasActive)root.showScreen('profile');
  document.querySelectorAll('[data-tr-pro-entry]').forEach(n=>{entryObserver?.unobserve(n);n.remove();});clearing=false;
 }
@@ -290,9 +290,29 @@ function happyProviders(rows){return (Array.isArray(rows)?rows:[]).slice(0,10).m
 function happySearchView(){return button(state.happyDiscoveryBusy?'Refreshing…':'Refresh this area','discoverHappy','','primary')+'<p class="pr-note" role="status" aria-live="polite">'+esc(state.happyDiscovery?.error||state.happyDiscovery?.message||(state.happyDiscoveryBusy?'Refreshing saved specials…':'Move the map to explore saved specials.'))+'</p>';}
 function paintHappySearch(){const host=screen?.querySelector('#prHappySearch');if(host){host.innerHTML=happySearchView();host.querySelector('button').disabled=state.happyDiscoveryBusy;}}
 function pilotAreaKey(p){return p?Math.round(p.latitude*10)+':'+Math.round(p.longitude*10):'';}
-function pilotEligible(){
+// Sample the current neighborhood first, then other uncovered cells of the
+// visible town. All requests still go through the existing server quota.
+function pilotTarget(){
  const p=locationPoint(state.happyCenter||browseCoords()),b=happyRequestBounds();
- return access&&canDiagnoseHappy()&&view==='happy'&&!state.happyDiscoveryBusy&&!!state.happyDiscovery&&!state.happyDiscovery.error&&filteredHappyDeals().length<12&&p&&happyAreaValid(b)&&b.north-b.south<=.5&&happyLongitudeSpan(b)<=.6&&!happyCompletedAreas.has(pilotAreaKey(p))&&!pilotFlight;
+ if(!p||!happyAreaValid(b)||b.north-b.south>.5||happyLongitudeSpan(b)>.6)return null;
+ if(!happyCompletedAreas.has(pilotAreaKey(p)))return p;
+ const options=[],deals=filteredHappyDeals();
+ // Restrict alternate centers to the visible map, not other cities.
+ for(let y=Math.ceil(b.south*10);y<=Math.floor(b.north*10);y++){
+  for(let dx=0;dx<=Math.floor(happyLongitudeSpan(b)*10)+1;dx++){
+   const raw=Math.ceil(b.west*10)+dx,x=((raw+1800)%3600+3600)%3600-1800;
+   const candidate={latitude:y/10,longitude:x/10};
+   if(!(b.west<=b.east?candidate.longitude>=b.west&&candidate.longitude<=b.east:candidate.longitude>=b.west||candidate.longitude<=b.east)||happyCompletedAreas.has(pilotAreaKey(candidate)))continue;
+   const count=deals.filter(d=>Math.abs(d.latitude-candidate.latitude)<.075&&Math.abs(d.longitude-candidate.longitude)<.09).length;
+   const distance=Math.hypot(candidate.latitude-p.latitude,Math.min(Math.abs(candidate.longitude-p.longitude),360-Math.abs(candidate.longitude-p.longitude)));
+   options.push({candidate,count,distance});
+  }
+ }
+ options.sort((a,b)=>a.count-b.count||a.distance-b.distance);
+ return options[0]?.candidate||null;
+}
+function pilotEligible(){
+ return access&&canDiagnoseHappy()&&view==='happy'&&!state.happyDiscoveryBusy&&!!state.happyDiscovery&&!state.happyDiscovery.error&&filteredHappyDeals().length<12&&!!pilotTarget()&&!pilotFlight;
 }
 function mergePilotRows(saved){
  const today=new Date().toISOString().slice(0,10);
@@ -301,24 +321,25 @@ function mergePilotRows(saved){
 }
 function schedulePilot(){
  clearTimeout(pilotTimer);if(!happyMap||!pilotEligible()||pilotAutoCount>=6)return;
- const key=happyAreaKey(happyRequestBounds());
- pilotTimer=setTimeout(()=>{if(key===happyAreaKey(happyRequestBounds())&&pilotEligible()&&pilotAutoCount<6){pilotAutoCount++;void pilotHappy();}},2500);
+ const key=pilotAreaKey(locationPoint(state.happyCenter||browseCoords()));
+ if(pilotAutoAreas.has(key))return;
+ pilotTimer=setTimeout(()=>{if(key===pilotAreaKey(locationPoint(state.happyCenter||browseCoords()))&&!pilotAutoAreas.has(key)&&pilotEligible()&&pilotAutoCount<6){pilotAutoAreas.add(key);pilotAutoCount++;void pilotHappy();}},2500);
 }
 function happyDiscoveryView(){
  if(!canDiagnoseHappy()||!state.happyDiscovery||filteredHappyDeals().length>=12)return '';
  if(state.happyDiscoveryBusy||pilotFlight)return note('Checking saved or published specials…');
  const p=locationPoint(state.happyCenter||browseCoords()),b=happyRequestBounds();
  if(!p||!happyAreaValid(b)||b.north-b.south>.5||happyLongitudeSpan(b)>.6)return note('Zoom closer to test live discovery.');
- if(happyCompletedAreas.has(pilotAreaKey(p)))return note('Live check already attempted here this session. Saved results remain available.');
- return '<div class="card"><h3>Find more specials</h3>'+note(pilotAutoCount<6?'Private pilot · checks sparse areas after the map settles; shared limits still apply.':'Automatic checks paused for this session. You may request a manual check within the existing server limits.')+button('Check restaurant websites','pilotHappy','','primary')+'</div>';
+ if(!pilotTarget())return note('Visible neighborhoods checked this session. Saved results remain available.');
+ return '<div class="card"><h3>Find more specials</h3>'+note(pilotAutoCount<6?'Private pilot · checks sparse areas after the map settles; shared limits still apply.':'Automatic checks paused for this session. You may request a manual check within the existing server limits.')+button(happyCompletedAreas.has(pilotAreaKey(p))?'Check another neighborhood':'Check restaurant websites','pilotHappy','','primary')+'</div>';
 }
 async function pilotHappy(){
  if(!pilotEligible())return;
  clearTimeout(pilotTimer);
- const p=locationPoint(state.happyCenter||browseCoords()),key=pilotAreaKey(p),e=epoch,id=user()?.id,version=happyMapVersion,token={};
+ const p=pilotTarget(),key=pilotAreaKey(p),centerKey=pilotAreaKey(locationPoint(state.happyCenter||browseCoords())),e=epoch,id=user()?.id,version=happyMapVersion,token={};
  pilotFlight=token;happyCompletedAreas.set(key,{rows:[]});
  const owned=()=>epoch===e&&user()?.id===id;
- const current=()=>owned()&&view==='happy'&&version===happyMapVersion&&key===pilotAreaKey(locationPoint(state.happyCenter||browseCoords()));
+ const current=()=>owned()&&view==='happy'&&version===happyMapVersion&&centerKey===pilotAreaKey(locationPoint(state.happyCenter||browseCoords()));
  state.happyDiscoveryBusy=true;state.happyDiscovery={...state.happyDiscovery,pilotAttempted:true,message:'Checking restaurant websites…'};paintHappyCatalog();
  let message='Live check could not finish. No automatic retry.';
  try{

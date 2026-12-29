@@ -10,12 +10,12 @@ test('sparse founder viewport checks use matching server cell and session cache'
  const state={happyCenter:{latitude:29.42,longitude:-98.49},happyDiscovery:{},happyDiscoveryBusy:false};
  const happyCompletedAreas=new Map();
  const ctx={state,happyCompletedAreas,access:true,canDiagnoseHappy:()=>true,view:'happy',filteredHappyDeals:()=>[],locationPoint:x=>x,browseCoords:()=>null,happyRequestBounds:()=>({north:29.5,south:29.3,west:-98.6,east:-98.4}),happyAreaValid:()=>true,happyLongitudeSpan:()=>.2,pilotFlight:null};
- const api=new Script(code+';({pilotAreaKey,pilotEligible,mergePilotRows})').runInNewContext(ctx);
+ const api=new Script(code+';({pilotAreaKey,pilotEligible,pilotTarget,mergePilotRows})').runInNewContext(ctx);
  assert.equal(api.pilotAreaKey(state.happyCenter),'294:-985');
  assert.ok(api.pilotEligible());
  ctx.canDiagnoseHappy=()=>false;assert.equal(api.pilotEligible(),false);
  ctx.canDiagnoseHappy=()=>true;happyCompletedAreas.set('294:-985',{rows:[{id:'pilot:x',place_id:'x',discovered:true,checked_on:new Date().toISOString().slice(0,10)}]});
- assert.equal(api.pilotEligible(),false);
+ assert.ok(api.pilotEligible());assert.notEqual(api.pilotAreaKey(api.pilotTarget()),'294:-985');
  const rows=api.mergePilotRows([{id:'saved-x',place_id:'x'}]);assert.equal(rows.length,1);assert.equal(rows[0].id,'saved-x');
  ctx.happyCompletedAreas.clear();ctx.filteredHappyDeals=()=>[1,2,3,4];assert.ok(api.pilotEligible());ctx.filteredHappyDeals=()=>Array(12).fill(1);assert.equal(api.pilotEligible(),false);
 });
