@@ -131,7 +131,7 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
-          node --test ../tests/pro-recovery.test.mjs ../tests/pro-feature-model.test.cjs ../tests/pro-membership.test.mjs ../tests/pro-release-reminders.test.mjs
+          node --test ../tests/pro-recovery.test.mjs ../tests/pro-feature-model.test.cjs ../tests/pro-membership.test.mjs ../tests/pro-release-reminders.test.mjs ../tests/pro-pilot-regressions.test.mjs ../tests/private-pilot.test.mjs
           node prepare-web.mjs
           node --test ../tests/apns-transport.test.mjs ../tests/ios-push-handler.test.mjs
 
