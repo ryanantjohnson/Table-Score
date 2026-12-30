@@ -52,11 +52,27 @@ export function createHandler({env=k=>Deno.env.get(k),fetcher=fetch,inspect=insp
   const data=await places.json();
   const seen=new Set(),candidates=(data.places||[]).filter(p=>p.id&&p.websiteUri&&p.businessStatus==='OPERATIONAL'&&p.location&&(tile?p.location.latitude>=tile.low.latitude&&p.location.latitude<=tile.high.latitude&&p.location.longitude>=tile.low.longitude&&p.location.longitude<=tile.high.longitude:Math.abs(p.location.latitude-center.latitude)<.095&&Math.abs(p.location.longitude-center.longitude)<.16)&&!seen.has(p.id)&&seen.add(p.id)).slice(0,tile?20:12);
   const results=[];let next=0,deadline=Date.now()+40000;
-  async function worker(){while(next<candidates.length&&Date.now()<deadline){const p=candidates[next++];try{
+  const summary=()=>({results,venues_checked:next,attribution:'Venue information: Google Maps. Specials: linked restaurant websites.'});
+  let emit=()=>{},cancelled=false;
+  async function worker(){while(!cancelled&&next<candidates.length&&Date.now()<deadline){const p=candidates[next++];try{
    const report=await inspect(p);
-   if(report.status==='published'&&report.source_url&&report.excerpt)results.push({place_id:p.id,name:p.displayName?.text||'Restaurant',address:p.formattedAddress||'',latitude:p.location.latitude,longitude:p.location.longitude,attributions:p.attributions||[],excerpt:report.excerpt,source_url:report.source_url});
+   if(report.status==='published'&&report.source_url&&report.excerpt){results.push({place_id:p.id,name:p.displayName?.text||'Restaurant',address:p.formattedAddress||'',latitude:p.location.latitude,longitude:p.location.longitude,attributions:p.attributions||[],excerpt:report.excerpt,source_url:report.source_url});emit({row:results.at(-1)});}
   }catch{}}}
-  await Promise.all(Array.from({length:Math.min(tile?5:4,candidates.length)},worker));
-  return reply(200,{results,venues_checked:next,attribution:'Venue information: Google Maps. Specials: linked restaurant websites.'});
+  const run=()=>Promise.all(Array.from({length:Math.min(tile?5:4,candidates.length)},worker));
+  if(req.headers.get('accept')==='text/event-stream'){
+   const encoder=new TextEncoder();
+   const stream=new ReadableStream({
+    async start(controller){
+     emit=value=>{if(!cancelled)controller.enqueue(encoder.encode('data: '+JSON.stringify(value)+'\n\n'));};
+     emit({started:true});
+     await run();
+     if(!cancelled){emit({done:summary()});controller.close();}
+    },
+    cancel(){cancelled=true;}
+   });
+   return new Response(stream,{headers:{...headers,'Content-Type':'text/event-stream','X-Accel-Buffering':'no'}});
+  }
+  await run();
+  return reply(200,summary());
  }catch{return reply(503,{error:'Discovery unavailable. No automatic retry.'});}
 };}
