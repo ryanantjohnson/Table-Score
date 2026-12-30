@@ -346,7 +346,7 @@ function schedulePilot(){
  clearTimeout(pilotTimer);if(!happyMap||!pilotEligible()||pilotAutoCount>=6)return;
  const key=pilotViewportKey();
  if(!key||(pilotAutoAreas.get(key)||0)>=2)return;
- pilotTimer=setTimeout(()=>{if(key===pilotViewportKey()&&(pilotAutoAreas.get(key)||0)<2&&pilotEligible()&&pilotAutoCount<6){pilotAutoAreas.set(key,(pilotAutoAreas.get(key)||0)+1);pilotAutoCount++;void pilotHappy();}},2500);
+ pilotTimer=setTimeout(()=>{if(key===pilotViewportKey()&&(pilotAutoAreas.get(key)||0)<2&&pilotEligible()&&pilotAutoCount<6){pilotAutoAreas.set(key,(pilotAutoAreas.get(key)||0)+1);pilotAutoCount++;void pilotHappy();}},650);
 }
 function happyDiscoveryView(){
  if(!canDiagnoseHappy()||!state.happyDiscovery)return '';
@@ -354,6 +354,30 @@ function happyDiscoveryView(){
  if(!pilotGrid(happyRequestBounds()))return note('Zoom closer to check restaurant websites in this area.');
  if(!pilotTarget())return note('Visible search tiles checked this session or already have saved specials. Coverage is still expanding.');
  return '<div class="card"><h3>Find more specials</h3>'+note(pilotAutoCount<6?'Private pilot · checks visible neighborhoods after the map settles; shared limits still apply.':'Automatic checks paused for this session. You may request a manual check within the existing server limits.')+button('Check another visible neighborhood','pilotHappy','','primary')+'</div>';
+}
+function pilotRows(input){
+ const today=new Date().toISOString().slice(0,10);
+ const rows=input.filter(x=>locationPoint(x)&&x.source_url&&x.excerpt&&x.place_id).map(x=>({id:'pilot:'+x.place_id,place_id:x.place_id,name:x.name,address:x.address,latitude:x.latitude,longitude:x.longitude,offer:x.excerpt,source_url:x.source_url,attributions:x.attributions,active:true,discovered:true,checked_on:today,expires_on:today}));
+ return rows;
+}
+async function readPilotStream(response,onRow){
+ const reader=response.body.getReader(),decoder=new TextDecoder();
+ let buffer='';
+ try{
+  while(true){
+   const part=await reader.read();
+   if(part.done)throw Error('Incomplete search');
+   buffer+=decoder.decode(part.value,{stream:true});
+   let end;
+   while((end=buffer.indexOf('\n'))>=0){
+    const line=buffer.slice(0,end).trim();buffer=buffer.slice(end+1);
+    if(!line.startsWith('data:'))continue;
+    const event=JSON.parse(line.slice(5));
+    if(event.done)return event.done;
+    if(event.row)onRow(event.row);
+   }
+  }
+ }finally{void reader.cancel().catch(()=>{});}
 }
 async function pilotHappy(manual=false){
  if(!pilotEligible()){if(manual&&view==='happy'&&!pilotFlight){state.happyDiscovery={...state.happyDiscovery,message:'No unchecked visible search tiles. Move or zoom the map to explore another area.'};paintHappyCatalog();}return;}
@@ -365,14 +389,28 @@ async function pilotHappy(manual=false){
  state.happyDiscovery={...state.happyDiscovery,pilotAttempted:true,message:(manual?state.happyDiscovery.message+' ':'')+'Checking restaurant websites…'};paintHappyCatalog();
  let message='Live check could not finish. No automatic retry.',continueSearch=false;
  try{
-  const r=await happyWait(client().functions.invoke('discover-happy-hours-private-pilot',{body:p}),65000);
+  const partial=[];
+  const r=await happyWait((async()=>{
+   const result=await client().functions.invoke('discover-happy-hours-private-pilot',{body:p,headers:{Accept:'text/event-stream'}});
+   if(result.error||!result.data?.body?.getReader)return result;
+   const data=await readPilotStream(result.data,x=>{
+    if(!owned()||pilotFlight!==token||!access)return;
+    partial.push(...pilotRows([x]));
+    happyCompletedAreas.set(key,{rows:partial});
+    if(!current()||state.happyDiscoveryBusy)return;
+    DEALS=mergePilotRows(DEALS);
+    state.happyDiscovery={...state.happyDiscovery,message:filteredHappyDeals().length+' in view. Checking more websites…'};
+    paintHappyCatalog();
+   });
+   return {data};
+  })(),65000);
   if(!owned())return;
   if(r.error){happyCompletedAreas.set(key,{rows:[]});message=r.error.context?.status===429?'Live discovery paused or search budget reached. Saved specials remain available.':'Live restaurant search failed. Saved specials remain available; no automatic retry.';return;}
   const today=new Date().toISOString().slice(0,10);
-  const rows=(r.data?.results||[]).filter(x=>locationPoint(x)&&x.source_url&&x.excerpt&&x.place_id).map(x=>({id:'pilot:'+x.place_id,place_id:x.place_id,name:x.name,address:x.address,latitude:x.latitude,longitude:x.longitude,offer:x.excerpt,source_url:x.source_url,attributions:x.attributions,active:true,discovered:true,checked_on:today,expires_on:today}));
+  const rows=pilotRows(r.data?.results||[]);
   happyCompletedAreas.set(key,{rows});
   continueSearch=true;message=r.data?.status==='recently_checked'?'This neighborhood was checked in the last 24 hours. Saved specials remain available.':'Checked '+(r.data?.venues_checked||0)+' restaurant websites · '+rows.filter(d=>withinHappyBounds(d,p)).length+' reports in this map. Website reports require confirmation.';
- }catch{if(owned())happyCompletedAreas.set(key,{rows:[]});}finally{
+ }catch{if(owned()&&!happyCompletedAreas.has(key))happyCompletedAreas.set(key,{rows:[]});}finally{
   if(pilotFlight===token)pilotFlight=null;
   if(owned()&&view==='happy'&&access&&version===happyMapVersion&&!state.happyDiscoveryBusy){
    DEALS=mergePilotRows(DEALS);
@@ -434,8 +472,8 @@ function pauseHappySearch(message,retry){
   const p=locationPoint(state.happyCenter||browseCoords())||{latitude:30.508,longitude:-97.75};
   return {south:Math.max(-90,p.latitude-.2),north:Math.min(90,p.latitude+.2),west:happyWrap(p.longitude-.25),east:happyWrap(p.longitude+.25)};
  }
- function happyNearbyArea(p){
-  if(!p)return null;const lat=15/69,lng=15/(69*Math.max(.15,Math.cos(p.latitude*Math.PI/180)));
+ function happyNearbyArea(p,radius=15){
+  if(!p)return null;const lat=radius/69,lng=radius/(69*Math.max(.15,Math.cos(p.latitude*Math.PI/180)));
   return {south:Math.max(-90,p.latitude-lat),north:Math.min(90,p.latitude+lat),west:happyWrap(p.longitude-lng),east:happyWrap(p.longitude+lng)};
  }
  function happyCatalogRead(c,area,force=false){
@@ -444,6 +482,9 @@ function pauseHappySearch(message,retry){
   if(happyCatalogPending.has(key))return happyCatalogPending.get(key);
   const request=(async()=>{
    let bounds=happyPaddedArea(area),today=new Date().toISOString().slice(0,10);
+   // Cover nearby fallback in the same bounded read when it contains the view.
+   const nearby=happyNearbyArea({latitude:(area.north+area.south)/2,longitude:happyWrap(area.west+happyLongitudeSpan(area)/2)},15.25);
+   if(happyAreaContains(nearby,bounds))bounds=nearby;
    let r=await happyQueryArea(c,bounds,today);
    if(r.error)throw Error('Saved specials could not refresh. Please try again.');
    if((r.data||[]).length>HAPPY_LIMIT){bounds=area;r=await happyQueryArea(c,bounds,today);if(r.error)throw Error('Saved specials could not refresh. Please try again.');}
@@ -480,7 +521,7 @@ function pauseHappySearch(message,retry){
    if(!count&&!entry.truncated){
     const wider=happyNearbyArea(locationPoint(state.happyCenter||browseCoords()));
     if(wider&&!happyAreaTooWide(wider)){
-     const next=happyCachedArea(wider)||await happyWait(happyCatalogRead(client(),wider),5000);
+     const next=happyAreaContains(entry.bounds,wider)?entry:happyCachedArea(wider)||await happyWait(happyCatalogRead(client(),wider),5000);
      if(!current())return;
      DEALS=mergePilotRows([...new Map([...entry.rows,...next.rows].map(d=>[d.id,d])).values()]);
      nearby=filteredHappyDeals(true).length>0;
@@ -592,7 +633,7 @@ function queueHappyViewport(version){
  clearTimeout(pilotTimer);clearTimeout(happyMapTimer);clearTimeout(happyDiscoveryTimer);
  happyMapTimer=setTimeout(()=>{updateHappyViewport(version);queueHappyAutoDiscovery(version);},180);
 }
-function queueHappyAutoDiscovery(version){clearTimeout(happyDiscoveryTimer);happyDiscoveryTimer=setTimeout(()=>{if(version===happyMapVersion)void discoverHappy(false);},350);}
+function queueHappyAutoDiscovery(version){clearTimeout(happyDiscoveryTimer);happyDiscoveryTimer=setTimeout(()=>{if(version===happyMapVersion)void discoverHappy(false);},120);}
 async function mountHappyMap(){
  const host=document.getElementById('prHappyMap'),version=happyMapVersion;if(!host)return;
  try{
