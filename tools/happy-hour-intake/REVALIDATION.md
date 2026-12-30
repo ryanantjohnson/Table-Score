@@ -1,0 +1,3 @@
+# Bounded source revalidation
+
+Runs every four hours, at most six existing location-published Chili's offers per run. Source hostname fixed, robots respected, no Google or AI calls. Only a matching published location, day, time and offer permit expiration extension. Failed checks do not extend expiration. The service-role-only RPCs validate a dedicated Vault secret, with audit status in hh_catalog_recheck_log. No customer request triggers this job. Disable with cron.unschedule('tablerec-hh-source-recheck'). Other publishers and nationwide location discovery are not covered yet. Source intake remains separately run and reviewed.

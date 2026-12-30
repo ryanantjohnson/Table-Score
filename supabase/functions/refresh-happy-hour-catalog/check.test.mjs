@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {checkOffer,checkBatch,simpleOffer} from './check.mjs';
+const row={id:'one',source_url:'https://www.chilis.com/locations/us/texas/georgetown/georgetown',address:'123 Main Street, Georgetown, TX',schedule:[{days:[1,2,3,4,5],start:900,end:1080}],offer:simpleOffer};
+const page='<p>123 Main St, Georgetown, TX</p><h2>Happy Hour</h2><p>MONDAY - FRIDAY 3PM - 6PM $3 Bud Light</p>';
+test('exact source and schedule',()=>assert.equal(checkOffer(row,page),true));
+test('changed price fails',()=>assert.equal(checkOffer(row,page.replace('$3','$4')),false));
+test('wrong location fails',()=>assert.equal(checkOffer(row,page.replace('123 Main','987 Main')),false));
+test('changed days fails',()=>assert.equal(checkOffer(row,page.replace('MONDAY','TUESDAY')),false));
+test('richer claim is not extended based on partial evidence',()=>assert.equal(checkOffer({...row,offer:'Selected beers from $3; house wine $5; classic margarita $7.'},page),false));
+test('robots restrictions are respected',async()=>assert.deepEqual(await checkBatch([row],async u=>{assert.match(u,/robots.txt/);return {status:200,text:'User-agent: *\nDisallow: /locations/'};}),[{id:'one',status:'unconfirmed'}]));
+test('both rich descriptions require all prices in same menu',()=>{const full=page+' $5 Modelo 22 oz House Red &amp; White Wine $6 Margarita of the Month $7 Tequila Classic Marg';for(const offer of ['Selected beers from $3; house wine $5; classic margarita $7.','Select beers from $3, house wine $5 and classic margarita $7.'])assert.equal(checkOffer({...row,offer},full),true);});

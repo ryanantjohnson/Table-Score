@@ -1,0 +1,5 @@
+import {checkBatch} from './check.mjs';
+const url=Deno.env.get('SUPABASE_URL')!;
+const key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+async function rpc(name:string,args:unknown){const res=await fetch(`${url}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:key,Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify(args)});if(!res.ok)throw Error(`RPC ${name} failed`);return await res.json();}
+Deno.serve(async req=>{if(req.method!=='POST')return new Response('Method not allowed',{status:405});const token=req.headers.get('x-catalog-key')||'';if(!/^[a-f0-9]{64}$/.test(token))return new Response('Unauthorized',{status:401});try{const rows=await rpc('hh_catalog_claim',{p_token:token});if(rows===null)return new Response('Unauthorized',{status:401});if(!rows.length)return Response.json({checked:0,confirmed:0});const results=await checkBatch(rows);await rpc('hh_catalog_finish',{p_token:token,p_results:results});return Response.json({checked:results.length,confirmed:results.filter(r=>r.status==='confirmed').length});}catch{return new Response('Catalog check failed',{status:502});}});
