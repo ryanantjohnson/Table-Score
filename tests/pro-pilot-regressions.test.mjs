@@ -50,10 +50,26 @@ test('manual refresh synchronizes map, bypasses cached catalog and immediately s
  let syncs=0,reads=0,cachedReads=0,checks=0,scheduled=0,paints=0;
  const area={south:30.6,north:30.62,west:-97.7,east:-97.68};
  const state={happyDiscovery:{message:'old'},happyDiscoveryBusy:false,happyDiscoveryRequest:0};
- const ctx={access:true,view:'happy',state,epoch:1,user:()=>({id:'founder'}),happyMapVersion:1,happyMap:{syncState:async()=>{syncs++;}},pilotFlight:null,pilotTimer:null,happyDiscoveryTimer:null,happyMapTimer:null,clearTimeout:()=>{},happyRequestBounds:()=>area,happyAreaKey:JSON.stringify,happyAreaTooWide:()=>false,happyCachedArea:()=>{cachedReads++;return {rows:[{id:'stale'}]};},happyCatalogRead:async()=>{reads++;return {rows:[{id:'fresh'}]};},client:()=>({}),DEALS:[],mergePilotRows:x=>x,filteredHappyDeals:()=>[{id:'fresh'}],paintHappyCatalog:()=>paints++,paintHappySearch:()=>paints++,updateHappyViewport:()=>{},schedulePilot:()=>scheduled++,canDiagnoseHappy:()=>true,pilotEligible:()=>true,pilotHappy:async manual=>{assert.equal(manual,true);checks++;},pilotGrid:()=>100,HAPPY_LIMIT:200};
+ const ctx={setTimeout,clearTimeout,access:true,view:'happy',state,epoch:1,user:()=>({id:'founder'}),happyMapVersion:1,happyMap:{syncState:async()=>{syncs++;}},pilotFlight:null,pilotTimer:null,happyDiscoveryTimer:null,happyMapTimer:null,happyRequestBounds:()=>area,happyAreaKey:JSON.stringify,happyAreaTooWide:()=>false,happyCachedArea:()=>{cachedReads++;return {rows:[{id:'stale'}]};},happyCatalogRead:async()=>{reads++;return {rows:[{id:'fresh'}]};},client:()=>({}),DEALS:[],mergePilotRows:x=>x,filteredHappyDeals:()=>[{id:'fresh'}],paintHappyCatalog:()=>paints++,paintHappySearch:()=>paints++,updateHappyViewport:()=>{},schedulePilot:()=>scheduled++,canDiagnoseHappy:()=>true,pilotEligible:()=>true,pilotHappy:async manual=>{assert.equal(manual,true);checks++;},pilotGrid:()=>100,HAPPY_LIMIT:200};
  const api=new Script(code+';({refreshHappyArea,discoverHappy})').runInNewContext(ctx);
  await api.refreshHappyArea();assert.equal(syncs,1);assert.equal(reads,1);assert.equal(cachedReads,0);assert.equal(checks,1);assert.equal(scheduled,0);assert.equal(ctx.DEALS[0].id,'fresh');assert.equal(state.happyDiscoveryBusy,false);assert.ok(paints>=2);
  await api.discoverHappy(false);assert.equal(cachedReads,1);assert.equal(scheduled,1);assert.equal(checks,1);
+ ctx.pilotFlight={};ctx.pilotEligible=()=>false;
+ await api.refreshHappyArea();
+ assert.equal(reads,2);assert.equal(checks,1);assert.match(state.happyDiscovery.message,/Refreshed/);
+ let finish;
+ ctx.happyCatalogRead=()=>new Promise(resolve=>{finish=resolve;});
+ const pending=api.refreshHappyArea();
+ await new Promise(resolve=>setImmediate(resolve));
+ area.north=30.61;
+ ctx.happyCatalogRead=async()=>({rows:[{id:'new-block'}]});
+ await api.discoverHappy(false,true);
+ finish({rows:[{id:'wrong-city'}]});await pending;
+ assert.equal(ctx.DEALS[0].id,'new-block');assert.equal(state.happyDiscoveryBusy,false);
+ ctx.setTimeout=fn=>{queueMicrotask(fn);return 1;};
+ ctx.happyMap.syncState=()=>new Promise(()=>{});
+ await api.refreshHappyArea();
+ assert.match(state.happyDiscovery.error,/map did not respond/);assert.equal(state.happyDiscoveryBusy,false);
 });
 test('duplicate native map events cannot cancel a pending search, zoom changes do',()=>{
  const code=source.slice(source.indexOf('function queueHappyViewport('),source.indexOf('async function mountHappyMap('));
@@ -63,4 +79,25 @@ test('duplicate native map events cannot cancel a pending search, zoom changes d
  api.queueHappyViewport(1);assert.equal(clears,0);assert.equal(callbacks.length,0);
  area={...area,north:30.61};api.queueHappyViewport(1);assert.equal(callbacks.length,1);callbacks.shift()();assert.equal(updates,1);
  const previous=clears;api.queueHappyViewport(1);assert.equal(clears,previous);callbacks.shift()();assert.equal(reads,1);
+});
+test('zoom requests its own catalog and refresh supersedes an older pending read',async()=>{
+ const code=source.slice(source.indexOf('const HAPPY_LIMIT='),source.indexOf('function paintHappyCatalog()'));
+ const api=new Script(code+';({happyCachedArea,happyCatalogRead})').runInNewContext({});
+ const city={south:30.58,north:30.72,west:-97.79,east:-97.61},block={...city,north:30.59,east:-97.78};
+ const db={from(){return this},select(){return this},eq(){return this},gte(){return this},lte(){return this},order(){return this},limit(){return Promise.resolve({data:[]});}};
+ await api.happyCatalogRead(db,city);
+ assert.equal(api.happyCachedArea(block),null);
+ let finish;
+ const old=api.happyCatalogRead({...db,limit:()=>new Promise(resolve=>{finish=resolve;})},block);
+ await api.happyCatalogRead({...db,limit:async()=>({data:[{id:'new'}]})},block,true);
+ finish({data:[]});await old;
+ assert.equal(api.happyCachedArea(block).rows[0].id,'new');
+ assert.equal(api.happyCachedArea(city),null);
+});
+test('two suites at the same address share a pin without losing either selection',()=>{
+ const code=source.slice(source.indexOf('function happyPinKey('),source.indexOf('function renderHappySnapshot('));
+ const groups=new Script(code+';happyPinGroups').runInNewContext({});
+ const pin={latitude:30.649206,longitude:-97.687913};
+ const rows=groups([{...pin,id:'1100'},{...pin,id:'2105'},{...pin,latitude:30.648204,id:'other'}]);
+ assert.equal(rows.length,2);assert.equal(rows[0].venues.length,2);assert.equal(rows[1].first,3);
 });
