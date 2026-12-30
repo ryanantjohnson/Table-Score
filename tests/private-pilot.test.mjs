@@ -65,3 +65,27 @@ test('zoomed tile uses a restricted rectangle, does not repeat shared reservatio
  const first=await (await handler(request())).json();assert.equal(first.results.length,1);assert.equal(first.results[0].place_id,'inside');
  checked=true;const second=await (await handler(request())).json();assert.equal(second.status,'recently_checked');assert.equal(paid,1);assert.equal(reserved,1);
 });
+
+test('a first match renders before a slow website finishes with one reservation',async()=>{
+ const {Script}=await import('node:vm');
+ const source=readFileSync(new URL('../native/pro-preview.js',import.meta.url),'utf8');
+ const read=new Script(source.slice(source.indexOf('async function readPilotStream'),source.indexOf('async function pilotHappy('))+';readPilotStream').runInNewContext({TextDecoder});
+ let release,paid=0,reserved=0;
+ const slow=new Promise(resolve=>{release=resolve;});
+ const handler=createHandler({env,fetcher:async url=>{
+  if(url.includes('/auth/'))return json({id:user});
+  if(url.includes('founder_control'))return json([{user_id:user}]);
+  if(url.includes('has_tablerec_pro'))return json(true);
+  if(url.includes('reserve_happy')){reserved++;return json(true);}
+  if(url.includes('places.googleapis.com')){paid++;return json({places:['slow','fast'].map(id=>({id,websiteUri:'https://example.com',businessStatus:'OPERATIONAL',location:{latitude:30.4,longitude:-97.6}}))});}
+  throw Error(url);
+ },inspect:async p=>{if(p.id==='slow')await slow;return {status:'published',excerpt:'Happy Hour',source_url:'https://example.com'};}});
+ const request=req();request.headers.set('accept','text/event-stream');
+ const response=await handler(request),ids=[];
+ assert.match(response.headers.get('content-type'),/event-stream/);
+ const done=read(response,row=>ids.push(row.place_id));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(ids,['fast']);release();
+ assert.equal((await done).results.length,2);
+ assert.deepEqual(ids,['fast','slow']);assert.deepEqual([reserved,paid],[1,1]);
+});
