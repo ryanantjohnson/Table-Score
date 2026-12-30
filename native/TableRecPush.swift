@@ -11,9 +11,9 @@ final class TableRecPushService: NSObject, NotificationHandlerProtocol, UNUserNo
     private let tapKey = "tr.push.pendingNotification"
     // Save only the notification ID. JavaScript must read the actual notification
     // using the current session's RLS before it can navigate.
-    func installLaunchDelegate() {
+    func installLaunchDelegate(force: Bool = false) {
         let center = UNUserNotificationCenter.current()
-        if center.delegate == nil { center.delegate = self }
+        if force || center.delegate == nil { center.delegate = self }
     }
     func willPresent(notification: UNNotification) -> UNNotificationPresentationOptions {
         return [.banner, .list, .sound]
@@ -33,7 +33,9 @@ final class TableRecPushService: NSObject, NotificationHandlerProtocol, UNUserNo
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler(notification.request.trigger is UNPushNotificationTrigger ? willPresent(notification: notification) : [])
+        let id = notification.request.identifier
+        let tableRecLocal = id.hasPrefix("tablerec.ratingReminder.notice.") || id == "tablerec-local-alert-test"
+        completionHandler(notification.request.trigger is UNPushNotificationTrigger || tableRecLocal ? willPresent(notification: notification) : [])
     }
     func pendingTap(_ call: CAPPluginCall) {
         if let id = UserDefaults.standard.string(forKey: tapKey) { call.resolve(["notification_id": id]) }

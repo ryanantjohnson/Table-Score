@@ -40,7 +40,7 @@ function mount(host,{getUser,getClient,access,onAccessChanged}){
    }else if(pendingVerification.has(id)){
     say('Your store action is not confirmed yet. Restore or refresh; do not subscribe again.');
    }else if(config.purchasesEnabled===true&&status.purchases_enabled===true){
-    const result=await root.TableRecBilling.offerings(id);
+    const result=await root.TableRecBilling.offerings(id,status.store_public_keys);
     if(!current())return;
     plan=model().eligibleOffers(result,config.offering,status.offer_product_ids)[0]||null;
     if(plan){buy.textContent='Subscribe · '+plan.product.priceString+'/month';say(plan.product.priceString+' per month, auto-renews until canceled in your store settings. No free trial. You can cancel future renewals at any time.');}
@@ -60,8 +60,8 @@ function mount(host,{getUser,getClient,access,onAccessChanged}){
    if(kind==='restore'&&(latest.restores_enabled!==true||['first_round','tester'].includes(latest.source)))throw Error('Unavailable');
    if(!current())return;
    storeStarted=true;if(kind==='buy')pendingVerification.add(id);
-   if(kind==='buy')await root.TableRecBilling.purchase(id,plan,latest.offer_product_ids);
-   else await root.TableRecBilling.restore(id);
+   if(kind==='buy')await root.TableRecBilling.purchase(id,plan,latest.offer_product_ids,latest.store_public_keys);
+   else await root.TableRecBilling.restore(id,latest.store_public_keys);
    if(current())await refresh({notify:true});
   }catch(error){
    if(error?.userCancelled===true&&storeStarted){pendingVerification.delete(id);say('Purchase canceled.');}

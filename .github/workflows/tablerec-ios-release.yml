@@ -20,6 +20,10 @@ on:
         description: Build a signed App Store IPA
         type: boolean
         default: false
+      release_candidate:
+        description: Build a review-capable Pro candidate (checkout remains server-gated)
+        type: boolean
+        default: false
       upload_to_apple:
         description: Upload signed IPA to App Store Connect
         type: boolean
@@ -46,6 +50,8 @@ jobs:
       TR_BUNDLE_ID: com.ryanantjohnson.tablerec
       TR_VERSION: '1.2'
       TR_PRO_PILOT: '1'
+      TR_RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
+      TR_PRO_BILLING_READY: ${{ inputs.release_candidate && '1' || '0' }}
       TR_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
 
     steps:
@@ -64,6 +70,10 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_REF" != 'refs/heads/development/1.2-pro-pilot' || "$GITHUB_EVENT_NAME" != 'workflow_dispatch' ]]; then
             echo 'This pilot workflow can only run on its isolated development branch.'
+            exit 1
+          fi
+          if [[ "$TR_RELEASE_CANDIDATE" == true && ( "$TR_SIGNED" != true || "$TR_UPLOAD" != true ) ]]; then
+            echo 'Review-capable candidate requires signed release and upload.'
             exit 1
           fi
           if [[ "$TR_SIGNED" == true && "$TR_UPLOAD" != true ]]; then
@@ -121,7 +131,7 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
-          node --test ../tests/pro-recovery.test.mjs ../tests/pro-feature-model.test.cjs ../tests/pro-membership.test.mjs
+          node --test ../tests/pro-recovery.test.mjs ../tests/pro-feature-model.test.cjs ../tests/pro-membership.test.mjs ../tests/pro-release-reminders.test.mjs
           node prepare-web.mjs
           node --test ../tests/apns-transport.test.mjs ../tests/ios-push-handler.test.mjs
 
@@ -230,6 +240,7 @@ jobs:
                   bridge?.registerPluginInstance(TableRecNotificationTestPlugin())
                   bridge?.registerPluginInstance(TableRecPushPlugin())
                   bridge?.notificationRouter.pushNotificationHandler = TableRecPushService.shared
+                  TableRecPushService.shared.installLaunchDelegate(force: true)
                   bridge?.registerPluginInstance(TableRecRatingRemindersPlugin())
               }
           }
@@ -474,7 +485,7 @@ jobs:
           options = {
               'method': 'app-store-connect',
               'destination': 'upload',
-              'testFlightInternalTestingOnly': True,
+              'testFlightInternalTestingOnly': os.environ['TR_RELEASE_CANDIDATE'] != 'true',
               'teamID': team,
               'signingStyle': 'manual',
               'signingCertificate': 'Apple Distribution',
@@ -495,7 +506,8 @@ jobs:
           app = project.targets.find { |target| target.name == 'App' }
           abort 'Missing App target' unless app
           # Request production APNs only if the actual profile permits it.
-          push = ENV['TR_PRO_PILOT'] != '1' && ENV['TR_SIGNED'] == 'true' && ENV['TR_APNS_ENTITLED'] == 'true'
+          push = ENV['TR_RELEASE_CANDIDATE'] == 'true' && ENV['TR_SIGNED'] == 'true' && ENV['TR_APNS_ENTITLED'] == 'true'
+          abort 'Release candidate requires a production APNs signing profile.' if ENV['TR_RELEASE_CANDIDATE'] == 'true' && !push
           info_path = 'ios/App/App/Info.plist'
           info = Xcodeproj::Plist.read_from_path(info_path)
           info['TableRecPushEntitled'] = push
@@ -556,8 +568,11 @@ jobs:
           for key, value in expected.items():
               if info.get(key) != value:
                   raise SystemExit('Unexpected archive metadata: ' + key)
-          if info.get('CFBundleDisplayName') != 'TableRec' or info.get('TableRecPushEntitled') is not False:
-              raise SystemExit('Expected isolated test app and push disabled.')
+          expected_push = os.environ['TR_RELEASE_CANDIDATE'] == 'true'
+          if info.get('CFBundleDisplayName') != 'TableRec' or info.get('TableRecPushEntitled') is not expected_push:
+              raise SystemExit('Unexpected notification entitlement in archive.')
+          if not info.get('NSLocationAlwaysAndWhenInUseUsageDescription'):
+              raise SystemExit('Missing opt-in visit-reminder location explanation.')
           if info.get('UIDeviceFamily') != [1]:
               raise SystemExit('Expected an iPhone-only app.')
           if not info.get('NSCameraUsageDescription'):
@@ -565,7 +580,7 @@ jobs:
           print('Archive bundle ID, version, build number, camera permission and iPhone target verified.')
           PY
 
-      - name: Upload INTERNAL ONLY with Xcode
+      - name: Upload selected TestFlight build with Xcode
         if: inputs.upload_to_apple
         env:
           TR_API_KEY_ID: ${{ secrets.TABLEREC_APPLE_API_KEY_ID }}
@@ -602,7 +617,7 @@ jobs:
           if result.returncode:
               raise SystemExit('Invalid Apple API private key. Check the complete downloaded .p8 text.')
           PY
-          # Fail closed unless the installed Xcode explicitly supports the private-test export setting.
+          # Verify explicit export mode; default remains internal-only.
           xcodebuild -help > "$RUNNER_TEMP/tablerec-xcode-help.txt" 2>&1
           grep -q 'testFlightInternalTestingOnly' "$RUNNER_TEMP/tablerec-xcode-help.txt"
           python3 - <<'PY'
@@ -610,12 +625,13 @@ jobs:
           from pathlib import Path
           path=Path(os.environ['RUNNER_TEMP'])/'tablerec-export.plist'
           opt=plistlib.loads(path.read_bytes())
-          if opt.get('testFlightInternalTestingOnly') is not True or opt.get('destination')!='upload':
-              raise SystemExit('Internal-only upload gate failed.')
+          expected_internal = os.environ['TR_RELEASE_CANDIDATE'] != 'true'
+          if opt.get('testFlightInternalTestingOnly') is not expected_internal or opt.get('destination')!='upload':
+              raise SystemExit('Selected export gate failed.')
           PY
           xcodebuild -exportArchive -archivePath native/build/TableRec.xcarchive \
             -exportOptionsPlist "$RUNNER_TEMP/tablerec-export.plist" \
-            -exportPath native/build/internal-pilot \
+            -exportPath native/build/testflight-upload \
             -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${TR_API_KEY_ID}.p8" \
             -authenticationKeyID "$TR_API_KEY_ID" -authenticationKeyIssuerID "$TR_API_ISSUER_ID"
 
@@ -631,12 +647,12 @@ jobs:
               report.write('## TableRec iOS build passed\n\n')
               report.write('Version ' + os.environ['TR_VERSION'] + ', build ' + os.environ['TR_BUILD_NUMBER'] + '.\n\n')
               if os.environ['TR_SIGNED'] == 'true':
-                  report.write('Internal-only TestFlight upload requested. No general-release IPA exported.\n\n')
+                  report.write(('Review-capable candidate uploaded; no App Review submission or public release.\n\n' if os.environ['TR_RELEASE_CANDIDATE'] == 'true' else 'Internal-only TestFlight upload requested. No general-release IPA exported.\n\n'))
               else:
                   report.write('Unsigned physical-iPhone archive compiled successfully. It cannot be installed or uploaded.\n\n')
               if os.environ['TR_UPLOAD'] == 'true':
-                  report.write('Upload command completed. After processing verify the INTERNAL indicator in TestFlight before installing. Never submit this private pilot for App Review or publish it.\n\n')
-              report.write('Internal recovery: release 1.1 design, original Pro screens, existing account, saved specials and pantry matching. No billing, paid discovery or push. Device QA remains required.\n')
+                  report.write(('After processing, install with TestFlight. Do not submit until sandbox billing, reminders and release QA pass.\n\n' if os.environ['TR_RELEASE_CANDIDATE'] == 'true' else 'Upload command completed. Verify the INTERNAL indicator. Never submit this private pilot for App Review.\n\n'))
+              report.write('Existing app design and Pro screens, opt-in rating reminders, saved specials and pantry matching. Store checkout remains server-gated. Device QA required.\n')
           PY
 
       - name: Remove temporary signing material

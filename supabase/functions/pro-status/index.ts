@@ -28,7 +28,11 @@ Deno.serve(async request=>{
   const staging=project==='umebssapbiaitjlwnvtm',production=project==='jyojnjkpwhwzgarfpepm';
   const sandbox=staging&&Deno.env.get('PRO_ALLOW_SANDBOX')==='true';
   const syncEnabled=(production||sandbox)&&Deno.env.get('PRO_ENTITLEMENT_SYNC_ENABLED')==='true'&&!!key&&!!serviceKey&&products.length>0;
-  const enabled=syncEnabled&&offerProductIds.length>0&&Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true'&&Deno.env.get('PRO_WEBHOOK_ENABLED')==='true'
+  // Only platform-specific public SDK keys may be returned to the signed-in client.
+  const iosSdk=Deno.env.get('PRO_IOS_PUBLIC_SDK_KEY')||'';
+  const androidSdk=Deno.env.get('PRO_ANDROID_PUBLIC_SDK_KEY')||'';
+  const storePublicKeys={ios:/^appl_[A-Za-z0-9]+$/.test(iosSdk)?iosSdk:'',android:/^goog_[A-Za-z0-9]+$/.test(androidSdk)?androidSdk:''};
+  const enabled=syncEnabled&&(!!storePublicKeys.ios||!!storePublicKeys.android)&&offerProductIds.length>0&&Deno.env.get('PRO_PURCHASES_ENABLED')==='true'&&Deno.env.get('PRO_FEATURES_READY')==='true'&&Deno.env.get('PRO_WEBHOOK_ENABLED')==='true'
     &&productionFinancialGate({production,sandbox,review:Deno.env.get('PRO_FINANCIAL_REVIEW_V12')});
   if(!syncEnabled)return reply({...access,purchases_enabled:false,restores_enabled:false,offer_product_ids:[]});
   try{
@@ -48,7 +52,7 @@ Deno.serve(async request=>{
     const {data:synced,error:syncError}=await admin.rpc('sync_pro_subscription_v12',{p_user_id:user.id,p_observed_at:observedAt,p_expires_at:state.active?state.expires_at:null});
     if(syncError||synced!==true)throw Error('membership_sync_unavailable');
     // Paid access is reported only after the database grant succeeds.
-    return reply({...state,restores_enabled:true,offer_product_ids:enabled?offerProductIds:[]});
+    return reply({...state,restores_enabled:true,offer_product_ids:enabled?offerProductIds:[],store_public_keys:storePublicKeys});
   }catch{
     // A temporary provider outage or stale observation must not erase an existing
     // unexpired server lease. Re-read the DB, never mint or extend a lease here.

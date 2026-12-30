@@ -59,7 +59,7 @@ if (process.env.TR_PRO_PILOT === '1') {
   const billingEnabled = process.env.TR_PRO_BILLING_READY === '1';
   const iosPublicKey = process.env.TR_PRO_IOS_PUBLIC_KEY || '';
   const androidPublicKey = process.env.TR_PRO_ANDROID_PUBLIC_KEY || '';
-  if (billingEnabled && ((!iosPublicKey && !androidPublicKey) || (iosPublicKey && !/^appl_[A-Za-z0-9]+$/.test(iosPublicKey)) || (androidPublicKey && !/^goog_[A-Za-z0-9]+$/.test(androidPublicKey)))) throw new Error('Configure approved public store SDK keys first.');
+  if (billingEnabled && ((iosPublicKey && !/^appl_[A-Za-z0-9]+$/.test(iosPublicKey)) || (androidPublicKey && !/^goog_[A-Za-z0-9]+$/.test(androidPublicKey)))) throw new Error('Configure approved public store SDK keys first.');
   if (billingEnabled) {
     const {build: bundlePro}=await import('esbuild');
     await bundlePro({entryPoints:[resolve(nativeDirectory,'pro-billing.mjs')],bundle:true,format:'iife',platform:'browser',outfile:resolve(webDirectory,'pro-billing.js')});
