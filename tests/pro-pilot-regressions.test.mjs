@@ -5,19 +5,24 @@ import {Script} from 'node:vm';
 import {installProCustomization} from '../native/pro-customization-hooks.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const source=read('native/pro-preview.js');
-test('sparse founder viewport checks use matching server cell and session cache',()=>{
- const code=source.slice(source.indexOf('function pilotAreaKey'),source.indexOf('function happyDiscoveryView'));
+test('viewport discovery prioritizes local tiles and narrows on zoom, even with results elsewhere',()=>{
+ const code=source.slice(source.indexOf('function pilotGrid'),source.indexOf('function happyDiscoveryView'));
  const state={happyCenter:{latitude:29.42,longitude:-98.49},happyDiscovery:{},happyDiscoveryBusy:false};
  const happyCompletedAreas=new Map();
- const ctx={state,happyCompletedAreas,access:true,canDiagnoseHappy:()=>true,view:'happy',filteredHappyDeals:()=>[],locationPoint:x=>x,browseCoords:()=>null,happyRequestBounds:()=>({north:29.5,south:29.3,west:-98.6,east:-98.4}),happyAreaValid:()=>true,happyLongitudeSpan:()=>.2,pilotFlight:null};
+ let bounds={north:29.5,south:29.3,west:-98.6,east:-98.4};
+ const ctx={state,happyCompletedAreas,access:true,canDiagnoseHappy:()=>true,view:'happy',filteredHappyDeals:()=>[],locationPoint:x=>x,browseCoords:()=>null,happyRequestBounds:()=>bounds,happyAreaValid:()=>true,pilotFlight:null};
  const api=new Script(code+';({pilotAreaKey,pilotEligible,pilotTarget,mergePilotRows})').runInNewContext(ctx);
- assert.equal(api.pilotAreaKey(state.happyCenter),'294:-985');
- assert.ok(api.pilotEligible());
+ const coarse=api.pilotAreaKey(state.happyCenter);
+ assert.ok(coarse.startsWith('20:'));assert.ok(api.pilotEligible());
  ctx.canDiagnoseHappy=()=>false;assert.equal(api.pilotEligible(),false);
- ctx.canDiagnoseHappy=()=>true;happyCompletedAreas.set('294:-985',{rows:[{id:'pilot:x',place_id:'x',discovered:true,checked_on:new Date().toISOString().slice(0,10)}]});
- assert.ok(api.pilotEligible());assert.notEqual(api.pilotAreaKey(api.pilotTarget()),'294:-985');
+ ctx.canDiagnoseHappy=()=>true;const first=api.pilotAreaKey(api.pilotTarget());
+ happyCompletedAreas.set(first,{rows:[{id:'pilot:x',place_id:'x',discovered:true,checked_on:new Date().toISOString().slice(0,10)}]});
+ assert.ok(api.pilotEligible());assert.notEqual(api.pilotAreaKey(api.pilotTarget()),first);
  const rows=api.mergePilotRows([{id:'saved-x',place_id:'x'}]);assert.equal(rows.length,1);assert.equal(rows[0].id,'saved-x');
- ctx.happyCompletedAreas.clear();ctx.filteredHappyDeals=()=>[1,2,3,4];assert.ok(api.pilotEligible());ctx.filteredHappyDeals=()=>Array(12).fill(1);assert.equal(api.pilotEligible(),false);
+ ctx.filteredHappyDeals=()=>Array.from({length:12},()=>({latitude:29.49,longitude:-98.41}));assert.ok(api.pilotEligible());
+ bounds={north:29.43,south:29.41,west:-98.50,east:-98.48};
+ assert.ok(api.pilotAreaKey(state.happyCenter).startsWith('100:'));assert.notEqual(api.pilotAreaKey(state.happyCenter),coarse);
+ const t=api.pilotTarget();assert.ok(t.latitude>=bounds.south&&t.latitude<bounds.north&&t.longitude>=bounds.west&&t.longitude<bounds.east);
 });
 test('nearby selection recenters without trapping the screen',()=>{
  const code=source.slice(source.indexOf('let happySnapshotTrigger='),source.indexOf('function renderHappySnapshot'));

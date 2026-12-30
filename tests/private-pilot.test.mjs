@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHandler} from '../supabase/functions/discover-happy-hours-private-pilot/handler.mjs';
+import {createHandler,viewportTile} from '../supabase/functions/discover-happy-hours-private-pilot/handler.mjs';
 import {installProCustomization} from '../native/pro-customization-hooks.mjs';
 import {readFileSync} from 'node:fs';
 const user='founder';
@@ -42,4 +42,26 @@ test('source parser reads immediately preceding happy-hour time and fractional d
  assert.ok(usefulSpecial(publishedExcerpt('<h2>Happy Hour</h2><p>Monday–Thursday 3–6 PM</p><p>1/2 off cocktails, beer and wine</p>')));
  assert.equal(usefulSpecial(publishedExcerpt('<h2>Happy Hour</h2><p>Call us</p><h2>Restaurant hours</h2><p>11 AM–10 PM</p><p>$15 burger</p>')),false);
  assert.equal(usefulSpecial(publishedExcerpt('<p>11 AM–9 PM</p><p>Other news about our restaurant</p><h2>Happy Hour</h2><p>Monday $5 beer</p>')),false);
+});
+
+test('zoomed tile uses a restricted rectangle, does not repeat shared reservations, and filters outside candidates',async()=>{
+ const area={latitude:30.405,longitude:-97.605,south:30.402,west:-97.609,north:30.409,east:-97.601};
+ const tile=viewportTile(area);assert.ok(tile);assert.match(tile.key,/^\d{4}:\d{1,4}$/);
+ assert.ok(Math.abs(tile.high.latitude-tile.low.latitude-.01)<1e-8);
+ assert.notEqual(tile.key,viewportTile({...area,latitude:30.415,north:30.419}).key);
+ assert.equal(viewportTile({...area,latitude:31}),null);
+ let paid=0,reserved=0,checked=false;
+ const fetcher=async(url,options)=>{
+  if(url.includes('/auth/v1/user'))return json({id:user});
+  if(url.includes('founder_control_access'))return json([{user_id:user}]);
+  if(url.includes('has_tablerec_pro'))return json(true);
+  if(url.includes('happy_hour_private_pilot_cells_v12'))return json(checked?[{reserved_at:new Date().toISOString()}]:[]);
+  if(url.includes('reserve_happy_private_pilot')){reserved++;assert.equal(JSON.parse(options.body).p_cell,tile.key);return json(true);}
+  if(url.includes('places.googleapis.com')){paid++;const q=JSON.parse(options.body);assert.deepEqual(q.locationRestriction.rectangle,{low:tile.low,high:tile.high});assert.equal(q.locationBias,undefined);return json({places:[{id:'inside',websiteUri:'https://example.com',businessStatus:'OPERATIONAL',location:{latitude:30.405,longitude:-97.605}},{id:'outside',websiteUri:'https://example.com',businessStatus:'OPERATIONAL',location:{latitude:31,longitude:-97.605}}]});}
+  throw Error('Unexpected fetch');
+ };
+ const handler=createHandler({env,fetcher,inspect:async()=>({status:'published',excerpt:'Happy hour 3–6 PM $5 bites',source_url:'https://example.com/menu'})});
+ const request=()=>new Request('https://test.invalid',{method:'POST',headers:{authorization:'Bearer test'},body:JSON.stringify(area)});
+ const first=await (await handler(request())).json();assert.equal(first.results.length,1);assert.equal(first.results[0].place_id,'inside');
+ checked=true;const second=await (await handler(request())).json();assert.equal(second.status,'recently_checked');assert.equal(paid,1);assert.equal(reserved,1);
 });
