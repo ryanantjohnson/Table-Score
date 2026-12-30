@@ -31,8 +31,8 @@ test('national viewport catalog queries only visible geography and never downloa
 
 test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  const ctx={};new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);const api=ctx.TableRecCuratedRecipes;
- assert.equal(api.catalog.length,41);
- assert.ok(api.catalog.every(r=>r.ingredients.length>=5&&(r.source_kind==='tablerec_original'?r.steps.length>=3:r.source_url.startsWith('https://www.budgetbytes.com/'))));
+ assert.equal(api.catalog.length,93);
+ assert.ok(api.catalog.every(r=>r.ingredients.length>=5&&(r.source_kind==='tablerec_original'?r.steps.length>=3:(r.source_url.startsWith('https://www.budgetbytes.com/')||r.source_url.startsWith('https://en.wikibooks.org/wiki/Cookbook:')&&r.license==='CC BY-SA 4.0'&&r.ingredient_details.length>=5))));
  const pantry=['chicken breast','rice','broccoli','cheddar','milk','butter','flour','onion','olive oil','carrots','chicken broth','smoked paprika','garlic powder','onion powder','cooking spray'];
  const results=api.match(pantry,{assumeStaples:true});
  assert.ok(results.some(r=>r.recipe.id==='curated-chicken-rice-casserole'&&r.missing.length===0));
@@ -56,6 +56,7 @@ test('Ryan’s exact pantry produces substantial complete meals with no paid cal
  const opts={assumeStaples:true},api=ctx.TableRecCuratedRecipes;
  const meals=api.match(parsed.ingredients,opts),entrees=api.match(parsed.ingredients,{...opts,category:'entrees'});
  assert.ok(meals.filter(m=>m.match_tier==='ready').length>=15);
+ assert.ok(meals.length>=40);assert.ok(entrees.length>=12);assert.ok(new Set(meals.map(m=>m.recipe.id)).size===meals.length);
  assert.ok(entrees.filter(m=>m.match_tier==='ready').length>=6);
  assert.ok(meals.every(m=>!['sides','appetizers','desserts'].includes(m.recipe.course)));
 });

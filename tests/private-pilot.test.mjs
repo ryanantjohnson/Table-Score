@@ -23,3 +23,16 @@ test('unauthorized and nonmember users cannot consume quota',async()=>{for(const
 test('denied budget does not call Google',async()=>{const m=mock({allowed:false});assert.equal((await m.handler(req())).status,429);assert.deepEqual(m.counts(),[0,1]);});
 test('one billable lookup; only published location-specific website evidence makes results',async()=>{const m=mock();const r=await m.handler(req());assert.equal(r.status,200);const body=await r.json();assert.equal(body.results.length,1);assert.equal(body.results[0].place_id,'one');assert.deepEqual(m.counts(),[1,1]);});
 test('profile integration anchors are valid on source if available',()=>{const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');const installed=installProCustomization(html);assert.ok(installed.includes('app-pro-customize.css'));assert.ok(installed.includes('TableRecProStyle?.saveEditor'));assert.ok(installed.includes('TableRecProStyle?.openEditor'));});
+
+import {publishedExcerpt,usefulSpecial,inspectWebsite} from '../supabase/functions/discover-happy-hours-private-pilot/website.mjs';
+test('source parser accepts social hour and deals with real time ranges without guessing',async()=>{
+ const html='<h2>Social Hour</h2><p>Monday–Friday 3–6 PM</p><p>Half off selected appetizers</p><p>100 Main Street, Austin, TX</p>';
+ const excerpt=publishedExcerpt(html);
+ assert.ok(usefulSpecial(excerpt));
+ assert.ok(usefulSpecial(publishedExcerpt('<h2>Happy Hour</h2><p>Daily noon to 4 p.m. $6 bites</p>')));
+ assert.equal(usefulSpecial(publishedExcerpt('<h2>Happy Hour</h2><p>Contact us.</p><h2>Dinner menu</h2>5–9 PM $20 steak')),false);
+ assert.equal(usefulSpecial(publishedExcerpt('<h2>Happy Hour</h2>Call for details 4 PM')),false);
+ const read=async url=>({status:200,url,text:url.endsWith('robots.txt')?'User-agent: *\nAllow: /':html});
+ assert.equal((await inspectWebsite({websiteUri:'https://example.com',formattedAddress:'100 Main St, Austin, TX'},{read})).status,'published');
+ assert.notEqual((await inspectWebsite({websiteUri:'https://example.com',formattedAddress:'300 Main St, Dallas, TX'},{read})).status,'published');
+});
