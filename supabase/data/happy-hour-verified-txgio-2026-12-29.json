@@ -1,0 +1,301 @@
+{
+  "reviewed_on": "2026-12-29",
+  "coordinate_source": "Texas Geographic Information Office / local 911 contributors",
+  "coordinate_source_url": "https://feature.geographic.texas.gov/arcgis/rest/services/Address_Points/stratmap_address_points_48_most_recent/MapServer/0",
+  "source_information": "https://geographic.texas.gov/stratmap/address-points.html",
+  "note": "Exact published location addresses matched to public state address point records; positions may be building/parcel points. No Google data persisted. Recheck restaurant schedules before expiry; holidays can differ.",
+  "rows": [
+    {
+      "id": "chilis-pinnacle-park",
+      "name": "Chili’s · Pinnacle Park",
+      "address": "1610 N Cockrell Hill Road, Dallas, TX 75211",
+      "latitude": 32.7654311769,
+      "longitude": -96.8950735566,
+      "objectid": 3325993,
+      "source": "City of Dallas",
+      "matched_address": "1610 N COCKRELL HILL RD",
+      "phone": "214-339-5457",
+      "source_url": "https://www.chilis.com/locations/us/texas/dallas/pinnacle-park",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": 900,
+          "end": 1080
+        }
+      ],
+      "offer": "Select beers from $3, house wine $5 and classic margarita $7.",
+      "min_price": 3
+    },
+    {
+      "id": "chilis-coit-road",
+      "name": "Chili’s · Coit Road",
+      "address": "16623 Coit Road, Dallas, TX 75248",
+      "latitude": 32.985327365,
+      "longitude": -96.7695930087,
+      "objectid": 3044781,
+      "source": "City of Dallas",
+      "matched_address": "16623 COIT RD",
+      "phone": "972-818-7473",
+      "source_url": "https://www.chilis.com/locations/us/texas/dallas/coit-road",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": 900,
+          "end": 1080
+        }
+      ],
+      "offer": "Select beers from $3, house wine $5 and classic margarita $7.",
+      "min_price": 3
+    },
+    {
+      "id": "chilis-wheatland",
+      "name": "Chili’s · Wheatland Towne Crossing",
+      "address": "2503 W Wheatland Rd, Dallas, TX 75237",
+      "latitude": 32.6480493583,
+      "longitude": -96.8593415507,
+      "objectid": 3320003,
+      "source": "City of Dallas",
+      "matched_address": "2503 W WHEATLAND RD",
+      "phone": "972-283-4800",
+      "source_url": "https://www.chilis.com/locations/us/texas/dallas/wheatlandtownecrossing",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": 900,
+          "end": 1080
+        }
+      ],
+      "offer": "Select beers from $3, house wine $5 and classic margarita $7.",
+      "min_price": 3
+    },
+    {
+      "id": "chilis-hollister",
+      "name": "Chili’s · Hollister",
+      "address": "13050 NW Freeway, Houston, TX 77040",
+      "latitude": 29.8459720422,
+      "longitude": -95.4985523042,
+      "objectid": 6429083,
+      "source": "Houston-Galveston Area Council",
+      "matched_address": "13050 NORTHWEST FWY",
+      "phone": "713-690-3800",
+      "source_url": "https://www.chilis.com/locations/us/texas/houston/hollister",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": 900,
+          "end": 1080
+        }
+      ],
+      "offer": "Select beers from $3, house wine $5 and classic margarita $7.",
+      "min_price": 3
+    },
+    {
+      "id": "chilis-bandera",
+      "name": "Chili’s · Bandera",
+      "address": "11727 Bandera Road, San Antonio, TX 78250",
+      "latitude": 29.5520404436,
+      "longitude": -98.6669306123,
+      "objectid": 459377,
+      "source": "Bexar Metro 911",
+      "matched_address": "11727 BANDERA RD",
+      "phone": "210-682-6661",
+      "source_url": "https://www.chilis.com/locations/us/texas/san-antonio/bandera",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": 900,
+          "end": 1080
+        }
+      ],
+      "offer": "Select beers from $3, house wine $5 and classic margarita $7.",
+      "min_price": 3
+    },
+    {
+      "id": "hopdoddy-addison",
+      "name": "Hopdoddy · Addison",
+      "address": "5100 Belt Line Road, Suite 502, Dallas, TX 75254",
+      "latitude": 32.9509153219,
+      "longitude": -96.8210255409,
+      "objectid": 2955919,
+      "source": "City of Addison",
+      "matched_address": "5100 BELT LINE RD 502",
+      "phone": "972-387-2337",
+      "source_url": "https://www.hopdoddy.com/locations/addison",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "start": 900,
+          "end": 1080
+        }
+      ],
+      "offer": "50% off cocktails, beer and wine.",
+      "min_price": null
+    },
+    {
+      "id": "hopdoddy-preston",
+      "name": "Hopdoddy · Preston Center",
+      "address": "6030 Luther Lane, Suite 100, Dallas, TX 75225",
+      "latitude": 32.8634276533,
+      "longitude": -96.8067871619,
+      "objectid": 3364679,
+      "source": "City of Dallas",
+      "matched_address": "6030 LUTHER LN 100",
+      "phone": null,
+      "source_url": "https://www.hopdoddy.com/locations/preston",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "start": 900,
+          "end": 1080
+        }
+      ],
+      "offer": "50% off cocktails, beer and wine.",
+      "min_price": null
+    },
+    {
+      "id": "saaya-dallas",
+      "name": "Saaya",
+      "address": "2511 Swiss Ave, Suite 110, Dallas, TX 75204",
+      "latitude": 32.7860196852,
+      "longitude": -96.7895699129,
+      "objectid": 3388660,
+      "source": "City of Dallas",
+      "matched_address": "2511 SWISS AVE 110",
+      "phone": "469-480-6254",
+      "source_url": "https://www.saayadallas.com/menu-2/happy-hour",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "start": 1080,
+          "end": 1200
+        }
+      ],
+      "offer": "Selected cocktails and tapas $9; rotating wine from $9.",
+      "min_price": 9
+    },
+    {
+      "id": "saint-ann-dallas",
+      "name": "Saint Ann Restaurant & Bar",
+      "address": "2501 N Harwood St, Dallas, TX 75201",
+      "latitude": 32.7916872539,
+      "longitude": -96.8060941863,
+      "objectid": 3073642,
+      "source": "City of Dallas",
+      "matched_address": "2501 N HARWOOD ST",
+      "phone": "214-782-9807",
+      "source_url": "https://www.saintanndallas.com/menu/happy-hour/",
+      "schedule": [
+        {
+          "days": [
+            3,
+            4,
+            5
+          ],
+          "start": 900,
+          "end": 1140
+        }
+      ],
+      "offer": "Bar and patio: selected wine and beer $5, cocktails and bites $7. Confirm seating restrictions.",
+      "min_price": 5
+    },
+    {
+      "id": "mercat-bistro-dallas",
+      "name": "Mercat Bistro",
+      "address": "2501 N Harwood St, Suite 225, Dallas, TX 75201",
+      "latitude": 32.7918800109,
+      "longitude": -96.8061324087,
+      "objectid": 3364836,
+      "source": "City of Dallas",
+      "matched_address": "2501 N HARWOOD ST 225",
+      "phone": "214-953-0917",
+      "source_url": "https://www.mercatbistro.com/menu/happy-hour/",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": 870,
+          "end": 1020
+        }
+      ],
+      "offer": "Oysters $2 each; select beers $3; martinis and wines $6.",
+      "min_price": 2
+    },
+    {
+      "id": "cocody-houston",
+      "name": "Cocody Restaurant & Bar",
+      "address": "1971 W Gray St, Houston, TX 77019",
+      "latitude": 29.7527214214,
+      "longitude": -95.4072347521,
+      "objectid": 6674076,
+      "source": "Houston-Galveston Area Council",
+      "matched_address": "1971 W GRAY ST",
+      "phone": "832-203-8899",
+      "source_url": "https://www.cocodyrestaurant.com/menu/happy-hour/",
+      "schedule": [
+        {
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "start": 960,
+          "end": 1080
+        }
+      ],
+      "offer": "Bar, lounge and patio only: selected beer $5, house spirits $7, selected wine $9 and bites $10.",
+      "min_price": 5
+    }
+  ]
+}

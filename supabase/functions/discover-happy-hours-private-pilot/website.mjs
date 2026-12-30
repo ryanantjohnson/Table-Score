@@ -41,10 +41,29 @@ export function localEvidence(html,address){const normalize=s=>s.toLowerCase().r
 const specialHeading=/\b(?:happy\s+hours?|social\s+hour|aperitivo\s+hour)\b/gi;
 const clock=/(?:\b(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|noon|midnight)\b)/i;
 const range=/\b(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?|noon|midnight)\s*(?:[-–—]|to|until|through)\s*(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|noon|midnight)\b/i;
-const deal=/(?:\$\s*\d|\bhalf\s*[- ]?\s*(?:price|off)\b|\b\d+\s*%\s*off\b|\b\d+\s+dollars?\s+off\b)/i;
+const deal=/(?:\$\s*\d|\bhalf\s*[- ]?\s*(?:pric(?:e|ed)|off)\b|\b1\s*\/\s*2\s*[- ]?\s*(?:pric(?:e|ed)|off)\b|\b\d+\s*%\s*off\b|\b\d+\s+dollars?\s+off\b)/i;
 const day=/\b(?:mon|tue|wed|thu|fri|sat|sun|daily|everyday|weekdays|weekends|every day)\w*\b/i;
 export function usefulSpecial(excerpt){return range.test(excerpt)&&deal.test(excerpt);}
-export function publishedExcerpt(html){const text=plainHTML(html),hits=[...text.matchAll(specialHeading)];const excerpts=hits.map(hit=>text.slice(hit.index,hit.index+700).split(/Skip to Content|Open Menu|Close Menu|\b(?:dinner menu|lunch menu|brunch menu|regular menu|private events|hours of operation)\b/i)[0]).filter(fragment=>! /\b(private|corporate|book your|host your)\b/i.test(fragment.slice(0,100))||day.test(fragment));return excerpts.find(usefulSpecial)||excerpts.find(s=>range.test(s))||excerpts[0]||null;}
+// Some venues print the time before the event label (e.g. "3–7 PM Happy Hour").
+ // Only recover a directly adjacent range, followed by a day and a deal; never
+ // infer a deal from ordinary opening hours or an unrelated menu.
+export function publishedExcerpt(html){
+ const text=plainHTML(html),hits=[...text.matchAll(specialHeading)];
+ const boundary=/Skip to Content|Open Menu|Close Menu|\b(?:dinner menu|lunch menu|brunch menu|regular menu|private events|hours of operation|restaurant hours|holiday hours)\b/i;
+ const excerpts=[];
+ for(const hit of hits){
+  const forward=text.slice(hit.index,hit.index+700).split(boundary)[0];
+  if(!/\b(private|corporate|book your|host your)\b/i.test(forward.slice(0,100))||day.test(forward))excerpts.push(forward);
+  const previous=text.slice(Math.max(0,hit.index-100),hit.index);
+  const prior=[...previous.matchAll(new RegExp(range.source,'gi'))].at(-1);
+  const rest=prior?previous.slice(prior.index+prior[0].length):'';
+  const after=forward.slice(hit[0].length);
+  if(prior&&/^\s*[:|–—-]?\s*$/.test(rest)&&day.test(after.slice(0,75))&&deal.test(after.slice(0,250))&&!range.test(after.slice(0,100))){
+   excerpts.push(previous.slice(prior.index)+forward);
+  }
+ }
+ return excerpts.find(usefulSpecial)||excerpts.find(s=>range.test(s))||excerpts[0]||null;
+}
 export async function inspectWebsite(place,{read=readPublicPage}={}){
  try{
   const declared=new URL(place.websiteUri);if(declared.protocol==='http:')declared.protocol='https:';const url=siteURL(declared.href),robots=await read(new URL('/robots.txt',url).href);

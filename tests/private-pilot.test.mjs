@@ -36,3 +36,10 @@ test('source parser accepts social hour and deals with real time ranges without 
  assert.equal((await inspectWebsite({websiteUri:'https://example.com',formattedAddress:'100 Main St, Austin, TX'},{read})).status,'published');
  assert.notEqual((await inspectWebsite({websiteUri:'https://example.com',formattedAddress:'300 Main St, Dallas, TX'},{read})).status,'published');
 });
+
+test('source parser reads immediately preceding happy-hour time and fractional discounts',()=>{
+ assert.ok(usefulSpecial(publishedExcerpt('<h2>3–7 PM Happy Hour</h2><p>Tue–Fri: selected beer $4</p>')));
+ assert.ok(usefulSpecial(publishedExcerpt('<h2>Happy Hour</h2><p>Monday–Thursday 3–6 PM</p><p>1/2 off cocktails, beer and wine</p>')));
+ assert.equal(usefulSpecial(publishedExcerpt('<h2>Happy Hour</h2><p>Call us</p><h2>Restaurant hours</h2><p>11 AM–10 PM</p><p>$15 burger</p>')),false);
+ assert.equal(usefulSpecial(publishedExcerpt('<p>11 AM–9 PM</p><p>Other news about our restaurant</p><h2>Happy Hour</h2><p>Monday $5 beer</p>')),false);
+});
