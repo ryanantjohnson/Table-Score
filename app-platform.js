@@ -123,15 +123,131 @@
     queue=result.catch(()=>{});
     return result;
   };
+  // Invite only after authentication and the other onboarding sheets settle.
+  const fortnight=14*86400000;
+  const key=id=>'tr.visitInvite.v1.'+id;
+  const session=new Map();
+  function read(id){
+    try{return JSON.parse(localStorage.getItem(key(id)))||session.get(id)||{};}
+    catch{return session.get(id)||{};}
+  }
+  function save(id,value){
+    session.set(id,value);
+    try{localStorage.setItem(key(id),JSON.stringify(value));}catch{}
+  }
+  let owner=null, epoch=0, timer, daily, dialog;
+  function reset(){
+    epoch++;
+    clearTimeout(timer);
+    dialog?.remove();
+    dialog=null;
+  }
+  function current(id){
+    return id && owner===id && root.trReminderAccount?.()===id;
+  }
+  function schedule(delay=1600){
+    clearTimeout(timer);
+    if(owner&&!dialog&&!document.hidden)timer=setTimeout(check,delay);
+  }
+  function busy(){
+    return !root.trPushPromptBusy || root.trPushPromptBusy() ||
+      (typeof trPushBusy!=='undefined'&&trPushBusy) ||
+      (typeof trRatingReminderBusy!=='undefined'&&trRatingReminderBusy) ||
+      document.activeElement?.matches('input,textarea,select,[contenteditable=true]');
+  }
+  async function check(){
+    const id=owner, token=++epoch;
+    if(!current(id)||document.hidden||dialog)return;
+    const pref=read(id);
+    if(pref.stop)return;
+    if(busy()){schedule(3000);return;}
+    let state;
+    try{state=await call('status');}catch{return;}
+    if(token!==epoch||!current(id)||!state?.supported||document.hidden||dialog)return;
+    if(state.enabled&&state.notifications&&state.location==='always'&&state.precise){
+      if(!pref.on||pref.until)save(id,{on:true});
+      return;
+    }
+    if(pref.until>Date.now())return;
+    if(busy()){schedule(3000);return;}
+    showInvite(id,state,!!pref.on);
+  }
+  function showInvite(id,state,wasOn){
+    const repair=state.enabled;
+    const box=document.createElement('dialog');
+    dialog=box;
+    box.id='trVisitInvite';
+    box.className='modal';
+    box.setAttribute('aria-labelledby','trVisitQuestion');
+    box.setAttribute('aria-describedby','trVisitInfo');
+    box.style.cssText='display:block;margin:auto;width:min(90vw,390px);max-height:82dvh;overflow:auto;background:#fff8ef;color:#262321;border:2px solid #e7c2a3;border-radius:24px;padding:22px;box-shadow:0 0 0 100vmax #17110c99;text-align:left';
+    box.innerHTML=`
+      <div style="color:#a43d09;font-size:12px;font-weight:900;letter-spacing:1px">RATING REMINDERS</div>
+      <h2 id="trVisitQuestion" style="color:inherit;line-height:1.15;margin:10px 0;font-size:24px"></h2>
+      <p id="trVisitInfo" style="color:inherit;font-size:15px;line-height:1.45;margin:12px 0"></p>
+      <button type="button" style="width:100%;background:#bc4309;color:white;min-height:46px;border-radius:15px;font-weight:800"></button>
+      <button type="button" style="width:100%;background:transparent;color:inherit;border:none;box-shadow:none;min-height:44px">Not now</button>
+      <button type="button" style="width:100%;background:transparent;color:#685949;border:none;box-shadow:none;min-height:44px;font-size:14px">Don’t ask again</button>`;
+    box.querySelector('h2').textContent=repair?'Restore your rating reminders?':
+      wasOn?'Turn rating reminders back on?':'Want a reminder to rate your meal?';
+    const needs=[];
+    if(!state.notifications)needs.push('notifications');
+    if(state.location!=='always')needs.push('Always location access');
+    if(!state.precise)needs.push('Precise Location');
+    box.querySelector('p').textContent=repair?
+      'For TableRec in iPhone Settings, enable '+needs.join(', ')+'. This lets TableRec detect restaurant visits in the background.':
+      'Get a notification around 30 minutes into a restaurant visit or after you leave. TableRec uses Always and Precise Location to detect visits even when the app is closed. The alert may show the restaurant name. You can turn this off in Settings.';
+    const [yes,later,stop]=box.querySelectorAll('button');
+    yes.textContent=repair?'Review setup':'Turn on reminders';
+    const dismiss=choice=>{
+      if(dialog!==box)return false;
+      reset();
+      if(!current(id))return false;
+      save(id,{on:repair||wasOn,...choice});
+      return true;
+    };
+    later.onclick=()=>dismiss({until:Date.now()+fortnight});
+    stop.onclick=()=>dismiss({stop:true});
+    box.oncancel=e=>{e.preventDefault();later.click();};
+    yes.onclick=()=>{
+      if(!dismiss({until:Date.now()+fortnight}))return;
+      root.openSettings();
+      if(!repair)void root.trSetRatingReminder(true);
+      requestAnimationFrame(()=>document.getElementById('trRatingReminderSettings')?.scrollIntoView({block:'center'}));
+    };
+    document.body.append(box);
+    box.showModal();
+  }
+  function bindAccount(id){
+    reset();
+    owner=id;
+    clearInterval(daily);
+    if(owner)daily=setInterval(()=>schedule(),86400000);
+  }
+  if(root.document){
+    document.addEventListener('visibilitychange',()=>schedule());
+    root.addEventListener('pageshow',()=>schedule());
+  }
   root.tableRecRatingReminders={
     get available(){return available();},
     async status(){return available()?call('status'):{enabled:false,supported:false};},
     // Send auth changes immediately, not behind a permission dialog that may be open.
-    async syncAccount(account){if(available())return call('syncAccount',account?{account}:{});},
+    async syncAccount(account){
+      if(!available())return;
+      bindAccount(account);
+      await call('syncAccount',account?{account}:{});
+      if(account&&account===owner)schedule(6500);
+    },
     async setEnabled(enabled,account){
       if(!available())throw new Error('Rating reminders are unavailable.');
       if(enabled&&!account)throw new Error('Sign in before enabling rating reminders.');
-      return serialize(()=>call('setEnabled',{enabled:!!enabled,account:account||''}));
+      reset();
+      const state=await serialize(()=>call('setEnabled',{enabled:!!enabled,account:account||''}));
+      if(account){
+        const ready=state?.enabled&&state.notifications&&state.location==='always'&&state.precise;
+        save(account,enabled?{on:true,until:ready?0:Date.now()+fortnight}:{stop:true});
+      }
+      return state;
     }
   };
 })(window);
