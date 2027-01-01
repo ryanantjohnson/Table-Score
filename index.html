@@ -2791,7 +2791,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <div style="font-weight:900">Rating reminders</div>
           <label class="switch"><input id="trRatingReminderToggle" type="checkbox" aria-label="Rating reminders" onchange="trSetRatingReminder(this.checked)"><span class="slider"></span></label>
         </div>
-        <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Optional: get a reminder around 30 minutes into a likely visit to a restaurant, café, or other dining spot. Uses Apple’s visit detection and Apple Maps nearby-place matching. iOS decides when to report a visit, so reminders may arrive around 30 minutes or shortly after you leave, or be skipped if a location cannot be matched confidently. No location history is sent to TableRec. Your notification preview may name the venue. Reminders never verify or post a rating.</div>
+        <div class="muted" style="font-size:11px;line-height:1.5;margin-top:4px">Optional: get a reminder around 10 minutes into a likely visit to a restaurant, café, or other dining spot. Uses Apple’s visit detection and Apple Maps nearby-place matching. iOS decides when to report a visit, so reminders may arrive around 10 minutes or shortly after you leave, or be skipped if a location cannot be matched confidently. No location history is sent to TableRec. Your notification preview may name the venue. Reminders never verify or post a rating.</div>
         <div id="trRatingReminderStatus" role="status" class="muted" style="font-size:11px;line-height:1.4;margin-top:6px">Off</div>
         <button id="trRatingReminderContinue" class="secondary hidden" style="margin-top:8px" onclick="trSetRatingReminder(true)">Continue setup</button>
       </div>
@@ -11628,7 +11628,7 @@ function trPaintRatingReminderState(state){
   if(!state.precise){status.textContent="Enable Precise Location in iPhone Settings to avoid inaccurate reminders.";return;}
   if(!state.monitoring){status.textContent="Permission granted — waiting for visit monitoring to start. Refresh Settings in a moment.";return;}
   const reasons={awaitingVisit:"Waiting for iOS to report a visit.",visitReceived:"Visit detected; checking whether it is a food establishment.",inaccurate:"Last visit location was not accurate enough.",stale:"Last visit timing could not be confirmed.",lookupLimit:"Daily place lookup limit reached.",reminderLimit:"Daily reminder limit reached.",lookupFailed:"Apple Maps could not return nearby places.",ambiguous:"No single nearby food establishment could be identified confidently.",cooldown:"A reminder for this venue was recently scheduled.",regionPending:"Food establishment matched; checking whether you are still there.",outside:"Could not confirm you were still at the venue.",scheduled:"A rating reminder was scheduled.",departed:"Left the venue; pending reminder cancelled.",regionFailed:"iOS could not monitor the venue.",notificationFailed:"iOS could not schedule the reminder."};
-  status.textContent="Monitoring active — approximate 30-minute visits. "+(reasons[state.lastCheck]||reasons.awaitingVisit)+" Up to two reminders per day.";
+  status.textContent="Monitoring active — approximate 10-minute visits. "+(reasons[state.lastCheck]||reasons.awaitingVisit)+" Up to two reminders per day.";
 }
 async function trRefreshRatingReminderUI(){
   const row=document.getElementById("trRatingReminderSettings");

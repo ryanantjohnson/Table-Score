@@ -2,7 +2,7 @@ import Foundation
 
 // No platform services here: inputs can be checked deterministically on a Mac CI runner.
 enum TableRecReminderPolicy {
-    static let dwellSeconds: TimeInterval = 30 * 60
+    static let dwellSeconds: TimeInterval = 10 * 60
     static let maximumVisitAge: TimeInterval = 12 * 60 * 60
     static let cooldownSeconds: TimeInterval = 24 * 60 * 60
     static let maxRemindersPerDay = 2

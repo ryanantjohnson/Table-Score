@@ -12,7 +12,7 @@ const code=html.match(/let trRatingReminderRevision=0[\s\S]*?(?=let trNativeAler
 const markup=html.match(/<div id="trRatingReminderSettings"[\s\S]*?(?=<div id="trNativeAlertTestRow")/)[0];
 test("no permission or registration at startup; native adapter only invokes explicit opt-in",async()=>{
  const calls=[],native={navigator:{},Capacitor:{isNativePlatform:()=>true,isPluginAvailable:n=>n==="TableRecRatingReminders",nativePromise:async(name,method,options)=>{calls.push({name,method,options});return {enabled:method==="setEnabled"&&options.enabled};}}};
- vm.runInNewContext(platform,{window:native});
+ vm.runInNewContext(platform,{window:native,document:{hidden:true},setTimeout,clearTimeout,setInterval:()=>1,clearInterval:()=>{}});
  assert.equal(calls.length,0);
  const account="11111111-1111-1111-1111-111111111111";
  await native.tableRecRatingReminders.syncAccount(account);
@@ -51,7 +51,7 @@ test("settings default off, block guests, show required permissions and opt-out"
  state.precise=true;await vm.runInContext("trRefreshRatingReminderUI()",ctx);
  assert.match(d.getElementById("trRatingReminderStatus").textContent,/waiting for visit monitoring to start/);
  state.monitoring=true;state.lastCheck="awaitingVisit";await vm.runInContext("trRefreshRatingReminderUI()",ctx);
- assert.match(d.getElementById("trRatingReminderStatus").textContent,/30-minute visits.*two reminders per day/);
+ assert.match(d.getElementById("trRatingReminderStatus").textContent,/10-minute visits.*two reminders per day/);
  await vm.runInContext("trSetRatingReminder(false)",ctx);await new Promise(r=>setImmediate(r));
  assert.equal(d.getElementById("trRatingReminderToggle").checked,false);
  assert.match(d.getElementById("trRatingReminderStatus").textContent,/Off/);
@@ -62,7 +62,8 @@ test("settings default off, block guests, show required permissions and opt-out"
  dom.window.close();
 });
 test("iOS uses opt-in visits and Apple Maps, exit cancellation, bounded policy, no remote network or continuous location",()=>{
- assert.match(policy,/dwellSeconds: TimeInterval = 30 \* 60/);
+ assert.match(policy,/dwellSeconds: TimeInterval = 10 \* 60/);
+ assert.match(swift,/visit\.departureDate\.timeIntervalSince\(visit\.arrivalDate\) >= TableRecReminderPolicy\.dwellSeconds/);
  assert.match(policy,/maxRemindersPerDay = 2/);
  assert.match(policy,/maxLookupsPerDay = 4/);
  assert.match(policy,/cooldownSeconds: TimeInterval = 24 \* 60 \* 60/);

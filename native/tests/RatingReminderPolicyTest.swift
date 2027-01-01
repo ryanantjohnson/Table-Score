@@ -3,9 +3,9 @@ import Foundation
 @main struct RatingReminderPolicyTest {
     static func main() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
-        precondition(TableRecReminderPolicy.delay(arrival: now, now: now) == 1800)
-        precondition(TableRecReminderPolicy.delay(arrival: now.addingTimeInterval(-1200), now: now) == 600)
-        precondition(TableRecReminderPolicy.delay(arrival: now.addingTimeInterval(-1800), now: now) == 1)
+        precondition(TableRecReminderPolicy.delay(arrival: now, now: now) == 600)
+        precondition(TableRecReminderPolicy.delay(arrival: now.addingTimeInterval(-300), now: now) == 300)
+        precondition(TableRecReminderPolicy.delay(arrival: now.addingTimeInterval(-600), now: now) == 1)
         precondition(TableRecReminderPolicy.delay(arrival: now.addingTimeInterval(60), now: now) == nil)
         precondition(TableRecReminderPolicy.delay(arrival: now.addingTimeInterval(-50000), now: now) == nil)
         precondition(TableRecReminderPolicy.hasAccurateVisit(35))
@@ -19,6 +19,6 @@ import Foundation
         precondition(!TableRecReminderPolicy.canRemind(dailyCount: 2, lastVenueAt: nil, now: now))
         precondition(!TableRecReminderPolicy.canRemind(dailyCount: 1, lastVenueAt: now.addingTimeInterval(-600), now: now))
         precondition(TableRecReminderPolicy.canRemind(dailyCount: 1, lastVenueAt: now.addingTimeInterval(-86401), now: now))
-        print("PASS: 30-minute dwell, stale and inaccurate visits, ambiguous matches, daily and per-venue limits")
+        print("PASS: 10-minute dwell, stale and inaccurate visits, ambiguous matches, daily and per-venue limits")
     }
 }

@@ -196,7 +196,7 @@
     if(!state.precise)needs.push('Precise Location');
     box.querySelector('p').textContent=repair?
       'For TableRec in iPhone Settings, enable '+needs.join(', ')+'. This lets TableRec detect restaurant visits in the background.':
-      'Get a notification around 30 minutes into a restaurant visit or after you leave. TableRec uses Always and Precise Location to detect visits even when the app is closed. The alert may show the restaurant name. You can turn this off in Settings.';
+      'Get a notification around 10 minutes into a restaurant visit or after you leave. TableRec uses Always and Precise Location to detect visits even when the app is closed. The alert may show the restaurant name. You can turn this off in Settings.';
     const [yes,later,stop]=box.querySelectorAll('button');
     yes.textContent=repair?'Review setup':'Turn on reminders';
     const dismiss=choice=>{

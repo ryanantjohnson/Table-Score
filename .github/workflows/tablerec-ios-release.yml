@@ -382,7 +382,7 @@ jobs:
           info['NSLocationAlwaysAndWhenInUseUsageDescription'] = (
               'If you turn on Rating Reminders, TableRec uses Apple’s visit detection '
               'and nearby Apple Maps food-place matching to remind you to rate after '
-              'approximately 30 minutes, even when the app is closed. This is optional '
+              'approximately 10 minutes, even when the app is closed. This is optional '
               'and can be turned off in TableRec Settings.'
           )
           if 'location' in info.get('UIBackgroundModes', []):

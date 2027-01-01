@@ -209,10 +209,10 @@ final class TableRecRatingReminderService: NSObject, CLLocationManagerDelegate {
                 lastCheck = "departed"; cancelVisit(); return
             }
             // iOS can report the completed visit without ever reporting the arrival.
-            // Use only a recent 30+ minute visit that has not already been handled.
+            // Use only a recent 10+ minute visit that has not already been handled.
             let now = Date()
             guard visit.arrivalDate > Date.distantPast,
-                  visit.departureDate.timeIntervalSince(visit.arrivalDate) >= 1800,
+                  visit.departureDate.timeIntervalSince(visit.arrivalDate) >= TableRecReminderPolicy.dwellSeconds,
                   now.timeIntervalSince(visit.departureDate) >= 0,
                   now.timeIntervalSince(visit.departureDate) <= 1200,
                   candidate == nil, search == nil, currentRegion == nil,
