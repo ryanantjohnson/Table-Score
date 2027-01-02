@@ -2519,9 +2519,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="backline"><button class="backbtn" onclick="showScreen('rate')">&lsaquo;</button><div class="page-title" style="margin:0">Finish Up</div></div>
     <div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>
     <div class="card">
-      <div class="field"><label>Best Dish (optional)</label><input id="dish" placeholder="What stood out?"></div>
       <div class="field"><label>Would You Return?</label><div class="toggle" id="returnToggle"><button data-v="Yes">Yes</button><button data-v="Maybe">Maybe</button><button data-v="No">No</button></div></div>
-      <div class="field"><label>Quick Take (optional)</label><textarea id="notes" rows="4" placeholder="A quick note about your experience"></textarea></div>
+      <div class="field"><label for="notes">What stood out? (optional)</label><textarea id="notes" rows="4" placeholder="Tell us about the food, service or atmosphere"></textarea></div>
       <div class="field">
         <label>Dish Photos (optional)</label>
         <div class="rating-photo-picker">
@@ -10623,7 +10622,6 @@ function calculate(){
 }
 function resetScores(){
   cats.forEach((_,i)=>{document.getElementById(`score${i}`).value="";updateSelected(i);});
-  document.getElementById("dish").value="";
   document.getElementById("notes").value="";
   returnValue="";
   document.querySelectorAll("#returnToggle button").forEach(b=>b.classList.remove("on"));
@@ -10870,7 +10868,6 @@ async function openEditRating(id){
   document.getElementById("editPortions").value=r.portions??"";
   document.getElementById("editPrice").value=r.price??"";
   document.getElementById("editService").value=r.service??"";
-  document.getElementById("editBestDish").value=r.best_dish||"";
   document.getElementById("editWouldReturn").value=r.would_return||"";
   document.getElementById("editQuickTake").value=r.quick_take||"";
   const {data,error}=await db.from("rating_photos").select("id,photo_url,sort_order").eq("rating_id",id).order("sort_order",{ascending:true});
@@ -11043,7 +11040,6 @@ async function saveEditedRating(){
     const payload={
       atmosphere:vals[0],cleanliness:vals[1],taste:vals[2],quality:vals[3],
       portions:vals[4],price:vals[5],service:vals[6],
-      best_dish:document.getElementById("editBestDish").value.trim()||null,
       would_return:document.getElementById("editWouldReturn").value||null,
       quick_take:document.getElementById("editQuickTake").value.trim()||null
     };
@@ -11110,7 +11106,6 @@ async function submitRating(){
       portions:scores[4],
       price:scores[5],
       service:scores[6],
-      best_dish:document.getElementById("dish").value.trim()||null,
       would_return:returnValue||null,
       quick_take:document.getElementById("notes").value.trim()||null
     };
@@ -12757,13 +12752,12 @@ if(document.readyState==="loading"){
         <div class="field"><label>Service</label><input id="editService" type="number" min="0" max="10" step="0.1"></div>
       </div>
 
-      <div class="field"><label>Best Dish</label><input id="editBestDish" placeholder="What stood out?"></div>
       <div class="field"><label>Would You Return?</label>
         <select id="editWouldReturn" style="width:100%;background:var(--card);border:1px solid var(--line);border-radius:13px;color:var(--ink);padding:12px 13px">
           <option value="">Not answered</option><option>Yes</option><option>Maybe</option><option>No</option>
         </select>
       </div>
-      <div class="field"><label>Quick Take</label><textarea id="editQuickTake" rows="4" placeholder="A quick note about your experience"></textarea></div>
+      <div class="field"><label for="editQuickTake">What stood out? (optional)</label><textarea id="editQuickTake" rows="4" placeholder="Tell us about the food, service or atmosphere"></textarea></div>
 
       <div class="field">
         <label>Dish Photos</label>

@@ -31,8 +31,15 @@ test('national viewport catalog queries only visible geography and never downloa
 
 test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  const ctx={};new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);const api=ctx.TableRecCuratedRecipes;
- assert.equal(api.catalog.length,96);
- assert.ok(api.catalog.every(r=>r.ingredients.length>=5&&(r.source_kind==='tablerec_original'?r.steps.length>=3:(r.source_url.startsWith('https://www.budgetbytes.com/')||r.source_url.startsWith('https://en.wikibooks.org/wiki/Cookbook:')&&r.license==='CC BY-SA 4.0'&&r.ingredient_details.length>=5))));
+ assert.equal(api.catalog.length,109);
+ assert.equal(new Set(api.catalog.map(r=>r.id)).size,api.catalog.length);
+ assert.equal(new Set(api.catalog.map(r=>r.source_url)).size,api.catalog.length);
+ const hosts=['www.budgetbytes.com','en.wikibooks.org','www.food.com','www.delish.com','www.foodnetwork.com','www.framedcooks.com','copykat.com'];
+ for(const r of api.catalog){
+  assert.equal(r.source_kind,'public_recipe_reference');
+  assert.ok(r.ingredients.length>=3&&r.publisher&&r.source_url.startsWith('https://')&&hosts.includes(new URL(r.source_url).hostname));
+  if(r.id.startsWith('archive-'))assert.ok(r.license==='CC BY-SA 4.0'&&r.ingredient_details.length>=5);
+ }
  const pantry=['chicken breast','rice','broccoli','cheddar','milk','butter','flour','onion','olive oil','carrots','chicken broth','smoked paprika','garlic powder','onion powder','cooking spray'];
  const results=api.match(pantry,{assumeStaples:true});
  assert.ok(results.some(r=>r.recipe.id==='curated-chicken-rice-casserole'&&r.missing.length===0));
@@ -49,40 +56,52 @@ test('reviewed recipes match real meal anchors and never fill with sides',()=>{
 });
 
 
-test('Ryan’s exact pantry produces substantial complete meals with no paid calls',()=>{
+test('Published recipes with no paid calls: large pantry retains matching, complete meals and category filters',()=>{
  const ctx={};new Script(read('native/pantry-input.js')).runInNewContext(ctx);new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);
  const parsed=ctx.TableRecPantryInput.parse('Chicken breast Ground beef Bacon Eggs Russet potatoes White rice Penne pasta Cheddar cheese Parmesan cheese Heavy cream Butter Milk Garlic Yellow onion Bell peppers Broccoli Spinach Canned diced tomatoes Black beans Flour tortillas Chicken broth Breadcrumbs Olive oil Smoked paprika Italian seasoning Worcestershire sauce');
  assert.equal(parsed.ingredients.length,26);assert.equal(parsed.unknown.length,0);
  const opts={assumeStaples:true},api=ctx.TableRecCuratedRecipes;
  const meals=api.match(parsed.ingredients,opts),entrees=api.match(parsed.ingredients,{...opts,category:'entrees'});
- assert.ok(meals.filter(m=>m.match_tier==='ready').length>=15);
+ // Generated dishes were removed. Require identifiable published matches instead.
+ for(const id of ['source-one-alfredo','source-basic','source-garlic-breasts','source-garlic-chicken'])
+  assert.ok(meals.some(m=>m.recipe.id===id&&m.match_tier==='ready'&&!m.missing.length));
  assert.ok(meals.length>=40);assert.ok(entrees.length>=12);assert.ok(new Set(meals.map(m=>m.recipe.id)).size===meals.length);
- assert.ok(entrees.filter(m=>m.match_tier==='ready').length>=6);
+ assert.ok(entrees.filter(m=>m.match_tier==='ready').length>=2);
  assert.ok(meals.every(m=>!['sides','appetizers','desserts'].includes(m.recipe.course)));
 });
 
-test('Six-item dinner: ready meals first, specific tortilla requirements stay explicit',()=>{
+test('Pantry and collections distinguish missing ingredients from unconfirmed types',()=>{
  const ctx={};
  for(const file of ['pantry-input','pro-curated-recipes'])new Script(read('native/'+file+'.js')).runInNewContext(ctx);
- const api=ctx.TableRecCuratedRecipes;
- const search=(type,assumeStaples=false)=>api.match(ctx.TableRecPantryInput.parse('Ground beef, rice, cheddar cheese, onion, garlic, '+type).ingredients,{assumeStaples});
- for(const staples of [true,false]){
-  const results=search('tortillas',staples);
-  assert.equal(results[0].recipe.id,'tr-original-beef-rice-tacos');
-  assert.equal(results[0].unused.length,0);
-  assert.ok(results.slice(0,3).every(m=>m.match_tier==='ready'&&m.missing.length===0&&m.recipe.steps.length>=4));
-  const burrito=results.find(m=>m.recipe.name==='Skillet Beef, Bean & Rice Burritos');
-  assert.ok(burrito.check.includes('flour tortillas')&&!burrito.unused.includes('tortillas'));
-  assert.equal(burrito.assumed.length,staples?2:0);
-  assert.equal(burrito.match_tier==='ready',false);
+ const {match}=ctx.TableRecCuratedRecipes;
+ const pantry=ctx.TableRecPantryInput.parse('Ground beef, rice, cheddar cheese, onion, garlic, tortillas').ingredients;
+ for(const assumeStaples of [true,false]){
+  const matches=match(pantry,{assumeStaples});
+  assert.equal(matches[0].recipe.id,assumeStaples?'source-rice':'source-taco-wraps');
+  assert.ok(matches.every(m=>m.match_tier!=='ready'));
+  const tacos=matches.find(m=>m.recipe.id==='source-taco-wraps');
+  assert.equal(tacos.check.join(','),'flour tortillas');
+  assert.ok(!tacos.unused.includes('tortillas')&&tacos.missing.includes('taco sauce'));
  }
- for(const type of ['flour tortillas','corn tortillas']){
-  const results=search(type);
-  assert.equal(results[0].unused.length,0);
-  const burrito=results.find(m=>m.recipe.name==='Skillet Beef, Bean & Rice Burritos');
-  assert.equal(burrito.have.includes('flour tortillas'),type==='flour tortillas');
+ assert.ok(match([...pantry,'flour tortillas','taco sauce'],{collection:'ready'}).some(m=>m.recipe.id==='source-taco-wraps'));
+ assert.ok(!match([...pantry,'corn tortillas','taco sauce'],{collection:'ready'}).some(m=>m.recipe.id==='source-taco-wraps'));
+ const near=match(pantry,{collection:'close'});
+ assert.ok(near.length&&near.every(m=>m.missing.length>0&&m.missing.length<=3));
+ const popular=match([],{collection:'favorite',category:'all'});
+ assert.ok(popular.length===11&&popular.every(m=>m.recipe.feature_url&&m.browsing));
+ const copies=match([],{collection:'copycat',category:'all'});
+ assert.ok(copies.length===8&&copies.every(m=>m.recipe.collection==='copycat'));
+ assert.equal(match([],{query:'olive garden'})[0].recipe.id,'source-garden-alfredo');
+ assert.ok(match([],{query:'chicken alfredo'}).some(m=>m.recipe.publisher==='Food Network'));
+ assert.ok(match([],{query:'taco bell'}).length>=2);
+ assert.equal(match([]).length,0);
+});
+test('New and edited ratings share one optional highlight and preserve historical dish data',()=>{
+ const html=read('index.html');
+ for(const id of ['notes','editQuickTake']){
+  assert.ok(html.includes('<label for="'+id+'">What stood out? (optional)</label><textarea id="'+id+'"'));
+  assert.ok(html.includes('quick_take:document.getElementById("'+id+'").value.trim()||null'));
  }
- const source=read('native/pro-preview.js');
- const format=new Script(source.slice(source.indexOf('function pantryNeeds('),source.indexOf('function openMatchedRecipe('))+';pantryNeeds').runInNewContext({});
- assert.equal(format({missing:['black beans','flour tortillas'],check:['flour tortillas']}),'Missing 1: black beans — Check type: flour tortillas');
+ assert.doesNotMatch(html,/(?:id=|getElementById\()["'](?:dish|editBestDish)["']|best_dish\s*:/);
+ assert.ok(html.includes('esc(r.best_dish)'));
 });
