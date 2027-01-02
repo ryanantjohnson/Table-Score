@@ -2519,8 +2519,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="backline"><button class="backbtn" onclick="showScreen('rate')">&lsaquo;</button><div class="page-title" style="margin:0">Finish Up</div></div>
     <div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>
     <div class="card">
+      <div class="field"><label for="dish">What stood out? (optional)</label><input id="dish" placeholder="A dish, the service or the atmosphere"></div>
       <div class="field"><label>Would You Return?</label><div class="toggle" id="returnToggle"><button data-v="Yes">Yes</button><button data-v="Maybe">Maybe</button><button data-v="No">No</button></div></div>
-      <div class="field"><label for="notes">What stood out? (optional)</label><textarea id="notes" rows="4" placeholder="Tell us about the food, service or atmosphere"></textarea></div>
+      <div class="field"><label for="notes">Quick Take (optional)</label><textarea id="notes" rows="4" placeholder="A quick note about your experience"></textarea></div>
       <div class="field">
         <label>Dish Photos (optional)</label>
         <div class="rating-photo-picker">
@@ -4173,7 +4174,7 @@ async function loadRestaurantCommunityRatings(restaurantId){
       </div>
 
       
-      ${r.best_dish?`<div class="row-meta" style="margin-top:9px"><b style="color:var(--ink)">Best Dish:</b> ${esc(r.best_dish)}</div>`:""}
+      ${r.best_dish?`<div class="row-meta" style="margin-top:9px"><b style="color:var(--ink)">What stood out:</b> ${esc(r.best_dish)}</div>`:""}
       ${r.quick_take?`<div style="font-size:13px;line-height:1.5;margin-top:8px">${esc(r.quick_take)}</div>`:""}
       ${r.would_return?`<div class="row-meta" style="margin-top:8px"><b style="color:var(--ink)">Would return:</b> ${esc(r.would_return)}</div>`:""}
       ${photoGridMarkup(photos)}
@@ -6672,7 +6673,7 @@ async function openRatingDetail(ratingId){
     return `<div class="breakrow"><span>${esc(c)}</span><div class="bar"><i style="width:${Number.isFinite(n)?n*10:0}%"></i></div><b>${Number.isFinite(n)?n.toFixed(1):"--"}</b></div>`;
   }).join("");
 
-  document.getElementById("ratingDetailBestDish").innerHTML=r.best_dish?`<b style="color:var(--ink)">Best Dish:</b> ${esc(r.best_dish)}`:"";
+  document.getElementById("ratingDetailBestDish").innerHTML=r.best_dish?`<b style="color:var(--ink)">What stood out:</b> ${esc(r.best_dish)}`:"";
   document.getElementById("ratingDetailQuickTake").textContent=r.quick_take?r.quick_take:"";
   document.getElementById("ratingDetailReturn").innerHTML=r.would_return?`<b style="color:var(--ink)">Would return:</b> ${esc(r.would_return)}`:"";
   // Core rating is now fully painted. Photos/comments/engagement hydrate afterward.
@@ -7499,7 +7500,7 @@ function feedRatingCard(r,person){
     ${details?`<div class="muted" style="font-size:11px;margin-top:3px">${details}</div>`:""}
     ${photoGridMarkup(r._photos)}
       ${r.quick_take?`<div style="font-size:13px;line-height:1.45;margin-top:9px">&ldquo;${esc(r.quick_take)}&rdquo;</div>`:""}
-    ${r.best_dish?`<div class="row-meta" style="margin-top:6px">Best dish: ${esc(r.best_dish)}</div>`:""}
+    ${r.best_dish?`<div class="row-meta" style="margin-top:6px">What stood out: ${esc(r.best_dish)}</div>`:""}
     ${engagementMarkup(r.id,r.restaurant_id)}
   </div>`;
 }
@@ -8308,7 +8309,7 @@ async function renderMyProfileRatings(){
           <div class="row-meta" style="color:var(--gold)">${esc(label)}</div>
         </div>
       </div>
-      ${r.best_dish?`<div class="row-meta" style="margin-top:9px"><b style="color:var(--ink)">Best Dish:</b> ${esc(r.best_dish)}</div>`:""}
+      ${r.best_dish?`<div class="row-meta" style="margin-top:9px"><b style="color:var(--ink)">What stood out:</b> ${esc(r.best_dish)}</div>`:""}
       ${r.quick_take?`<div style="font-size:13px;line-height:1.45;margin-top:8px">${esc(r.quick_take)}</div>`:""}
       ${photoGridMarkup(r._photos)}
       ${engagementMarkup(r.id,r.restaurant_id)}
@@ -10622,6 +10623,7 @@ function calculate(){
 }
 function resetScores(){
   cats.forEach((_,i)=>{document.getElementById(`score${i}`).value="";updateSelected(i);});
+  document.getElementById("dish").value="";
   document.getElementById("notes").value="";
   returnValue="";
   document.querySelectorAll("#returnToggle button").forEach(b=>b.classList.remove("on"));
@@ -10869,6 +10871,7 @@ async function openEditRating(id){
   document.getElementById("editPrice").value=r.price??"";
   document.getElementById("editService").value=r.service??"";
   document.getElementById("editWouldReturn").value=r.would_return||"";
+  document.getElementById("editBestDish").value=r.best_dish||"";
   document.getElementById("editQuickTake").value=r.quick_take||"";
   const {data,error}=await db.from("rating_photos").select("id,photo_url,sort_order").eq("rating_id",id).order("sort_order",{ascending:true});
   if(error)console.error(error);
@@ -11041,6 +11044,7 @@ async function saveEditedRating(){
       atmosphere:vals[0],cleanliness:vals[1],taste:vals[2],quality:vals[3],
       portions:vals[4],price:vals[5],service:vals[6],
       would_return:document.getElementById("editWouldReturn").value||null,
+      best_dish:document.getElementById("editBestDish").value.trim()||null,
       quick_take:document.getElementById("editQuickTake").value.trim()||null
     };
     const {error:updateError}=await db.from("ratings").update(payload).eq("id",editingRatingId).eq("user_id",currentUser.id);
@@ -11107,6 +11111,7 @@ async function submitRating(){
       price:scores[5],
       service:scores[6],
       would_return:returnValue||null,
+      best_dish:document.getElementById("dish").value.trim()||null,
       quick_take:document.getElementById("notes").value.trim()||null
     };
 
@@ -12752,12 +12757,13 @@ if(document.readyState==="loading"){
         <div class="field"><label>Service</label><input id="editService" type="number" min="0" max="10" step="0.1"></div>
       </div>
 
+      <div class="field"><label for="editBestDish">What stood out? (optional)</label><input id="editBestDish" placeholder="A dish, the service or the atmosphere"></div>
       <div class="field"><label>Would You Return?</label>
         <select id="editWouldReturn" style="width:100%;background:var(--card);border:1px solid var(--line);border-radius:13px;color:var(--ink);padding:12px 13px">
           <option value="">Not answered</option><option>Yes</option><option>Maybe</option><option>No</option>
         </select>
       </div>
-      <div class="field"><label for="editQuickTake">What stood out? (optional)</label><textarea id="editQuickTake" rows="4" placeholder="Tell us about the food, service or atmosphere"></textarea></div>
+      <div class="field"><label for="editQuickTake">Quick Take (optional)</label><textarea id="editQuickTake" rows="4" placeholder="A quick note about your experience"></textarea></div>
 
       <div class="field">
         <label>Dish Photos</label>

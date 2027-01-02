@@ -96,12 +96,18 @@ test('Pantry and collections distinguish missing ingredients from unconfirmed ty
  assert.ok(match([],{query:'taco bell'}).length>=2);
  assert.equal(match([]).length,0);
 });
-test('New and edited ratings share one optional highlight and preserve historical dish data',()=>{
+test('New and edited ratings keep an optional single-line highlight above return and a separate Quick Take',()=>{
  const html=read('index.html');
- for(const id of ['notes','editQuickTake']){
-  assert.ok(html.includes('<label for="'+id+'">What stood out? (optional)</label><textarea id="'+id+'"'));
-  assert.ok(html.includes('quick_take:document.getElementById("'+id+'").value.trim()||null'));
+ for(const [dish,toggle,note] of [['dish','returnToggle','notes'],['editBestDish','editWouldReturn','editQuickTake']]){
+  const start=html.indexOf('<label for="'+dish+'">What stood out? (optional)</label><input id="'+dish+'"');
+  const middle=html.indexOf('id="'+toggle+'"');
+  const end=html.indexOf('<label for="'+note+'">Quick Take (optional)</label><textarea id="'+note+'"');
+  assert.ok(start>=0 && start<middle && middle<end);
+  assert.ok(html.includes('best_dish:document.getElementById("'+dish+'").value.trim()||null'));
+  assert.ok(html.includes('quick_take:document.getElementById("'+note+'").value.trim()||null'));
  }
- assert.doesNotMatch(html,/(?:id=|getElementById\()["'](?:dish|editBestDish)["']|best_dish\s*:/);
+ assert.ok(html.includes('document.getElementById("dish").value="";'));
+ assert.ok(html.includes('document.getElementById("editBestDish").value=r.best_dish||"";'));
+ assert.doesNotMatch(html,/Best Dish:/i);
  assert.ok(html.includes('esc(r.best_dish)'));
 });
