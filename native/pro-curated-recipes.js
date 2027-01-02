@@ -38,14 +38,12 @@ const catalog=rows.map(([id,name,course,slug,time,servings,core,ingredients])=>(
  notes:['Use the original recipe for exact quantities, required ingredient forms, preparation and directions.']
 }));
 // Factual search index only. Publishers host the methods, amounts and photos.
-const sources={'www.food.com':'Food.com','www.framedcooks.com':'Framed Cooks','copykat.com':'CopyKat','www.delish.com':'Delish','www.foodnetwork.com':'Food Network'};
-const lists={'Delish':'https://www.delish.com/most-popular-delish-recipes/','Food Network':'https://www.foodnetwork.com/recipes/photos/foodnetwork-top-50-most-saved-recipes'};
+const sources={'www.food.com':'Food.com','www.framedcooks.com':'Framed Cooks','www.delish.com':'Delish','www.foodnetwork.com':'Food Network'};
 const linked=[
 ["https://www.food.com/recipe/one-pot-chicken-alfredo-533045","one-alfredo","One Pot Chicken Alfredo","pasta",30,"chicken breast|penne|heavy cream|broccoli","olive oil|salt|black pepper|garlic|chicken broth|parmesan"],
 ["https://www.food.com/recipe/your-basic-quesadilla-139060","basic","Your Basic Quesadilla","texmex",10,"flour tortillas|cheddar","butter"],
 ["https://www.food.com/recipe/nifs-very-basic-cheese-quesadillas-367115","nif","Nif’s Cheese Quesadillas","texmex",12,"cheddar|flour tortillas","taco seasoning"],
 ["https://www.food.com/recipe/garlic-chicken-breasts-56453","garlic-breasts","Garlic Chicken Breasts","entrees",50,"chicken breast|parmesan|garlic","olive oil|breadcrumbs"],
-["https://www.food.com/recipe/libbys-hamburger-patties-124602","patties","Libby’s Hamburger Patties","entrees",25,"ground beef|onion|egg","flour|salt|black pepper"],
 ["https://www.food.com/recipe/beef-over-rice-252161","rice","Beef over Rice","entrees",20,"ground beef|rice|onion","onion soup mix|water"],
 ["https://www.food.com/recipe/chicken-quesadillas-3978","chicken-quesadillas","Chicken Quesadillas","texmex",20,"chicken breast|cheddar|flour tortillas","salsa"],
 ["https://www.food.com/recipe/garlic-parmesan-chicken-465493","garlic-chicken","Garlic Parmesan Chicken","entrees",60,"chicken breast|garlic|parmesan","olive oil|breadcrumbs|italian seasoning"],
@@ -56,32 +54,24 @@ const linked=[
 ["https://www.food.com/recipe/easy-cheesy-ground-beef-and-rice-skillet-204494","cheesy-skillet","Easy Cheesy Ground Beef and Rice Skillet","onepot",40,"ground beef|rice|cheddar","onion|garlic|bell pepper|beef bouillon|salt|black pepper|cream of mushroom soup|green chiles|beef broth|hot sauce|corn chips"],
 ["https://www.delish.com/cooking/menus/recipes/a50667/ultimate-quesadilla-recipe/","beef-quesadilla","Beef Quesadillas","texmex",30,"ground beef|flour tortillas|monterey jack","vegetable oil|onion|chili powder|paprika|cumin|salt|black pepper|avocado|cilantro"],
 ["https://www.foodnetwork.com/recipes/ree-drummond/beef-tacos-2632842","ree-tacos","Ree Drummond’s Beef Tacos","texmex",45,"ground beef|flour tortillas|onion","olive oil|chili powder|cumin|paprika|salt|black pepper|red pepper flakes|hard taco shells|cheddar jack|roma tomatoes|lettuce"],
-["https://www.delish.com/cooking/recipe-ideas/a28543528/big-mac-quesadillas-recipe/","big-mac","Big Mac Quesadillas","texmex",40,"ground beef|flour tortillas|cheddar","mayonnaise|yellow mustard|ketchup|pickle relish|apple cider vinegar|garlic powder|onion powder|paprika|salt|olive oil|black pepper|cooking spray|american cheese|onion|bread and butter pickles","copycat"],
-["https://copykat.com/olive-garden-grilled-chicken-and-alfredo-sauce/","garden-alfredo","Olive Garden Chicken Alfredo","pasta",30,"chicken breast|heavy cream|fettuccine|parmesan","olive oil|salt|black pepper|butter","copycat"],
-["https://copykat.com/taco-bell-burrito-supreme/","supreme","Taco Bell Burrito Supreme","texmex",45,"ground beef|flour tortillas|cheddar|refried beans","masa harina|chili powder|onion powder|garlic powder|seasoned salt|paprika|cumin|garlic salt|sugar|dried minced onion|beef bouillon|lettuce|roma tomatoes|taco bell sauce","copycat"],
-["https://copykat.com/taco-bell-soft-taco/","soft-taco","Taco Bell Soft Tacos","texmex",45,"ground beef|cheddar|flour tortillas","masa harina|chili powder|onion powder|garlic powder|seasoned salt|paprika|cumin|garlic salt|sugar|dried minced onion|beef bouillon|lettuce|roma tomatoes","copycat"],
-["https://copykat.com/taco-bell-cheesy-roll-up/","roll-up","Taco Bell Cheesy Roll Up","appetizers",25,"cheddar|flour tortillas|mozzarella","monterey jack|cooking spray","copycat"],
-["https://copykat.com/chipotle-cilantro-lime-rice-recipe/","chipotle-rice","Chipotle Cilantro Lime Rice","sides",45,"rice|lime juice|cilantro","vegetable oil|water|salt","copycat"],
-["https://copykat.com/chipotle-honey-chicken/","chipotle-honey","Chipotle Honey Chicken","entrees",140,"chicken thighs|honey|chipotle in adobo","garlic|oregano|red wine vinegar|lime juice|cumin|chili powder|vegetable oil|salt|black pepper","copycat"],
-["https://copykat.com/cracker-barrel-loaded-hashbrowns/","cracker-barrel","Cracker Barrel Loaded Hashbrown Casserole","bakes",60,"sausage|hash browns|cheddar","bell pepper|american cheese|monterey jack|colby cheese|butter|flour|milk","copycat"],
-["https://www.foodnetwork.com/recipes/food-network-kitchen/chicken-fettuccine-alfredo-3364118","fn-alfredo","Chicken Fettuccine Alfredo","pasta",25,"chicken breast|fettuccine|heavy cream|parmesan","salt|black pepper|olive oil|butter|nutmeg","favorite"],
-["https://www.foodnetwork.com/recipes/tyler-florence/shrimp-scampi-with-linguini-recipe-1942429","scampi","Shrimp Scampi with Linguini","pasta",40,"shrimp|linguine|garlic","butter|olive oil|shallots|salt|black pepper|white wine|lemon|parsley","favorite"],
-["https://www.foodnetwork.com/recipes/giada-de-laurentiis/chicken-piccata-recipe2-1913809","piccata","Giada’s Chicken Piccata","entrees",40,"chicken breast|lemon juice|capers|butter","salt|black pepper|flour|olive oil|chicken broth|parsley","favorite"],
-["https://www.foodnetwork.com/recipes/food-network-kitchen/the-best-spinach-artichoke-dip-8051696","spinach-artichoke","Spinach Artichoke Dip","appetizers",40,"spinach|artichoke hearts|cream cheese","cooking spray|sour cream|mayonnaise|garlic|mozzarella|parmesan|salt|black pepper|crackers","favorite"],
-["https://www.delish.com/cooking/recipe-ideas/a46330/skillet-sicilian-chicken-recipe/","marry-me","Marry Me Chicken","entrees",40,"chicken breast|heavy cream|sun dried tomatoes|parmesan","olive oil|salt|black pepper|garlic|thyme|red pepper flakes|chicken broth|basil","favorite"],
-["https://www.delish.com/cooking/recipe-ideas/a19636089/creamy-tuscan-chicken-recipe/","tuscan","Creamy Tuscan Chicken","entrees",45,"chicken breast|heavy cream|spinach|parmesan","olive oil|salt|black pepper|oregano|butter|garlic|cherry tomatoes|lemon","favorite"],
-["https://www.delish.com/cooking/recipe-ideas/a57946/easy-white-chicken-chili-recipe/","white-chili","White Chicken Chili","soups",50,"chicken breast|white beans|green chiles|chicken broth","cooking oil|onion|jalapeno|garlic|oregano|cumin|salt|black pepper|corn|sour cream|avocado|cilantro|tortilla chips|monterey jack","favorite"],
-["https://www.delish.com/cooking/recipe-ideas/a60204088/chicken-and-broccoli-recipe/","chicken-broccoli","Chicken & Broccoli","entrees",25,"boneless chicken|broccoli|soy sauce","garlic|chicken broth|honey|cornstarch|ginger|toasted sesame oil|cooking oil|rice|sesame seeds","favorite"],
-["https://www.delish.com/cooking/recipe-ideas/a43635570/taco-salad-recipe/","taco-salad","Taco Salad","entrees",35,"ground beef|cheddar|black beans|corn tortillas","salt|black pepper|taco seasoning|tomato paste|vegetable oil|romaine|cherry tomatoes|pico de gallo|cilantro|sour cream","favorite"],
-["https://www.delish.com/cooking/recipe-ideas/a23014857/classic-stuffed-peppers-recipe/","stuffed","Classic Stuffed Peppers","bakes",90,"ground beef|rice|bell pepper","olive oil|onion|garlic|tomato paste|diced tomatoes|oregano|salt|black pepper|monterey jack|parsley","favorite"],
-["https://www.delish.com/cooking/recipe-ideas/a44763401/homemade-mac-and-cheese-recipe/","mac-cheese","Homemade Mac & Cheese","pasta",60,"macaroni|cheddar|milk","butter|salt|flour|mustard powder|black pepper|gruyere|parmesan|panko breadcrumbs|olive oil","favorite"]
+["https://www.foodnetwork.com/recipes/food-network-kitchen/chicken-fettuccine-alfredo-3364118","fn-alfredo","Chicken Fettuccine Alfredo","pasta",25,"chicken breast|fettuccine|heavy cream|parmesan","salt|black pepper|olive oil|butter|nutmeg"],
+["https://www.foodnetwork.com/recipes/tyler-florence/shrimp-scampi-with-linguini-recipe-1942429","scampi","Shrimp Scampi with Linguini","pasta",40,"shrimp|linguine|garlic","butter|olive oil|shallots|salt|black pepper|white wine|lemon|parsley"],
+["https://www.foodnetwork.com/recipes/giada-de-laurentiis/chicken-piccata-recipe2-1913809","piccata","Giada’s Chicken Piccata","entrees",40,"chicken breast|lemon juice|capers|butter","salt|black pepper|flour|olive oil|chicken broth|parsley"],
+["https://www.foodnetwork.com/recipes/food-network-kitchen/the-best-spinach-artichoke-dip-8051696","spinach-artichoke","Spinach Artichoke Dip","appetizers",40,"spinach|artichoke hearts|cream cheese","cooking spray|sour cream|mayonnaise|garlic|mozzarella|parmesan|salt|black pepper|crackers"],
+["https://www.delish.com/cooking/recipe-ideas/a46330/skillet-sicilian-chicken-recipe/","marry-me","Marry Me Chicken","entrees",40,"chicken breast|heavy cream|sun dried tomatoes|parmesan","olive oil|salt|black pepper|garlic|thyme|red pepper flakes|chicken broth|basil"],
+["https://www.delish.com/cooking/recipe-ideas/a19636089/creamy-tuscan-chicken-recipe/","tuscan","Creamy Tuscan Chicken","entrees",45,"chicken breast|heavy cream|spinach|parmesan","olive oil|salt|black pepper|oregano|butter|garlic|cherry tomatoes|lemon"],
+["https://www.delish.com/cooking/recipe-ideas/a57946/easy-white-chicken-chili-recipe/","white-chili","White Chicken Chili","soups",50,"chicken breast|white beans|green chiles|chicken broth","cooking oil|onion|jalapeno|garlic|oregano|cumin|salt|black pepper|corn|sour cream|avocado|cilantro|tortilla chips|monterey jack"],
+["https://www.delish.com/cooking/recipe-ideas/a60204088/chicken-and-broccoli-recipe/","chicken-broccoli","Chicken & Broccoli","entrees",25,"boneless chicken|broccoli|soy sauce","garlic|chicken broth|honey|cornstarch|ginger|toasted sesame oil|cooking oil|rice|sesame seeds"],
+["https://www.delish.com/cooking/recipe-ideas/a43635570/taco-salad-recipe/","taco-salad","Taco Salad","entrees",35,"ground beef|cheddar|black beans|corn tortillas","salt|black pepper|taco seasoning|tomato paste|vegetable oil|romaine|cherry tomatoes|pico de gallo|cilantro|sour cream"],
+["https://www.delish.com/cooking/recipe-ideas/a23014857/classic-stuffed-peppers-recipe/","stuffed","Classic Stuffed Peppers","bakes",90,"ground beef|rice|bell pepper","olive oil|onion|garlic|tomato paste|diced tomatoes|oregano|salt|black pepper|monterey jack|parsley"],
+["https://www.delish.com/cooking/recipe-ideas/a44763401/homemade-mac-and-cheese-recipe/","mac-cheese","Homemade Mac & Cheese","pasta",60,"macaroni|cheddar|milk","butter|salt|flour|mustard powder|black pepper|gruyere|parmesan|panko breadcrumbs|olive oil"]
 ];
-for(const [source_url,id,name,course,time,base,extra,collection] of linked){
+for(const [source_url,id,name,course,time,base,extra] of linked){
  const publisher=sources[source_url.split('/')[2]],core=base.split('|');
  catalog.push({id:'source-'+id,name,course,category:titles[course],source_kind:'public_recipe_reference',
-  source_url,publisher,collection,feature_url:collection==='favorite'?lists[publisher]:undefined,
+  source_url,publisher,
   attribution:'Published by '+publisher,time_text:time+' min',core,ingredients:core.concat(extra.split('|')),steps:[],
-  notes:collection==='copycat'?['Independent copycat recipe. Check the publisher for serving options and substitutions.']:[]});
+  notes:[]});
 }
 // Source-linked references selected from the existing licensed cookbook archive.
 // Unrecognized required ingredients remain intact, rather than being silently matched.
@@ -93,12 +83,8 @@ for(const [name,course,source_url,time_text,servings_text,core,ingredients,ingre
 for(const recipe of catalog){
  recipe.publisher ||= recipe.license?'Wikibooks':'Budget Bytes';
 }
-const terms=s=>clean(s).normalize('NFKD').replace(/[\u0300-\u036f’']/g,'').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean);
-function match(pantry,{category='meals',assumeStaples=false,collection='all',query=''}={}){
- const words=terms(query);
- const browse=collection==='favorite'||collection==='copycat'||(words.length>0&&collection==='all');
- if(!pantry.length&&!browse)return [];
-
+function match(pantry,{category='meals',assumeStaples=false,collection='all'}={}){
+ if(!Array.isArray(pantry)||!pantry.length)return [];
  const input=[...new Set(pantry.map(canonical).filter(Boolean))];
  const have=new Set(input);
  if(assumeStaples)for(const x of ['water','salt','black pepper'])have.add(x);
@@ -112,27 +98,22 @@ function match(pantry,{category='meals',assumeStaples=false,collection='all',que
  const possible=x=>input.some(item=>related(item,x));
  for(const recipe of catalog){
   if(category!=='all'&&(category==='meals'?!meals.has(recipe.course):recipe.course!==category&&!(category==='breakfast'&&recipe.id==='curated-quiche')))continue;
-  if(['copycat','favorite'].includes(collection)&&recipe.collection!==collection)continue;
-  if(words.length){
-   const searchable=terms([recipe.name,recipe.publisher,recipe.collection,...recipe.ingredients].join(' '));
-   if(!words.every(w=>searchable.some(t=>t.startsWith(w)||w===t+'s')))continue;
-  }
   const matched=recipe.ingredients.filter(x=>has(x)),missing=recipe.ingredients.filter(x=>!has(x));
   const anchors=recipe.core.filter(x=>has(x)||possible(x)).length;
-  if(!browse){
-   if(recipe.core.includes('ground beef')&&!has('ground beef'))continue;
-   if(recipe.core.some(x=>['chicken breast','chicken thighs','boneless chicken','cooked chicken'].includes(x)&&!has(x)&&!possible(x)))continue;
-   if(anchors<Math.min(2,recipe.core.length)||anchors/recipe.core.length<(recipe.id.startsWith('archive-')?.4:.5)||matched.length+missing.filter(possible).length<Math.min(3,recipe.ingredients.length-1))continue;
-   if(recipe.primary?.length&&!recipe.primary.some(x=>has(x)||possible(x)))continue;
-   if(recipe.id.startsWith('archive-')&&matched.length/recipe.ingredients.length<.35)continue;
-  }
+  if(recipe.core.includes('ground beef')&&!has('ground beef'))continue;
+  if(recipe.core.some(x=>['chicken breast','chicken thighs','boneless chicken','cooked chicken'].includes(x)&&!has(x)&&!possible(x)))continue;
+  if(anchors<Math.min(2,recipe.core.length)||anchors/recipe.core.length<(recipe.id.startsWith('archive-')?.4:.5)||matched.length+missing.filter(possible).length<Math.min(3,recipe.ingredients.length-1))continue;
+  if(recipe.primary?.length&&!recipe.primary.some(x=>has(x)||possible(x)))continue;
+  if(recipe.id.startsWith('archive-')&&matched.length/recipe.ingredients.length<.35)continue;
   const tier=missing.length===0?'ready':missing.length<=3?'close':'shopping';
   if(['ready','close'].includes(collection)&&tier!==collection)continue;
   const check=missing.filter(possible),assumed=matched.filter(x=>!input.some(item=>fits(item,x)));
-  matches.push({recipe,browsing:!input.length,check,assumed,matched_count:matched.length,required_count:recipe.ingredients.length,missing,have:matched,used:matched,unused:input.filter(x=>!recipe.ingredients.some(need=>fits(x,need))&&!check.some(y=>related(x,y))),match_tier:tier,anchors});
+  matches.push({recipe,check,assumed,matched_count:matched.length,required_count:recipe.ingredients.length,missing,have:matched,used:matched,unused:input.filter(x=>!recipe.ingredients.some(need=>fits(x,need))&&!check.some(y=>related(x,y))),match_tier:tier,anchors});
  }
  const rank={ready:0,close:1,shopping:2};
- return matches.sort((a,b)=>rank[a.match_tier]-rank[b.match_tier]||a.missing.length-b.missing.length||a.unused.length-b.unused.length||Number(!!b.recipe.feature_url)-Number(!!a.recipe.feature_url)||b.anchors/b.recipe.core.length-a.anchors/a.recipe.core.length||b.matched_count-a.matched_count);
+ return matches.sort((a,b)=>rank[a.match_tier]-rank[b.match_tier]||
+  (a.match_tier==='shopping'?a.unused.length-b.unused.length:0)||
+  a.missing.length-b.missing.length||a.unused.length-b.unused.length||b.anchors/b.recipe.core.length-a.anchors/a.recipe.core.length||b.matched_count-a.matched_count);
 }
 root.TableRecCuratedRecipes=Object.freeze({catalog,match});
 })(typeof window!=='undefined'?window:globalThis);

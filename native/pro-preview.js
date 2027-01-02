@@ -26,7 +26,7 @@ function evaluate(v,needs){
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name)=>{const paths={needs:'M12 21s-8-5-8-12a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 7-8 12-8 12Z',happy:'M5 3h14l-7 9-7-9Zm7 9v9m-4 0h8',recipes:'M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1',trip:'M4 4h6v6H4V4Zm10 10h6v6h-6v-6ZM7 10v7h7',journal:'M5 3h14v18H5V3Zm4 5h6m-6 4h6m-6 4h4',arrow:'m9 5 7 7-7 7',back:'m15 5-7 7 7 7',plus:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6'};return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name]||paths.needs).split(/(?=M)/).map(d=>'<path d="'+d+'"/>').join('')+'</svg>';};
-const initial=()=>({needs:[],dietNotes:'',group:[],groupOn:false,filter:'all',query:'',diningResults:null,diningSearching:false,diningMessage:'',diningRequest:0,diningRadius:5,diningMode:null,diningOrigin:null,diningError:false,diningShowAll:false,day:DAY[(new Date().getDay()+6)%7],budget:0,savedDeals:[],recipe:null,category:'meals',recipeCollection:'all',recipeQuery:'',pantryText:'',assumeStaples:false,recipeMatches:[],recipeVisibleCount:20,recipeMatchCount:0,recipeSearching:false,recipeResultsReady:false,recipeRequest:0,recipeError:'',recipeRoundPick:null,recipeRoundSerial:0,recipeHistory:[],recipeSummary:{count:0,categories:[]},radius:25,happyCenter:null,happyBounds:null,happyZoom:11,happySelected:null,happyDiscovery:null,happyDiscoveryBusy:false,happyDiscoveryRequest:0,openNow:false,savedRecipes:[],trip:{name:'My food trip',days:2,budget:150,stops:[]},journal:[]});
+const initial=()=>({needs:[],dietNotes:'',group:[],groupOn:false,filter:'all',query:'',diningResults:null,diningSearching:false,diningMessage:'',diningRequest:0,diningRadius:5,diningMode:null,diningOrigin:null,diningError:false,diningShowAll:false,day:DAY[(new Date().getDay()+6)%7],budget:0,savedDeals:[],recipe:null,category:'meals',pantryText:'',assumeStaples:false,recipeMatches:[],recipeVisibleCount:20,recipeMatchCount:0,recipeSearching:false,recipeResultsReady:false,recipeRequest:0,recipeError:'',recipeRoundPick:null,recipeRoundSerial:0,recipeHistory:[],recipeSummary:{count:0,categories:[]},radius:25,happyCenter:null,happyBounds:null,happyZoom:11,happySelected:null,happyDiscovery:null,happyDiscoveryBusy:false,happyDiscoveryRequest:0,openNow:false,savedRecipes:[],trip:{name:'My food trip',days:2,budget:150,stops:[]},journal:[]});
 let clearing=false,signingOut=false,epoch=0,loadPromise=null,loaded=false,access=false,revision=0,saveBusy=false,savePending=false,saveConflict=false,loading=false,errorText='',feature='home';
 const client=()=>{try{return typeof db!=='undefined'?db:null;}catch{return null;}};
 let happyMap=null,happyMarkers=[],happyMarkerKey='',happyMapVersion=0,happyMapTimer=null,happyDiscoveryTimer=null,happyMapListener=null;
@@ -151,7 +151,7 @@ function render(){
  if(view==='venue'&&access&&!loading&&!errorText)void loadDiningContact(venue(detail));
  syncProViewport();
  screen.querySelectorAll('[data-pro-action="nearbyDining"],[data-pro-action="searchDining"],#prDiningRadius').forEach(el=>{el.disabled=state.diningSearching;});
- screen.querySelectorAll('#prPantry,#prRecipeQuery,#prRecipeCollection,#prCategory,#prStaples,[data-pro-action="findRecipes"],[data-pro-action="spinRecipes"]').forEach(el=>{el.disabled=recipeRunning||state.recipeSearching;});
+ screen.querySelectorAll('#prPantry,#prCategory,#prStaples,[data-pro-action="findRecipes"],[data-pro-action="spinRecipes"]').forEach(el=>{el.disabled=recipeRunning||state.recipeSearching;});
 }
 function proPerksPreview(){
  return '<section class="card pr-perks-preview"><h2>Make TableRec yours</h2><p class="pr-note">Customize in Profile → Edit profile. Your earned rewards remain unchanged.</p><div class="pr-perk-list">'+
@@ -656,12 +656,12 @@ function pantryNeeds(m){
  const check=m.check||[],missing=m.missing.filter(x=>!check.includes(x));
  return [missing.length?'Missing '+missing.length+': '+missing.join(' · '):'',check.length?'Check type: '+check.join(' · '):''].filter(Boolean).join(' — ');
 }
-function openMatchedRecipe(id){const m=state.recipeMatches.find(m=>m.recipe.id===id);if(m){state.recipe={...m.recipe,pantry_match:m.browsing?null:{matched_count:m.matched_count,required_count:m.required_count,missing:m.missing,check:m.check,have:m.have}};go('recipe',id);}}
+function openMatchedRecipe(id){const m=state.recipeMatches.find(m=>m.recipe.id===id);if(m){state.recipe={...m.recipe,pantry_match:{matched_count:m.matched_count,required_count:m.required_count,missing:m.missing,check:m.check,have:m.have}};go('recipe',id);}}
 async function spinPantryRecipes(){
  if(!access||recipeRunning||state.recipeSearching||!state.recipeResultsReady||!state.recipeMatches.length)return;
  const e=epoch,id=user()?.id,serial=++state.recipeRoundSerial;
  // Prefer recipes with everything available, then the closest displayed matches.
- const eligible=state.recipeMatches.filter(m=>!m.browsing&&m.match_tier!=='shopping');if(!eligible.length)return;
+ const eligible=state.recipeMatches.filter(m=>m.match_tier!=='shopping');if(!eligible.length)return;
  const complete=eligible.filter(m=>m.missing.length===0),fewest=Math.min(...eligible.map(m=>m.missing.length)),pool=complete.length?complete:eligible.filter(m=>m.missing.length===fewest);
  const fresh=pool.filter(m=>!state.recipeHistory.includes(m.recipe.id)),options=fresh.length?fresh:pool;
  const pick=options[Math.floor(Math.random()*options.length)];recipeRunning=true;state.recipeRoundPick=null;render();
@@ -677,43 +677,41 @@ async function spinPantryRecipes(){
  screen.querySelector('#prRecipeStage')?.scrollIntoView?.({behavior:'smooth',block:'center'});screen.querySelector('#prOpenRecipePick')?.focus({preventScroll:true});
 }
 function recipeRoundView(){
- if(!state.recipeMatches.some(m=>!m.browsing&&m.match_tier!=='shopping'))return '';
+ if(!state.recipeMatches.some(m=>m.match_tier!=='shopping'))return '';
  const pick=state.recipeMatches.find(m=>m.recipe.id===state.recipeRoundPick);
  if(!pick&&!recipeRunning)return '<section class="card"><h3>Let TableRec choose dinner</h3><p>Randomly select one of your best matching recipes.</p>'+button('RUN IT — RANDOM RECIPE','spinRecipes','','primary')+'</section>';
  return '<div id="prRecipeStage" class="card where-stage pr-recipe-stage '+(recipeRunning?'running':'')+'" aria-busy="'+recipeRunning+'"><div class="where-stage-label">'+(recipeRunning?'SHUFFLING YOUR MATCHES':pick?'TONIGHT, YOU’RE COOKING…':'LET TABLEREC CHOOSE')+'</div><div id="prRecipeStageName" class="where-stage-name">'+esc(pick?pick.recipe.name:recipeRunning?'RUNNING IT…':'What’s cooking?')+'</div><p class="where-stage-sub" role="status">'+(recipeRunning?'Choosing from recipes matched to your kitchen.':pick?(pick.missing.length?esc(pantryNeeds(pick)):'You have every required ingredient listed. Check quantities.'):'Your ingredients. A little help choosing.')+'</p>'+(pick?'<button type="button" id="prOpenRecipePick" class="primary" data-pro-action="matchedRecipe" data-value="'+esc(pick.recipe.id)+'">OPEN RECIPE</button>':'')+'</div><div class="pr-spin-footer">'+button(recipeRunning?'RUNNING…':pick?'RUN IT AGAIN':'RUN IT','spinRecipes','','primary')+'</div>';
 }
 const recipeCourses={"meals":"Full meals","entrees":"Entrées","bakes":"Casseroles & oven bakes","texmex":"Tex-Mex & tortilla dishes","onepot":"Skillet & one-pot meals","pasta":"Pasta","soups":"Soups & stews","breakfast":"Breakfast","sides":"Sides","appetizers":"Appetizers","desserts":"Desserts","all":"All dishes"};
 function recipeCourseSelect(){return '<select id="prCategory">'+Object.entries(recipeCourses).map(([key,label])=>'<option value="'+esc(key)+'"'+(state.category===key?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>';}
-const recipeCollections={all:'Best matches',ready:'Make It Tonight',close:'Almost There',copycat:'Restaurant Copycats',favorite:'Reader Favorites'};
-function collectionPicker(){
- return '<select id="prRecipeCollection">'+Object.entries(recipeCollections).map(([key,title])=>'<option value="'+key+'"'+(key===state.recipeCollection?' selected':'')+'>'+title+'</option>').join('')+'</select>';
+function savedPublishedRecipes(){
+ const catalog=root.TableRecCuratedRecipes?.catalog||[];
+ return state.savedRecipes.map(saved=>catalog.find(r=>r.id===saved?.id)).filter(Boolean);
 }
 function recipeResult(m){
- const r=m.recipe,tag=r.collection==='copycat'?'Restaurant copycat':r.collection==='favorite'?'Reader favorite':'';
- const tier=m.browsing?'':m.match_tier==='ready'?'Make It Tonight':m.match_tier==='close'?'Almost There':'Shopping list';
- const details=m.browsing?'':(m.matched_count?'<span class="pr-have">Have: '+esc(m.used.filter(x=>!m.assumed.includes(x)).join(', ')||'staples only')+'</span>':'')+
+ const r=m.recipe;
+ const tier=m.match_tier==='ready'?'Make It Tonight':m.match_tier==='close'?'Almost There':'Shopping list';
+ const details=(m.matched_count?'<span class="pr-have">Have: '+esc(m.used.filter(x=>!m.assumed.includes(x)).join(', ')||'staples only')+'</span>':'')+
   (m.assumed.length?'<small>Pantry staples: '+esc(m.assumed.join(', '))+'</small>':'')+
   '<span class="pr-missing">'+esc(pantryNeeds(m)||'All ingredients matched. Check amounts and preparation.')+'</span>'+
   (m.unused.length?'<small>Not used: '+esc(m.unused.join(', '))+'</small>':'');
  return '<button type="button" class="card pr-recipe-match" data-pro-action="matchedRecipe" data-value="'+esc(r.id)+'">'+
-  '<span class="pr-eyebrow">'+esc([tier,tag,r.time_text].filter(Boolean).join(' · ')||r.category)+'</span>'+
+  '<span class="pr-eyebrow">'+esc([tier,r.time_text].filter(Boolean).join(' · ')||r.category)+'</span>'+
   '<strong>'+esc(r.name)+'</strong><span>'+esc(r.publisher)+' · '+esc(recipeCourses[r.course]||r.category)+'</span>'+
   details+'<b>See recipe ↗</b></button>';
 }
 function recipeResults(matches){
- const title=recipeCollections[state.recipeCollection]||'Best matches';
- const hint=state.recipeCollection==='favorite'?'Featured in Delish’s most popular recipes or Food Network’s fan favorites.':state.recipeCollection==='copycat'?'Restaurant-inspired recipes from independent publishers.':'';
  return '<div class="pr-match-heading" role="status"><h2>'+matches.length+' recipe'+(matches.length===1?'':'s')+'</h2><p>'+
-  esc([title,state.recipeQuery,state.pantryText].filter(Boolean).join(' · '))+'</p>'+button('Change search','editPantry','','secondary')+'</div>'+
-  (hint?note(hint):'')+(!matches.length?'<div class="pr-empty"><h3>No recipes match these filters.</h3><p>Try Best matches, a shorter dish name or All dishes.</p></div>':'')+
+  esc(state.pantryText)+'</p>'+button('Edit ingredients','editPantry','','secondary')+'</div>'+
+  (!matches.length?'<div class="pr-empty"><h3>No close matches yet.</h3><p>Add more ingredients or try All dishes.</p></div>':'')+
   recipeRoundView()+matches.slice(0,state.recipeVisibleCount).map(recipeResult).join('')+
   (matches.length>state.recipeVisibleCount?button('Show more recipes','moreRecipes','','secondary'):'');
 }
 function libraryRecipesView(){
- const matches=state.recipeMatches;
- return (state.recipeError?'<p role="alert" class="pr-feedback">'+esc(state.recipeError)+'</p>':'')+'<div class="pr-pantry-form"'+(state.recipeResultsReady||state.recipeSearching?' hidden':'')+'><div class="pr-recipe-intro"><span class="pr-eyebrow">COOK AT HOME</span><h2>Your ingredients.<br>Tonight’s dinner.</h2><p>Match your pantry or look up a dish, restaurant or publisher. Open the original for the full recipe.</p></div><div class="pr-browse-picks">'+button('Restaurant Copycats','collection','copycat')+button('Reader Favorites','collection','favorite')+'</div>'+field('Collection','prRecipeCollection',collectionPicker())+field('Dish, restaurant or publisher (optional)','prRecipeQuery','<input type="search" id="prRecipeQuery" maxlength="100" value="'+esc(state.recipeQuery)+'" placeholder="Try Olive Garden, Alfredo or Delish">')+field('Tell us what you have','prPantry','<textarea id="prPantry" rows="3" maxlength="2500" aria-describedby="prPantryHelp" placeholder="I have chicken, rice, broccoli, cheddar, milk and butter…">'+esc(state.pantryText)+'</textarea>')+'<p id="prPantryHelp" class="pr-note">Use commas or paste a list of up to 40 ingredients. Leave blank to browse copycats, reader favorites or a dish search.</p><div id="prPantryParsed" class="pr-pantry-parsed" role="status" aria-live="polite">'+pantryPreview()+'</div>'+'<div class="pr-pantry-options"><label><input id="prStaples" type="checkbox"'+(state.assumeStaples?' checked':'')+'>I also have water, salt and black pepper</label></div>'+field('Recipe category','prCategory',recipeCourseSelect())+button(state.recipeSearching?'Finding your recipes…':'FIND RECIPES','findRecipes','','primary')+button('Choose a restaurant instead','restaurants','','linkbtn')+note('Recipes are not allergy- or medical-diet screened. Check every ingredient and preparation step yourself.')+
+ const matches=state.recipeMatches,saved=savedPublishedRecipes();
+ return (state.recipeError?'<p role="alert" class="pr-feedback">'+esc(state.recipeError)+'</p>':'')+'<div class="pr-pantry-form"'+(state.recipeResultsReady||state.recipeSearching?' hidden':'')+'><div class="pr-recipe-intro"><span class="pr-eyebrow">COOK AT HOME</span><h2>Your ingredients.<br>Tonight’s dinner.</h2><p>Enter your ingredients to find published recipes. We’ll show what you have and what’s missing.</p></div>'+field('Tell us what you have','prPantry','<textarea id="prPantry" rows="3" maxlength="2500" aria-describedby="prPantryHelp" placeholder="I have chicken, rice, broccoli, cheddar, milk and butter…">'+esc(state.pantryText)+'</textarea>')+'<p id="prPantryHelp" class="pr-note">Use commas or paste a list of up to 40 ingredients.</p><div id="prPantryParsed" class="pr-pantry-parsed" role="status" aria-live="polite">'+pantryPreview()+'</div>'+'<div class="pr-pantry-options"><label><input id="prStaples" type="checkbox"'+(state.assumeStaples?' checked':'')+'>I also have water, salt and black pepper</label></div>'+field('Recipe category','prCategory',recipeCourseSelect())+button(state.recipeSearching?'Finding your recipes…':'FIND RECIPES','findRecipes','','primary')+button('Choose a restaurant instead','restaurants','','linkbtn')+note('Recipes are not allergy- or medical-diet screened. Check every ingredient and preparation step yourself.')+
  '</div><section id="prRecipeMatches" tabindex="-1" aria-label="Recipe search results">'+(state.recipeSearching?note('Finding recipes…'):state.recipeResultsReady?recipeResults(matches):'')+
- '</section>'+ (state.savedRecipes.length?'<h3 class="pr-label">Your saved recipes</h3><div class="pr-group">'+state.savedRecipes.map(r=>row(r.name,r.category,'recipe',r.id)).join('')+'</div>':'');
+ '</section>'+ (saved.length?'<h3 class="pr-label">Your saved recipes</h3><div class="pr-group">'+saved.map(r=>row(r.name,r.category,'recipe',r.id)).join('')+'</div>':'');
 }
 function isStandaloneRecipe(recipe){
  return /^(sauce|condiment|dressing|marinade|spice mix|seasoning|spread|dip|syrup)s?$/.test(norm(recipe.category))||
@@ -723,34 +721,30 @@ async function findPantryRecipes(){
  if(!access||state.recipeSearching)return;const input=screen.querySelector('#prPantry');if(input)state.pantryText=input.value;
  const parsed=pantryParsed(state.pantryText),pantry=parsed.ingredients;
  if(parsed.unavailable){toast('Ingredient input could not load. Please close and reopen the app.');return;}
- state.recipeQuery=(screen.querySelector('#prRecipeQuery')?.value||'').trim();
- const canBrowse=state.recipeCollection==='copycat'||state.recipeCollection==='favorite'||(state.recipeCollection==='all'&&/[a-z0-9]/i.test(state.recipeQuery));
- if(!pantry.length&&!canBrowse){toast('Enter ingredients, search for a dish in Best matches, or browse Restaurant Copycats or Reader Favorites.');return;}
+ if(!pantry.length){toast('Enter your ingredients to find recipes.');return;}
  if(pantry.length>40||pantry.some(x=>x.length<2||x.length>60||!/[a-z]/i.test(x))){toast('Enter 1 to 40 ingredient names, separated by commas. Each can be 2 to 60 characters.');return;}
  invalidateRecipeRound();const e=epoch,id=user()?.id,request=++state.recipeRequest;state.recipeError='';state.recipeSearching=true;state.recipeResultsReady=false;render();screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});const button=screen.querySelector('[data-pro-action="findRecipes"]');if(button)button.disabled=true;
  try{
   const engine=root.TableRecCuratedRecipes;
   if(!engine)throw Error('Curated recipe catalog could not load. Please reopen the app.');
   if(e!==epoch||id!==user()?.id||request!==state.recipeRequest)return;
-  state.recipeVisibleCount=20;state.recipeMatches=engine.match(pantry,{category:state.category,assumeStaples:state.assumeStaples,collection:state.recipeCollection,query:state.recipeQuery});
+  state.recipeVisibleCount=20;state.recipeMatches=engine.match(pantry,{category:state.category,assumeStaples:state.assumeStaples});
   state.recipeMatchCount=state.recipeMatches.length;state.recipeResultsReady=true;
  }catch(err){if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeError=err.message;}}
  finally{if(e===epoch&&id===user()?.id&&request===state.recipeRequest){state.recipeSearching=false;if(view==='recipes'){render();if(state.recipeError){toast(state.recipeError);}screen.querySelector('#prRecipeMatches')?.scrollIntoView?.({behavior:'smooth',block:'start'});screen.querySelector('#prRecipeMatches')?.focus?.({preventScroll:true});}}}
 }
 function recipeSource(r){
- if(r.source_kind==='tablerec_original')return note(r.attribution||'TableRec original · not kitchen-tested');
  const source=safeUrl(r.source_url),original=safeUrl(r.original_source_url);
  const published=source!=='#'?source:original;
  if(published==='#')return note('The source link is unavailable for this saved recipe.');
  return '<section class="pr-recipe-source"><a class="primary" href="'+published+'" target="_blank" rel="noopener noreferrer">View original recipe ↗</a>'+
   note(r.attribution||'Wikibooks Cookbook contributors')+
-  (r.feature_url&&safeUrl(r.feature_url)!=='#'?'<a href="'+safeUrl(r.feature_url)+'" target="_blank" rel="noopener noreferrer">See the publisher’s favorites list ↗</a>':'')+
   (original!=='#'&&original!==published?'<a href="'+original+'" target="_blank" rel="noopener noreferrer">Original publication record ↗</a>':'')+
   (r.source_kind==='public_recipe_reference'&&r.license!=='CC BY-SA 4.0'?'':' · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>')+'</section>';
 }
 function recipeView(){
- const r=state.recipe?.id===detail?state.recipe:state.savedRecipes.find(x=>x.id===detail);if(!r)return recipesView();
- return '<div class="pr-eyebrow">'+esc(r.category)+' · '+esc(r.time_text||'See recipe for timing')+'</div>'+heading(r.name,r.servings_text?'Serves '+r.servings_text:'Review quantities before cooking')+recipeSource(r)+note('Check suitability for your own needs before cooking. Matches compare ingredient names, not quantities or prepared forms.')+(r.pantry_match?'<div class="card"><h3>From your kitchen</h3><p>Matched '+r.pantry_match.matched_count+' of '+r.pantry_match.required_count+' required ingredient names.</p><p>'+esc(r.pantry_match.missing.length?pantryNeeds(r.pantry_match):'Check that you have the listed amounts and prepared forms.')+'</p>'+note(r.source_kind==='tablerec_original'?'Use the measured amounts in the method below.':'Check the original recipe for ingredient forms, quantities and optional ingredients.')+'</div>':'')+'<h3 class="pr-label">'+(r.source_kind==='public_recipe_reference'?'Ingredient checklist':'Ingredients')+'</h3><div class="pr-group">'+(r.ingredient_details||r.ingredients||[]).map(x=>'<div class="pr-detail">'+esc(x)+'</div>').join('')+'</div>'+(r.source_kind==='public_recipe_reference'?note('Open the original recipe above for step-by-step instructions and exact measurements.'):'<h3 class="pr-label">Method</h3><div class="pr-group">'+(r.steps||[]).map((x,i)=>'<div class="pr-method"><b>'+(i+1)+'</b><p>'+esc(x)+'</p></div>').join('')+'</div>')+(r.notes?.length?note(r.notes.join(' ')):'')+button(r.generated?'Back to pantry ideas':'Back to ingredient matches','again','','primary')+button(state.savedRecipes.some(x=>x.id===r.id)?'Saved to your recipes':'Save recipe','saveRecipe',r.id,'primary');
+ const r=state.recipe?.id===detail?state.recipe:savedPublishedRecipes().find(x=>x.id===detail);if(!r)return recipesView();
+ return '<div class="pr-eyebrow">'+esc(r.category)+' · '+esc(r.time_text||'See recipe for timing')+'</div>'+heading(r.name,r.servings_text?'Serves '+r.servings_text:'Review quantities before cooking')+recipeSource(r)+note('Check suitability for your own needs before cooking. Matches compare ingredient names, not quantities or prepared forms.')+(r.pantry_match?'<div class="card"><h3>From your kitchen</h3><p>Matched '+r.pantry_match.matched_count+' of '+r.pantry_match.required_count+' required ingredient names.</p><p>'+esc(r.pantry_match.missing.length?pantryNeeds(r.pantry_match):'Check that you have the listed amounts and prepared forms.')+'</p>'+note('Check the original recipe for ingredient forms, quantities and optional ingredients.')+'</div>':'')+'<h3 class="pr-label">'+'Ingredient checklist'+'</h3><div class="pr-group">'+(r.ingredient_details||r.ingredients||[]).map(x=>'<div class="pr-detail">'+esc(x)+'</div>').join('')+'</div>'+note('Open the original recipe above for step-by-step instructions and exact measurements.')+(r.notes?.length?note(r.notes.join(' ')):'')+button('Back to ingredient matches','again','','primary')+button(state.savedRecipes.some(x=>x.id===r.id)?'Saved to your recipes':'Save recipe','saveRecipe',r.id,'primary');
 }
 function aboutView(){return heading(access?'Your Pro access is active':'TableRec Pro','Happy Hour Locator and Cook at Home')+note('$2.99 per month. First Round members receive complimentary Pro access. Restaurant Run It remains free.')+'<section class="card" id="prMembership"></section>';}
 function lockedView(){return '<div class="pr-empty">'+icon('needs')+'<h2>A little more with Pro.</h2><p>Discover specials and find your next home-cooked favorite. See membership details for availability. You have not been charged.</p>'+button('Membership details','go','about','primary')+'</div>';}
@@ -840,11 +834,6 @@ function action(act,val){
  if(act==='filter'){state.filter=val;render();return;}
  if(act==='restaurants'){invalidateRecipeRound();root.showScreen('home');root.openWhereToEat?.();return;}
  if(!access)return;
- if(act==='collection'){
-  if(recipeRunning||!['copycat','favorite'].includes(val))return;
-  state.recipeQuery='';state.recipeCollection=val;state.category='all';
-  render();return void findPantryRecipes();
- }
  if(act==='again')return go('recipes');
  if(act==='moreRecipes'){state.recipeVisibleCount+=20;render();return;}
  if(act==='editPantry'){invalidateRecipeRound();state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();screen.querySelector('#prPantry')?.focus();return;}
@@ -862,18 +851,16 @@ function bind(){
  screen.addEventListener('click',e=>{if(e.target.classList.contains('pr-snapshot-backdrop'))closeHappySnapshot();});
  screen.addEventListener('keydown',e=>{if(state.happySelected&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeHappySnapshot();}});
 
- screen.addEventListener('keydown',e=>{if(e.target.id==='prRecipeQuery'&&e.key==='Enter'){e.preventDefault();void findPantryRecipes();return;}if(e.target.id==='prSearch'&&e.key==='Enter'){e.preventDefault();void searchDining();}});
+ screen.addEventListener('keydown',e=>{if(e.target.id==='prSearch'&&e.key==='Enter'){e.preventDefault();void searchDining();}});
  screen.addEventListener('click',e=>{const b=e.target.closest('[data-pro-action]');if(b&&screen.contains(b))action(b.dataset.proAction,b.dataset.value);});
- screen.addEventListener('input',e=>{if(e.target.id==='prRecipeQuery')state.recipeQuery=e.target.value;if(e.target.id==='prPantry'){state.pantryText=e.target.value;const preview=screen.querySelector('#prPantryParsed');if(preview)preview.innerHTML=pantryPreview();invalidateRecipeRound();state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;const b=screen.querySelector('[data-pro-action="findRecipes"]');if(b){b.disabled=false;b.textContent='FIND RECIPES';}screen.querySelector('#prRecipeMatches')?.replaceChildren();return;}if(e.target.id==='prSearch'){state.query=e.target.value;}});
+ screen.addEventListener('input',e=>{if(e.target.id==='prPantry'){state.pantryText=e.target.value;const preview=screen.querySelector('#prPantryParsed');if(preview)preview.innerHTML=pantryPreview();invalidateRecipeRound();state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;const b=screen.querySelector('[data-pro-action="findRecipes"]');if(b){b.disabled=false;b.textContent='FIND RECIPES';}screen.querySelector('#prRecipeMatches')?.replaceChildren();return;}if(e.target.id==='prSearch'){state.query=e.target.value;}});
  screen.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='prDiningRadius'){state.diningRadius=+t.value;state.diningRequest++;state.diningSearching=false;state.diningResults=null;state.diningMessage='';render();return;}
   if(t.id==='prGroupOn'){state.groupOn=t.checked;render();}
   if(recipeRunning)return;
-  if(t.id==='prRecipeCollection'){invalidateRecipeRound();state.recipeCollection=Object.hasOwn(recipeCollections,t.value)?t.value:'all';state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();return;}
   if(t.id==='prCategory'){invalidateRecipeRound();state.category=t.value;state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();return;}
   if(t.id==='prStaples'){invalidateRecipeRound();state.assumeStaples=t.checked;state.recipeResultsReady=false;state.recipeRequest++;state.recipeSearching=false;render();return;}
-  if(t.id==='prRecipeQuery'){state.recipeQuery=t.value;return;}
   if(t.id==='prRadius'){state.radius=+t.value;render();return;}
   if(t.id==='prOpen'){state.openNow=t.value==='Active now';render();return;}
   if(t.id==='prDay'){state.day=t.value;render();}
@@ -1163,9 +1150,6 @@ proToolStyles.textContent=`
 #pro .pr-pantry-form select{min-height:44px}
 #pro .pr-pantry-options{margin:12px 0}
 #pro .pr-pantry-options input{accent-color:#d95a13}
-#pro .pr-browse-picks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 20px}
-#pro .pr-browse-picks button{font-size:15px;line-height:1.25;min-height:48px;padding:10px 6px;margin:0;white-space:normal}
-#pro #prRecipeQuery,#pro #prRecipeCollection{width:100%;min-height:46px;padding:10px 12px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--pro-tool-line);border-radius:12px}
 #pro .pr-recipe-match{border-inline-start:4px solid #b88d5d;padding:16px}
 #pro .pr-recipe-match .pr-have,#pro .pr-recipe-match .pr-missing{color:var(--ink);line-height:1.5}
 #pro .pr-recipe-stage{background:var(--pro-tool-bg)!important;border:1px solid var(--pro-tool-line)!important;border-radius:18px!important;box-shadow:none!important;color:var(--pro-tool-ink)}

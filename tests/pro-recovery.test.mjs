@@ -31,16 +31,17 @@ test('national viewport catalog queries only visible geography and never downloa
 
 test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  const ctx={};new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);const api=ctx.TableRecCuratedRecipes;
- assert.equal(api.catalog.length,109);
+ assert.equal(api.catalog.length,100);
  assert.equal(new Set(api.catalog.map(r=>r.id)).size,api.catalog.length);
  assert.equal(new Set(api.catalog.map(r=>r.source_url)).size,api.catalog.length);
- const hosts=['www.budgetbytes.com','en.wikibooks.org','www.food.com','www.delish.com','www.foodnetwork.com','www.framedcooks.com','copykat.com'];
+ const hosts=['www.budgetbytes.com','en.wikibooks.org','www.food.com','www.delish.com','www.foodnetwork.com','www.framedcooks.com'];
  for(const r of api.catalog){
   assert.equal(r.source_kind,'public_recipe_reference');
   assert.ok(r.ingredients.length>=3&&r.publisher&&r.source_url.startsWith('https://')&&hosts.includes(new URL(r.source_url).hostname));
   if(r.id.startsWith('archive-'))assert.ok(r.license==='CC BY-SA 4.0'&&r.ingredient_details.length>=5);
  }
  const pantry=['chicken breast','rice','broccoli','cheddar','milk','butter','flour','onion','olive oil','carrots','chicken broth','smoked paprika','garlic powder','onion powder','cooking spray'];
+ assert.equal(api.match(['chicken breast','rice','broccoli','cheddar','milk','butter'])[0].recipe.id,'curated-chicken-rice-casserole');
  const results=api.match(pantry,{assumeStaples:true});
  assert.ok(results.some(r=>r.recipe.id==='curated-chicken-rice-casserole'&&r.missing.length===0));
  assert.ok(results.every(m=>!['sides','appetizers','desserts'].includes(m.recipe.course)));
@@ -70,7 +71,7 @@ test('Published recipes with no paid calls: large pantry retains matching, compl
  assert.ok(meals.every(m=>!['sides','appetizers','desserts'].includes(m.recipe.course)));
 });
 
-test('Pantry and collections distinguish missing ingredients from unconfirmed types',()=>{
+test('Pantry matches distinguish missing ingredients from unconfirmed types',()=>{
  const ctx={};
  for(const file of ['pantry-input','pro-curated-recipes'])new Script(read('native/'+file+'.js')).runInNewContext(ctx);
  const {match}=ctx.TableRecCuratedRecipes;
@@ -87,13 +88,13 @@ test('Pantry and collections distinguish missing ingredients from unconfirmed ty
  assert.ok(!match([...pantry,'corn tortillas','taco sauce'],{collection:'ready'}).some(m=>m.recipe.id==='source-taco-wraps'));
  const near=match(pantry,{collection:'close'});
  assert.ok(near.length&&near.every(m=>m.missing.length>0&&m.missing.length<=3));
- const popular=match([],{collection:'favorite',category:'all'});
- assert.ok(popular.length===11&&popular.every(m=>m.recipe.feature_url&&m.browsing));
- const copies=match([],{collection:'copycat',category:'all'});
- assert.ok(copies.length===8&&copies.every(m=>m.recipe.collection==='copycat'));
- assert.equal(match([],{query:'olive garden'})[0].recipe.id,'source-garden-alfredo');
- assert.ok(match([],{query:'chicken alfredo'}).some(m=>m.recipe.publisher==='Food Network'));
- assert.ok(match([],{query:'taco bell'}).length>=2);
+ const ui=read('native/pro-preview.js');
+ assert.doesNotMatch(ui,/prRecipeQuery|prRecipeCollection|copycat|Reader Favorites|tablerec_original/i);
+ assert.doesNotMatch(read('native/pro-curated-recipes.js'),/copykat|copycat|olive garden|taco bell|big mac|cracker barrel/i);
+ for(const opts of [{query:'chicken'},{collection:'favorite'},{collection:'copycat'}]){
+  assert.equal(match([],opts).length,0);
+  assert.equal(match(['unrelated ingredient'],opts).length,0);
+ }
  assert.equal(match([]).length,0);
 });
 test('New and edited ratings keep an optional single-line highlight above return and a separate Quick Take',()=>{
