@@ -1,6 +1,6 @@
 /* TableRec pilot: deliberately small, human-reviewed published recipe index.
    Ingredient names are factual search metadata; the publisher hosts measured
-   ingredients, instructions and photos. No generated recipes or remote requests. */
+   ingredients, instructions and photos. Original recipes below include measured steps. No remote requests. */
 (function(root){
 'use strict';
 const rows=[
@@ -42,6 +42,22 @@ const catalog=rows.map(([id,name,course,slug,time,servings,core,ingredients])=>(
 // Original, measured TableRec recipes; not claimed to be kitchen-tested.
 // Each is a distinct dish with explicit quantities and a reproducible method.
 const originals=[
+['beef-rice-tacos','Crispy Beef & Rice Tacos','texmex',40,4,'ground beef|rice|cheddar|tortillas','ground beef|rice|cheddar|tortillas|onion|garlic',[
+ 'Prepare 1 cup cooked rice according to the package. While it cooks, grate 1 cup cheddar and finely dice ½ an onion.',
+ 'Press ¾ lb ground beef into a wide skillet over medium-high heat. Brown undisturbed for 3 minutes, then crumble and stir in the onion. Cook until the onion softens and a thermometer reads 160°F in the beef.',
+ 'Reserve 1 tbsp rendered fat and drain excess. Stir 2 minced garlic cloves into the beef for 30 seconds. Fold in the hot rice and scrape up the browned bits.',
+ 'Warm 8 soft 6-inch corn or flour tortillas until flexible. Divide the filling and cheese between them and fold in half.',
+ 'Brush a nonstick skillet with the reserved fat. Crisp the tacos in batches over medium heat for 2–3 minutes per side until golden. Serve two per person.']],
+['onion-beef-rice','Garlic Beef & Cheddar Skillet Rice','onepot',35,4,'ground beef|rice|cheddar','rice|ground beef|onion|garlic|cheddar',[
+ 'Prepare 3 cups cooked rice according to the package. Meanwhile, thinly slice 1 onion and grate 1 cup cheddar.',
+ 'Brown 1 lb ground beef in a wide skillet over medium-high heat, breaking it into bite-size pieces. Check for 160°F with a food thermometer. Transfer to a clean plate, leaving 1 tbsp rendered fat in the pan.',
+ 'Cook the onion over medium heat for 8–10 minutes until golden. Add 3 minced garlic cloves and stir for 30 seconds.',
+ 'Spread the hot rice in the skillet. Leave it undisturbed over medium heat for 3 minutes to crisp the bottom. Fold in the beef, scatter cheddar over the top and cover on low for 2 minutes until melted.']],
+['beef-foldovers','Seared Onion & Beef Quesadillas','texmex',25,4,'ground beef|cheddar|tortillas','ground beef|onion|garlic|cheddar|tortillas',[
+ 'Grate 1½ cups cheddar. Dice 1 small onion and mince 2 garlic cloves.',
+ 'Sear ¾ lb ground beef in a large skillet over medium-high heat for 3 minutes. Crumble the beef, add the onion and cook until golden and the beef reaches 160°F on a food thermometer. Stir in the garlic for 30 seconds. Drain excess fat.',
+ 'Warm 8 small corn or flour tortillas so they bend easily. Divide half the cheese among them on one side of each tortilla. Add the beef, then the remaining cheese. Fold closed.',
+ 'Toast in a dry nonstick pan over medium heat in batches, pressing gently, for about 2 minutes per side. Rest 1 minute before cutting.']],
 ['smoky-chicken','Smoky Paprika Chicken with Roasted Potatoes','entrees',45,4,'chicken breast|potato|smoked paprika','chicken breast|potato|olive oil|smoked paprika|garlic|salt|black pepper',[
  'Heat oven to 425°F. Cut 1½ lb potatoes into 1-inch pieces; toss with 1 tbsp oil, ½ tsp salt and ½ tsp paprika. Roast 20 minutes.',
  'Rub 1½ lb chicken breasts with 1 tbsp oil, 2 minced garlic cloves, 1 tsp smoked paprika, ½ tsp salt and ¼ tsp pepper. Add to pan.',
@@ -131,7 +147,8 @@ function match(pantry,{category='meals',assumeStaples=false}={}){
  if(assumeStaples)for(const x of ['water','salt','black pepper'])have.add(x);
  const matches=[];
  const neutral=['olive oil','oil','vegetable oil','canola oil','sunflower oil','avocado oil','cooking oil'];
- const has=x=>have.has(x)||(x==='cooking oil'&&neutral.some(y=>have.has(y)));
+ const fits=(item,need)=>item===need||(need==='tortillas'&&['flour tortillas','corn tortillas'].includes(item))||(need==='cooking oil'&&neutral.includes(item));
+ const has=x=>have.has(x)||input.some(item=>fits(item,x));
  const possible=x=>['chicken breast','chicken thighs','boneless chicken'].includes(x)?have.has('chicken')||(x==='boneless chicken'&&have.has('chicken breast')):x==='flour tortillas'?have.has('tortillas'):false;
  for(const recipe of catalog){
   if(category!=='all'&&(category==='meals'?!meals.has(recipe.course):recipe.course!==category&&!(category==='breakfast'&&recipe.id==='curated-quiche')))continue;
@@ -142,10 +159,11 @@ function match(pantry,{category='meals',assumeStaples=false}={}){
   if(recipe.primary?.length&&!recipe.primary.some(x=>has(x)||possible(x)))continue;
   if(recipe.id.startsWith('archive-')&&matched.length/recipe.ingredients.length<.35)continue;
   const tier=missing.length===0?'ready':missing.length<=3?'close':'shopping';
-  matches.push({recipe,matched_count:matched.length,required_count:recipe.ingredients.length,missing,have:matched,used:matched,unused:input.filter(x=>!recipe.ingredients.includes(x)&&!(neutral.includes(x)&&recipe.ingredients.includes('cooking oil'))&&!(x==='chicken'&&recipe.ingredients.some(possible))),match_tier:tier,anchors});
+  const check=missing.filter(possible),assumed=matched.filter(x=>!input.some(item=>fits(item,x)));
+  matches.push({recipe,check,assumed,matched_count:matched.length,required_count:recipe.ingredients.length,missing,have:matched,used:matched,unused:input.filter(x=>!recipe.ingredients.some(need=>fits(x,need))&&!(x==='chicken'&&check.some(y=>y.includes('chicken')))&&!(x==='tortillas'&&check.includes('flour tortillas'))),match_tier:tier,anchors});
  }
  const rank={ready:0,close:1,shopping:2};
- return matches.sort((a,b)=>rank[a.match_tier]-rank[b.match_tier]||b.anchors/b.recipe.core.length-a.anchors/a.recipe.core.length||a.missing.length-b.missing.length||b.matched_count-a.matched_count);
+ return matches.sort((a,b)=>rank[a.match_tier]-rank[b.match_tier]||a.missing.length-b.missing.length||a.unused.length-b.unused.length||b.anchors/b.recipe.core.length-a.anchors/a.recipe.core.length||b.matched_count-a.matched_count);
 }
 root.TableRecCuratedRecipes=Object.freeze({catalog,match});
 })(typeof window!=='undefined'?window:globalThis);

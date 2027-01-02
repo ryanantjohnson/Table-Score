@@ -31,7 +31,7 @@ test('national viewport catalog queries only visible geography and never downloa
 
 test('reviewed recipes match real meal anchors and never fill with sides',()=>{
  const ctx={};new Script(read('native/pro-curated-recipes.js')).runInNewContext(ctx);const api=ctx.TableRecCuratedRecipes;
- assert.equal(api.catalog.length,93);
+ assert.equal(api.catalog.length,96);
  assert.ok(api.catalog.every(r=>r.ingredients.length>=5&&(r.source_kind==='tablerec_original'?r.steps.length>=3:(r.source_url.startsWith('https://www.budgetbytes.com/')||r.source_url.startsWith('https://en.wikibooks.org/wiki/Cookbook:')&&r.license==='CC BY-SA 4.0'&&r.ingredient_details.length>=5))));
  const pantry=['chicken breast','rice','broccoli','cheddar','milk','butter','flour','onion','olive oil','carrots','chicken broth','smoked paprika','garlic powder','onion powder','cooking spray'];
  const results=api.match(pantry,{assumeStaples:true});
@@ -59,4 +59,30 @@ test('Ryan’s exact pantry produces substantial complete meals with no paid cal
  assert.ok(meals.length>=40);assert.ok(entrees.length>=12);assert.ok(new Set(meals.map(m=>m.recipe.id)).size===meals.length);
  assert.ok(entrees.filter(m=>m.match_tier==='ready').length>=6);
  assert.ok(meals.every(m=>!['sides','appetizers','desserts'].includes(m.recipe.course)));
+});
+
+test('Six-item dinner: ready meals first, specific tortilla requirements stay explicit',()=>{
+ const ctx={};
+ for(const file of ['pantry-input','pro-curated-recipes'])new Script(read('native/'+file+'.js')).runInNewContext(ctx);
+ const api=ctx.TableRecCuratedRecipes;
+ const search=(type,assumeStaples=false)=>api.match(ctx.TableRecPantryInput.parse('Ground beef, rice, cheddar cheese, onion, garlic, '+type).ingredients,{assumeStaples});
+ for(const staples of [true,false]){
+  const results=search('tortillas',staples);
+  assert.equal(results[0].recipe.id,'tr-original-beef-rice-tacos');
+  assert.equal(results[0].unused.length,0);
+  assert.ok(results.slice(0,3).every(m=>m.match_tier==='ready'&&m.missing.length===0&&m.recipe.steps.length>=4));
+  const burrito=results.find(m=>m.recipe.name==='Skillet Beef, Bean & Rice Burritos');
+  assert.ok(burrito.check.includes('flour tortillas')&&!burrito.unused.includes('tortillas'));
+  assert.equal(burrito.assumed.length,staples?2:0);
+  assert.equal(burrito.match_tier==='ready',false);
+ }
+ for(const type of ['flour tortillas','corn tortillas']){
+  const results=search(type);
+  assert.equal(results[0].unused.length,0);
+  const burrito=results.find(m=>m.recipe.name==='Skillet Beef, Bean & Rice Burritos');
+  assert.equal(burrito.have.includes('flour tortillas'),type==='flour tortillas');
+ }
+ const source=read('native/pro-preview.js');
+ const format=new Script(source.slice(source.indexOf('function pantryNeeds('),source.indexOf('function openMatchedRecipe('))+';pantryNeeds').runInNewContext({});
+ assert.equal(format({missing:['black beans','flour tortillas'],check:['flour tortillas']}),'Missing 1: black beans — Check type: flour tortillas');
 });
