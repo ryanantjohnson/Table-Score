@@ -111,3 +111,20 @@ test('pantry cache never serves another account or caches invalid responses',asy
  await c.get(['rice'],true);
  account='b';await assert.rejects(c.get(['rice'],true),/account/);assert.equal(calls,2);
 });
+
+test('Cook at Home matches copied lists like comma-separated ingredients',()=>{
+ const {parse}=require('../native/pantry-input.js');
+ require('../native/pro-curated-recipes.js');
+ const foods=['Ground beef','Rice','Cheddar cheese','Onion','Garlic','Tortillas'];
+ const expected=parse(foods.join(', '));
+ assert.deepEqual(expected,{ingredients:foods.map(s=>s.toLowerCase()),unknown:[]});
+ const meals=items=>globalThis.TableRecCuratedRecipes.match(items,{category:'meals',assumeStaples:false}).map(m=>m.recipe.id);
+ const ids=meals(expected.ingredients);
+ assert.ok(ids.length>0);
+ for(const text of ['* '+foods.join('\n* '),foods.join('\r\n* '),foods.join(' * '),foods.join(' • '),foods.join('\n- '),'•'+foods.join('\n•')]){
+  const actual=parse(text);
+  assert.deepEqual(actual,expected);
+  assert.deepEqual(meals(actual.ingredients),ids);
+ }
+ assert.deepEqual(parse('* Mystery spice\n* Rice').unknown,['mystery spice']);
+});

@@ -9,11 +9,13 @@ const phrases=new Set(names.split('|').map(normalize));
 const maxWords=Math.max(...[...phrases].map(s=>s.split(' ').length));
 function parse(text){
  const input=String(text||'').replace(/^\s*(?:i have|we have|ive got|i've got|we've got)\s*:?\s*/i,'');
- const ingredients=[],unknown=[];const delimited=/[,;\n\r]/.test(input);
+ // Pasted Markdown and mobile lists can arrive as separate lines or one line.
+ const cleaned=input.replace(/(?:^|\s)[*•▪◦·●‣]+(?=\s|$)/gu,',');
+ const ingredients=[],unknown=[];const delimited=/[,;\n\r]/.test(cleaned);
  const add=(s,known)=>{s=normalize(s);if(!s)return;if(!ingredients.includes(s))ingredients.push(s);if(!known&&!unknown.includes(s))unknown.push(s);};
- for(const group of input.split(/[,;\n\r]+/)){
+ for(const group of cleaned.split(/[,;\n\r]+/)){
   const before=ingredients.length,unknownBefore=unknown.length;
-  const tokens=normalize(group.replace(/^\s*[-•]\s*/,'')).split(' ').filter(Boolean);
+  const tokens=normalize(group.replace(/^\s*[-•*▪◦·●‣]\s*/,'')).split(' ').filter(Boolean);
   let pending=[];
   const flush=()=>{if(pending.length)add(pending.join(' '),false);pending=[];};
   for(let i=0;i<tokens.length;){
@@ -23,7 +25,7 @@ function parse(text){
    if(match){flush();add(match,true);i+=length;}else{pending.push(tokens[i++]);}
   }
   flush();
-  if(delimited&&unknown.length>unknownBefore&&!/\s(?:and|&)\s/i.test(group)){ingredients.splice(before);unknown.splice(unknownBefore);add(group.replace(/^\s*[-•]\s*/,''),false);}
+  if(delimited&&unknown.length>unknownBefore&&!/\s(?:and|&)\s/i.test(group)){ingredients.splice(before);unknown.splice(unknownBefore);add(group.replace(/^\s*[-•*▪◦·●‣]\s*/,''),false);}
  }
  return {ingredients,unknown};
 }
